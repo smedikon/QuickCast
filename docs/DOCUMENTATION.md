@@ -2,6 +2,10 @@
 
 **QuickCast** is a free, open-source, 100% offline desktop screen and webcam recorder for **Windows 10 and 11 (x64)**. It captures full displays, single application windows, microphones, computer audio, and a draggable webcam bubble straight to standard **H.264 + AAC MP4** files with a built-in non-destructive editor — with zero cloud uploads, zero accounts, zero telemetry, and bundled FFmpeg.
 
+### [⬇ Download QuickCast Installer for Windows 10 & 11 (.exe)](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast.Setup.1.0.0.exe)
+
+Direct 1-click download (`101.5 MiB`, bundled FFmpeg, per-user setup with no admin rights required) · **[View Release Notes](https://github.com/smedikon/QuickCast/releases/latest)**
+
 > [!TIP]
 > Prefer browsing in a full web layout with live search and interactive use-case tabs? Visit the **[Live QuickCast Docs](https://smedikon.github.io/QuickCast/)** or open [`docs/index.html`](index.html) locally in any browser.
 
@@ -58,13 +62,19 @@ QuickCast uses the **Console (`graphite`)** workbench theme (documented in [`DES
 
 **System Requirements**: Windows 10 (version 2004 / build 19041 or later) or Windows 11 (x64). No admin privileges, Python, Node.js, or separate FFmpeg install are required.
 
-1. Download **`QuickCast Setup 1.0.0.exe`** from the [v1.0.0 Release](https://github.com/smedikon/QuickCast/releases/latest).
-2. Double-click **`QuickCast Setup 1.0.0.exe`**.
+1. Download **[`QuickCast.Setup.1.0.0.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast.Setup.1.0.0.exe)** (`101.5 MiB` direct download; also listed on the [v1.0.0 Release](https://github.com/smedikon/QuickCast/releases/latest)).
+2. Double-click **`QuickCast.Setup.1.0.0.exe`**.
 3. **If Windows Defender SmartScreen appears** (*"Windows protected your PC"* because this open-source installer is unsigned):
    - Click **"More info"**.
    - Click **"Run anyway"**.
 4. Complete the per-user NSIS wizard (`%LOCALAPPDATA%\Programs\QuickCast` — **no UAC admin prompt required**).
 5. Launch **QuickCast** from your Windows **Start Menu** or Desktop shortcut.
+
+Or download and run directly from PowerShell:
+
+```powershell
+curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast.Setup.1.0.0.exe; .\QuickCast.Setup.1.0.0.exe
+```
 
 ### Local Storage & Clean Uninstall
 

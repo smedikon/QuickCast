@@ -539,6 +539,7 @@
     </div>
     <div style="display:flex; align-items:center; gap:10px;">
       <input id="docsSearch" class="search-input" type="search" placeholder="Filter docs (SmartScreen, blur, GIF, Ctrl+Shift)..." aria-label="Filter documentation sections" />
+      <a class="btn btn-primary" style="padding:7px 12px; font-size:12px;" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast.Setup.1.0.0.exe">Download .exe</a>
       <a class="btn btn-secondary" style="padding:7px 12px; font-size:12px;" href="https://github.com/smedikon/QuickCast" target="_blank" rel="noopener">GitHub</a>
     </div>
   </header>
@@ -582,8 +583,8 @@
               Record bug reproductions, tool walkthroughs, and demos directly to standard <strong>H.264 + AAC MP4</strong> clips that play natively everywhere — with zero accounts, zero cloud uploads, and zero telemetry.
             </p>
             <div class="cta-row">
-              <a class="btn btn-primary" href="#installation">Install on Windows (.exe)</a>
-              <a class="btn btn-secondary" href="https://github.com/smedikon/QuickCast/releases/latest" target="_blank" rel="noopener">Download Latest Release</a>
+              <a class="btn btn-primary" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast.Setup.1.0.0.exe">Download for Windows (.exe)</a>
+              <a class="btn btn-secondary" href="#installation">Installation steps</a>
               <a class="btn btn-secondary" href="#use-cases">Browse example use-cases</a>
             </div>
             <div class="pill">Zero accounts, zero cloud uploads, zero telemetry, bundled FFmpeg</div>
@@ -632,8 +633,8 @@
         <p><strong>Requirements:</strong> Windows 10 (version 2004 / build 19041 or later) or Windows 11 (x64). No separate codecs, Python, Node.js, or administrator privileges are required.</p>
 
         <ol>
-          <li><strong>Download the installer:</strong> Grab <code>QuickCast Setup 1.0.0.exe</code> from the <a href="https://github.com/smedikon/QuickCast/releases/latest" target="_blank" rel="noopener" style="color:var(--color-cool);">GitHub Releases page</a>.</li>
-          <li><strong>Launch the installer:</strong> Double-click <code>QuickCast Setup 1.0.0.exe</code>.</li>
+          <li><strong>Download the installer:</strong> Grab <a href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast.Setup.1.0.0.exe" style="color:var(--color-cool); font-weight:600;"><code>QuickCast.Setup.1.0.0.exe</code></a> (<code>101.5 MiB</code> direct download) or open the <a href="https://github.com/smedikon/QuickCast/releases/latest" target="_blank" rel="noopener" style="color:var(--color-cool);">GitHub Releases page</a>.</li>
+          <li><strong>Launch the installer:</strong> Double-click <code>QuickCast.Setup.1.0.0.exe</code>.</li>
           <li>
             <strong>Bypass Windows Defender SmartScreen (first run only):</strong>
             <div class="callout">
@@ -648,6 +649,12 @@
           <li><strong>Finish the setup wizard:</strong> Accept the default per-user location (<code>%LOCALAPPDATA%\Programs\QuickCast</code>) and click <strong>Install</strong>. No UAC admin password is requested.</li>
           <li><strong>Launch QuickCast:</strong> Open <strong>QuickCast</strong> from your Windows <strong>Start Menu</strong> or Desktop shortcut.</li>
         </ol>
+
+        <p style="margin-top:14px;"><strong>Optional PowerShell one-liner:</strong></p>
+        <div class="copy-wrap">
+          <button class="copy-btn" data-copy="cmd-ps-install">Copy</button>
+          <pre id="cmd-ps-install">curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast.Setup.1.0.0.exe; .\QuickCast.Setup.1.0.0.exe</pre>
+        </div>
 
         <h3>Where Files Are Stored and Clean Uninstall</h3>
         <table>

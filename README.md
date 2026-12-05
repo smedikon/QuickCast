@@ -2,11 +2,9 @@
 
 QuickCast is a free, open-source, 100% offline desktop screen and camera recorder with a built-in non-destructive MP4/GIF editor for **Windows 10 and 11 (x64)**. Record bug reproductions, product demos, code walkthroughs, and how-to clips directly to standard **H.264 + AAC MP4** files that play anywhere — with zero accounts, zero cloud uploads, zero telemetry, and bundled FFmpeg.
 
-- **[Live Documentation Website](https://smedikon.github.io/QuickCast/)** — searchable guide with screenshots, interactive use-case tabs, and SmartScreen walkthrough.
-- **[Full Documentation (`docs/DOCUMENTATION.md`)](docs/DOCUMENTATION.md)** — complete reference rendered natively on GitHub.
-- **[Latest Windows Installer (`v1.0.0`)](https://github.com/smedikon/QuickCast/releases/latest)** — per-user NSIS `.exe` installer (no admin rights required).
-- **[Design System (`DESIGN.md`)](DESIGN.md)** — Console (`graphite`) color tokens, typography, and layout spec.
-- **[License (`LICENSE`)](LICENSE)** — MIT Open Source License.
+### [⬇ Download QuickCast for Windows 10 & 11 (.exe Installer)](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast.Setup.1.0.0.exe)
+
+Per-user NSIS installer (`101.5 MiB`, bundled FFmpeg, no admin rights required) · **[Live Docs Website](https://smedikon.github.io/QuickCast/)** · **[Full Markdown Guide](docs/DOCUMENTATION.md)** · **[Release Notes (v1.0.0)](https://github.com/smedikon/QuickCast/releases/latest)** · **[Design System](DESIGN.md)** · **[MIT License](LICENSE)**
 
 ---
 
@@ -28,13 +26,19 @@ QuickCast is a free, open-source, 100% offline desktop screen and camera recorde
 
 **Requirements**: Windows 10 (version 2004 / build 19041 or later) or Windows 11 (x64).
 
-1. Download **`QuickCast Setup 1.0.0.exe`** from the **[Releases page](https://github.com/smedikon/QuickCast/releases/latest)**.
+1. Download **[`QuickCast.Setup.1.0.0.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast.Setup.1.0.0.exe)** (direct `.exe` download, or view all assets on the **[Releases page](https://github.com/smedikon/QuickCast/releases/latest)**).
 2. Double-click the installer. If Windows Defender SmartScreen shows *"Windows protected your PC"* (standard for unsigned open-source installers):
    - Click **More info**
    - Click **Run anyway**
 3. Complete the per-user setup wizard (**no UAC administrator rights required**). Installs to `%LOCALAPPDATA%\Programs\QuickCast` with Start Menu and Desktop shortcuts.
 4. Launch **QuickCast**. Recordings default to `%USERPROFILE%\Videos\QuickCast` (configurable in **Settings**).
 5. **Clean Uninstall**: Remove anytime via **Windows Settings → Apps → Installed apps → QuickCast → Uninstall** (your saved MP4 recordings remain untouched).
+
+Or download and launch via PowerShell:
+
+```powershell
+curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast.Setup.1.0.0.exe; .\QuickCast.Setup.1.0.0.exe
+```
 
 ---
 
