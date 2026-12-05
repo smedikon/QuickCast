@@ -201,20 +201,149 @@
       background-color: var(--color-paper-2);
       border: var(--rule-hair) solid var(--color-rule);
       border-radius: var(--radius-panel);
-      padding: 16px 12px;
-      max-height: calc(100vh - 96px);
-      overflow-y: auto;
+      overflow: hidden;
     }
 
-    .nav-group-label {
+    .sidebar-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      border-bottom: var(--rule-hair) solid var(--color-rule);
+      background-color: var(--color-paper-2);
+    }
+
+    .sidebar-head-title {
       font-size: 12px;
       font-weight: 600;
       color: var(--color-muted);
-      margin: 12px 8px 6px;
     }
 
-    .nav-group-label:first-child {
-      margin-top: 2px;
+    .sidebar-toggle-all {
+      background: transparent;
+      border: var(--rule-hair) solid var(--color-rule-2);
+      border-radius: var(--radius-chip);
+      color: var(--color-ink-2);
+      font-family: var(--font-body);
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 2px 8px;
+      cursor: pointer;
+    }
+
+    .sidebar-toggle-all:hover {
+      background-color: var(--color-paper-hover);
+      color: var(--color-ink);
+    }
+
+    .sidebar-toggle-all:focus-visible {
+      outline: 2px solid var(--color-focus);
+      outline-offset: 2px;
+    }
+
+    .sidebar-scroll {
+      max-height: calc(100vh - 140px);
+      overflow-y: auto;
+    }
+
+    .nav-group {
+      border-bottom: var(--rule-hair) solid var(--color-rule);
+    }
+
+    .nav-group:last-child {
+      border-bottom: none;
+    }
+
+    .nav-group.is-hidden-by-filter {
+      display: none;
+    }
+
+    .nav-group-summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 11px 14px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--color-ink);
+      user-select: none;
+      transition: background-color 120ms ease;
+    }
+
+    .nav-group-summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .nav-group-summary:hover {
+      background-color: var(--color-paper-hover);
+    }
+
+    .nav-group-summary:focus-visible {
+      outline: 2px solid var(--color-focus);
+      outline-offset: -2px;
+    }
+
+    .nav-group-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .nav-group-icon {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+      color: var(--color-muted);
+      transition: color 120ms ease;
+    }
+
+    .nav-group.has-active > .nav-group-summary .nav-group-icon {
+      color: var(--color-cool);
+    }
+
+    .nav-group-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .nav-group-count {
+      font-family: var(--font-outlier);
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--color-muted);
+      background-color: var(--color-paper-3);
+      border: var(--rule-hair) solid var(--color-rule);
+      border-radius: var(--radius-chip);
+      padding: 0 6px;
+      line-height: 18px;
+    }
+
+    .nav-group-chevron {
+      width: 14px;
+      height: 14px;
+      color: var(--color-muted);
+      transition: transform 140ms ease;
+    }
+
+    .nav-group[open] > .nav-group-summary .nav-group-chevron {
+      transform: rotate(90deg);
+    }
+
+    .nav-group-links {
+      margin: 0 10px 10px 21px;
+      padding-left: 10px;
+      border-left: var(--rule-hair) solid var(--color-rule);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
     }
 
     .side-link {
@@ -222,9 +351,13 @@
       padding: 6px 10px;
       border-radius: var(--radius-control);
       color: var(--color-ink-2);
-      font-size: 13.5px;
+      font-size: 13px;
       font-weight: 500;
       border: var(--rule-hair) solid transparent;
+    }
+
+    .side-link.is-hidden-by-filter {
+      display: none;
     }
 
     .side-link:hover {
@@ -545,27 +678,100 @@
   </header>
 
   <div class="layout">
-    <aside class="sidebar">
-      <div class="nav-group-label">Getting started</div>
-      <a class="side-link is-active" href="#overview">Overview and UI</a>
-      <a class="side-link" href="#installation">Installation and SmartScreen</a>
-      <a class="side-link" href="#first-run">First run and 3s check</a>
+    <aside class="sidebar" aria-label="Documentation sections">
+      <div class="sidebar-head">
+        <span class="sidebar-head-title">Contents</span>
+        <button id="btnToggleAllNav" class="sidebar-toggle-all" type="button">Expand all</button>
+      </div>
+      <div class="sidebar-scroll">
+        <details class="nav-group" open>
+          <summary class="nav-group-summary">
+            <span class="nav-group-title">
+              <svg class="nav-group-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="8" cy="8" r="6"></circle>
+                <polygon points="10.5,5.5 7,7 5.5,10.5 9,9"></polygon>
+              </svg>
+              <span>Getting started</span>
+            </span>
+            <span class="nav-group-meta">
+              <span class="nav-group-count">3</span>
+              <svg class="nav-group-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6,4 10,8 6,12"></polyline></svg>
+            </span>
+          </summary>
+          <div class="nav-group-links">
+            <a class="side-link is-active" href="#overview">Overview and UI</a>
+            <a class="side-link" href="#installation">Installation and SmartScreen</a>
+            <a class="side-link" href="#first-run">First run and 3s check</a>
+          </div>
+        </details>
 
-      <div class="nav-group-label">Recording features</div>
-      <a class="side-link" href="#sources-presets">Sources and presets</a>
-      <a class="side-link" href="#camera-audio">Camera bubble and audio</a>
-      <a class="side-link" href="#controls-aids">Control bar, hotkeys, and aids</a>
-      <a class="side-link" href="#naming-sharing">Case naming and sharing</a>
-      <a class="side-link" href="#crash-recovery">Crash recovery</a>
+        <details class="nav-group">
+          <summary class="nav-group-summary">
+            <span class="nav-group-title">
+              <svg class="nav-group-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="8" cy="8" r="5.5"></circle>
+                <circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none"></circle>
+              </svg>
+              <span>Recording</span>
+            </span>
+            <span class="nav-group-meta">
+              <span class="nav-group-count">5</span>
+              <svg class="nav-group-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6,4 10,8 6,12"></polyline></svg>
+            </span>
+          </summary>
+          <div class="nav-group-links">
+            <a class="side-link" href="#sources-presets">Sources and presets</a>
+            <a class="side-link" href="#camera-audio">Camera bubble and audio</a>
+            <a class="side-link" href="#controls-aids">Control bar, hotkeys, and aids</a>
+            <a class="side-link" href="#naming-sharing">Case naming and sharing</a>
+            <a class="side-link" href="#crash-recovery">Crash recovery</a>
+          </div>
+        </details>
 
-      <div class="nav-group-label">Editing and export</div>
-      <a class="side-link" href="#editor">Lightweight editor</a>
-      <a class="side-link" href="#export-presets">Export presets and GIF</a>
+        <details class="nav-group">
+          <summary class="nav-group-summary">
+            <span class="nav-group-title">
+              <svg class="nav-group-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="2" y1="5" x2="14" y2="5"></line>
+                <line x1="2" y1="11" x2="14" y2="11"></line>
+                <circle cx="5.5" cy="5" r="1.5" fill="currentColor"></circle>
+                <circle cx="10.5" cy="11" r="1.5" fill="currentColor"></circle>
+              </svg>
+              <span>Editing and export</span>
+            </span>
+            <span class="nav-group-meta">
+              <span class="nav-group-count">2</span>
+              <svg class="nav-group-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6,4 10,8 6,12"></polyline></svg>
+            </span>
+          </summary>
+          <div class="nav-group-links">
+            <a class="side-link" href="#editor">Lightweight editor</a>
+            <a class="side-link" href="#export-presets">Export presets and GIF</a>
+          </div>
+        </details>
 
-      <div class="nav-group-label">Examples and reference</div>
-      <a class="side-link" href="#use-cases">Example use-cases</a>
-      <a class="side-link" href="#settings-faq">Settings and FAQ</a>
-      <a class="side-link" href="#rebuild">Rebuilding from source</a>
+        <details class="nav-group">
+          <summary class="nav-group-summary">
+            <span class="nav-group-title">
+              <svg class="nav-group-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2.5" y="2.5" width="11" height="11" rx="2"></rect>
+                <line x1="5.5" y1="6" x2="10.5" y2="6"></line>
+                <line x1="5.5" y1="9.5" x2="9" y2="9.5"></line>
+              </svg>
+              <span>Examples and help</span>
+            </span>
+            <span class="nav-group-meta">
+              <span class="nav-group-count">3</span>
+              <svg class="nav-group-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6,4 10,8 6,12"></polyline></svg>
+            </span>
+          </summary>
+          <div class="nav-group-links">
+            <a class="side-link" href="#use-cases">Example use-cases</a>
+            <a class="side-link" href="#settings-faq">Settings and FAQ</a>
+            <a class="side-link" href="#rebuild">Rebuilding from source</a>
+          </div>
+        </details>
+      </div>
     </aside>
 
     <main class="content">
@@ -1025,33 +1231,92 @@ npm run dist</pre>
       const searchInput = document.getElementById('docsSearch');
       const sections = Array.from(document.querySelectorAll('.doc-section'));
       const emptyFilter = document.getElementById('emptyFilter');
+      const sideLinks = Array.from(document.querySelectorAll('.side-link'));
+      const navGroups = Array.from(document.querySelectorAll('.nav-group'));
+      const btnToggleAllNav = document.getElementById('btnToggleAllNav');
 
-      searchInput.addEventListener('input', () => {
-        const q = searchInput.value.trim().toLowerCase();
-        let visibleCount = 0;
-        sections.forEach((sec) => {
-          const match = !q || sec.textContent.toLowerCase().includes(q);
-          sec.classList.toggle('is-hidden-by-filter', !match);
-          if (match) visibleCount += 1;
+      const syncToggleAllLabel = () => {
+        if (!btnToggleAllNav) return;
+        const visibleGroups = navGroups.filter((g) => !g.classList.contains('is-hidden-by-filter'));
+        const allOpen = visibleGroups.length > 0 && visibleGroups.every((g) => g.open);
+        btnToggleAllNav.textContent = allOpen ? 'Collapse all' : 'Expand all';
+      };
+
+      if (btnToggleAllNav) {
+        btnToggleAllNav.addEventListener('click', () => {
+          const visibleGroups = navGroups.filter((g) => !g.classList.contains('is-hidden-by-filter'));
+          const shouldOpen = !visibleGroups.every((g) => g.open);
+          visibleGroups.forEach((g) => {
+            g.open = shouldOpen;
+          });
+          syncToggleAllLabel();
         });
-        emptyFilter.style.display = visibleCount === 0 ? 'block' : 'none';
+      }
+
+      navGroups.forEach((g) => {
+        g.addEventListener('toggle', syncToggleAllLabel);
       });
 
-      const sideLinks = Array.from(document.querySelectorAll('.side-link'));
+      let lastActiveId = '';
       const updateActiveLink = () => {
         const scrollPos = window.scrollY + 120;
-        let currentId = sections[0]?.id || '';
+        let currentId = sections.find((s) => !s.classList.contains('is-hidden-by-filter'))?.id || '';
         for (const sec of sections) {
           if (sec.classList.contains('is-hidden-by-filter')) continue;
           if (sec.offsetTop <= scrollPos) {
             currentId = sec.id;
           }
         }
+        const changed = currentId && currentId !== lastActiveId;
+        lastActiveId = currentId;
+
+        navGroups.forEach((g) => g.classList.remove('has-active'));
         sideLinks.forEach((link) => {
           const hrefId = (link.getAttribute('href') || '').replace('#', '');
-          link.classList.toggle('is-active', hrefId === currentId);
+          const isActive = hrefId === currentId;
+          link.classList.toggle('is-active', isActive);
+          if (isActive) {
+            const parentGroup = link.closest('.nav-group');
+            if (parentGroup) {
+              parentGroup.classList.add('has-active');
+              if (changed) parentGroup.open = true;
+            }
+          }
         });
+        syncToggleAllLabel();
       };
+
+      searchInput.addEventListener('input', () => {
+        const q = searchInput.value.trim().toLowerCase();
+        let visibleCount = 0;
+        const visibleIds = new Set();
+        sections.forEach((sec) => {
+          const match = !q || sec.textContent.toLowerCase().includes(q);
+          sec.classList.toggle('is-hidden-by-filter', !match);
+          if (match) {
+            visibleCount += 1;
+            visibleIds.add(sec.id);
+          }
+        });
+        emptyFilter.style.display = visibleCount === 0 ? 'block' : 'none';
+
+        navGroups.forEach((group) => {
+          const links = Array.from(group.querySelectorAll('.side-link'));
+          let groupMatches = 0;
+          links.forEach((link) => {
+            const hrefId = (link.getAttribute('href') || '').replace('#', '');
+            const show = visibleIds.has(hrefId);
+            link.classList.toggle('is-hidden-by-filter', !show);
+            if (show) groupMatches += 1;
+          });
+          group.classList.toggle('is-hidden-by-filter', groupMatches === 0);
+          if (q && groupMatches > 0) {
+            group.open = true;
+          }
+        });
+        updateActiveLink();
+      });
+
       window.addEventListener('scroll', updateActiveLink, { passive: true });
       updateActiveLink();
     })();
