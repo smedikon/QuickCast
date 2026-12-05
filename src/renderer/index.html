@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="description" content="QuickCast local desktop screen, camera, and audio recorder with non-destructive MP4 and GIF editing." />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; font-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data: blob:; media-src 'self' file: blob:; connect-src 'none';" />
+  <title>QuickCast: Screen and Camera Recorder</title>
+  <link rel="stylesheet" href="styles/theme.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand-lockup">
+        <div class="brand-logo" aria-hidden="true">
+          <div class="brand-logo-dot"></div>
+        </div>
+        <div>
+          <div class="brand-title-row">
+            <h1 class="brand-title">QuickCast</h1>
+            <span class="status-chip">Local offline studio</span>
+          </div>
+          <div class="brand-subtitle">Screen, window, and camera capture to H.264 MP4</div>
+        </div>
+      </div>
+
+      <nav class="header-nav" aria-label="Primary navigation">
+        <button id="navHomeBtn" class="nav-tab is-active">
+          <svg class="icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="8" cy="8" r="6"></circle>
+            <circle cx="8" cy="8" r="2.5" fill="currentColor" stroke="none"></circle>
+          </svg>
+          <span>Record and Library</span>
+        </button>
+        <button id="navSettingsBtn" class="nav-tab">
+          <svg class="icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="2" y1="4" x2="14" y2="4"></line>
+            <line x1="2" y1="8" x2="14" y2="8"></line>
+            <line x1="2" y1="12" x2="14" y2="12"></line>
+            <circle cx="5" cy="4" r="1.5" fill="currentColor"></circle>
+            <circle cx="11" cy="8" r="1.5" fill="currentColor"></circle>
+            <circle cx="7" cy="12" r="1.5" fill="currentColor"></circle>
+          </svg>
+          <span>Settings</span>
+        </button>
+      </nav>
+    </header>
+
+    <main class="main-scroll">
+      <div class="container">
+        <!-- Crash Recovery Banner -->
+        <section id="recoveryBanner" class="banner-panel hidden" aria-live="polite">
+          <div>
+            <strong>Unfinished recording detected</strong>
+            <div id="recoveryDetails" class="muted"></div>
+          </div>
+          <div class="row">
+            <button id="btnRecoverSession" class="btn-primary btn-sm">Recover MP4</button>
+            <button id="btnDiscardSession" class="btn-secondary btn-sm">Discard</button>
+          </div>
+        </section>
+
+        <!-- First-Run Welcome Panel -->
+        <section id="welcomePanel" class="banner-welcome hidden">
+          <div class="banner-welcome-head">
+            <div>
+              <strong>Welcome to QuickCast</strong>
+              <div class="muted">
+                Recordings save locally as MP4 files in <span id="welcomeFolderPath" class="mono"></span>
+              </div>
+            </div>
+            <button id="btnDismissWelcome" class="btn-secondary btn-sm">Dismiss</button>
+          </div>
+          <div class="welcome-steps-bay">
+            <div class="welcome-step">
+              <div class="welcome-step-head">
+                <span class="welcome-step-num">1</span>
+                <span>Pick a source or preset</span>
+              </div>
+              <div class="muted">Capture your primary monitor, pick a display, or track a single application window.</div>
+            </div>
+            <div class="welcome-step">
+              <div class="welcome-step-head">
+                <span class="welcome-step-num">2</span>
+                <span>Press Record</span>
+              </div>
+              <div class="muted">Pause with <kbd>Ctrl+Shift+P</kbd>, drop chapters with <kbd>Ctrl+Shift+M</kbd>, or stop with <kbd>Ctrl+Shift+R</kbd>.</div>
+            </div>
+            <div class="welcome-step">
+              <div class="welcome-step-head">
+                <span class="welcome-step-num">3</span>
+                <span>Trim, blur, and share</span>
+              </div>
+              <div class="muted">Remove silent pauses, blur sensitive regions, and copy the MP4 straight into chat or email.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- HOME VIEW -->
+        <div id="homeView" class="view-stack">
+          <!-- Unified Hairline Recording Workbench -->
+          <section class="workbench-bay hero-bay" aria-label="Recording deck">
+            <!-- Left Column: Optical Tally & Timecode Gate + Primary Record Action + Case ID -->
+            <div class="deck-cta-cell">
+              <div id="tallyGate" class="tally-gate">
+                <div class="tally-gate-top">
+                  <div class="tally-status-group">
+                    <svg class="tally-reticle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9"></circle>
+                      <circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"></circle>
+                    </svg>
+                    <span id="deckStateBadge" class="tally-state-badge">Ready</span>
+                  </div>
+                  <span id="deckTimecode" class="tally-timecode">00:00</span>
+                </div>
+                <div id="heroSummary" class="spec-strip">
+                  <span class="spec-chip">Full Screen</span>
+                  <span class="spec-chip">1080p</span>
+                  <span class="spec-chip">Mic On</span>
+                </div>
+              </div>
+
+              <button id="btnHeroRecord" class="btn-record-hero">
+                <span id="heroRecordDot" class="record-dot" aria-hidden="true"></span>
+                <span id="heroRecordLabel">Record</span>
+              </button>
+
+              <div id="heroDeviceNotice" class="muted hidden" role="status"></div>
+
+              <div class="field-stack">
+                <div class="field-label-row">
+                  <label for="caseIdInput" class="field-label">Case, ticket, or project ID</label>
+                  <span class="field-hint">Optional</span>
+                </div>
+                <input id="caseIdInput" type="text" class="full-width" placeholder="e.g. BUG-1042 or ISSUE-208" />
+                <div id="filenamePreview" class="field-hint mono">QuickCast YYYY-MM-DD HHmm.mp4</div>
+              </div>
+
+              <button id="btnTestSetup" class="btn-secondary btn-sm full-width">
+                <svg class="icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="4,3 13,8 4,13"></polygon>
+                </svg>
+                <span>Test my setup (3s check)</span>
+              </button>
+            </div>
+
+            <!-- Right Column: 2x2 Hairline Setup Grid -->
+            <div class="setup-bay">
+              <!-- Capture Source -->
+              <div class="bay-cell">
+                <div class="group-label">
+                  <span class="group-title">
+                    <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="2" y="2.5" width="12" height="8.5" rx="1.5"></rect>
+                      <line x1="6" y1="13.5" x2="10" y2="13.5"></line>
+                      <line x1="8" y1="11" x2="8" y2="13.5"></line>
+                    </svg>
+                    <span>Capture source</span>
+                  </span>
+                  <button id="btnChangeSource" class="btn-secondary btn-sm">Choose</button>
+                </div>
+
+                <div class="segmented" role="group" aria-label="Capture source mode">
+                  <button id="btnSourceScreen" class="is-active flex-1">Full Display</button>
+                  <button id="btnSourceWindow" class="flex-1">App Window</button>
+                </div>
+
+                <div id="selectedSourceLabel" class="source-name-readout">Primary Display (auto)</div>
+
+                <div class="row-between">
+                  <div class="segmented" role="group" aria-label="Video resolution">
+                    <button id="btnQual1080" class="is-active">1080p</button>
+                    <button id="btnQual720">720p</button>
+                  </div>
+                  <label class="toggle-row" for="toggleCountdown">
+                    <span>3s countdown</span>
+                    <span class="switch">
+                      <input id="toggleCountdown" type="checkbox" checked />
+                      <span class="slider"></span>
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Audio -->
+              <div class="bay-cell">
+                <div class="group-label">
+                  <span class="group-title">
+                    <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="6" y="2" width="4" height="7" rx="2"></rect>
+                      <path d="M3.5 7.5a4.5 4.5 0 0 0 9 0"></path>
+                      <line x1="8" y1="12" x2="8" y2="14"></line>
+                    </svg>
+                    <span>Audio input</span>
+                  </span>
+                  <span id="micStatusTag" class="field-hint">Mic ready</span>
+                </div>
+
+                <div class="row-nowrap">
+                  <select id="micSelect" class="flex-1" aria-label="Microphone device">
+                    <option value="default">Default microphone</option>
+                  </select>
+                  <button id="btnMicToggle" class="btn-secondary btn-sm">Mic On</button>
+                </div>
+
+                <div class="meter-track" title="Live microphone input level">
+                  <div id="micMeterFill" class="meter-fill"></div>
+                </div>
+
+                <label class="toggle-row" for="toggleComputerAudio">
+                  <span>Include computer audio</span>
+                  <span class="switch">
+                    <input id="toggleComputerAudio" type="checkbox" />
+                    <span class="slider"></span>
+                  </span>
+                </label>
+              </div>
+
+              <!-- Camera Bubble -->
+              <div class="bay-cell">
+                <div class="group-label">
+                  <span class="group-title">
+                    <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="1.5" y="4" width="9.5" height="8" rx="1.5"></rect>
+                      <polygon points="11,6.5 14.5,4.5 14.5,11.5 11,9.5"></polygon>
+                    </svg>
+                    <span>Camera bubble</span>
+                  </span>
+                  <label class="switch" aria-label="Enable camera bubble">
+                    <input id="toggleCamera" type="checkbox" />
+                    <span class="slider"></span>
+                  </label>
+                </div>
+
+                <div class="row-nowrap">
+                  <select id="cameraSelect" class="flex-1" aria-label="Camera device">
+                    <option value="default">Default camera</option>
+                  </select>
+                  <button id="btnCameraMirror" class="btn-secondary btn-sm">Mirror</button>
+                </div>
+
+                <div class="row-between">
+                  <div class="segmented" role="group" aria-label="Camera bubble size">
+                    <button class="cam-size-btn" data-size="S">S</button>
+                    <button class="cam-size-btn is-active" data-size="M">M</button>
+                    <button class="cam-size-btn" data-size="L">L</button>
+                  </div>
+                  <select id="cameraCornerSelect" aria-label="Camera bubble corner position">
+                    <option value="bottom-left">Bottom-Left</option>
+                    <option value="bottom-right">Bottom-Right</option>
+                    <option value="top-left">Top-Left</option>
+                    <option value="top-right">Top-Right</option>
+                    <option value="custom">Custom (Dragged)</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Tutorial Aids -->
+              <div class="bay-cell">
+                <div class="group-label">
+                  <span class="group-title">
+                    <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <circle cx="8" cy="8" r="5.5"></circle>
+                      <circle cx="8" cy="8" r="2"></circle>
+                    </svg>
+                    <span>Tutorial aids</span>
+                  </span>
+                  <span class="field-hint">Optional overlays</span>
+                </div>
+
+                <label class="toggle-row" for="toggleClickHighlight">
+                  <span>Mouse-click highlight ring</span>
+                  <span class="switch">
+                    <input id="toggleClickHighlight" type="checkbox" />
+                    <span class="slider"></span>
+                  </span>
+                </label>
+
+                <label class="toggle-row" for="toggleKeystrokeOverlay">
+                  <span>Keystroke overlay (shortcuts)</span>
+                  <span class="switch">
+                    <input id="toggleKeystrokeOverlay" type="checkbox" />
+                    <span class="slider"></span>
+                  </span>
+                </label>
+
+                <div class="row">
+                  <kbd>Ctrl+Shift+R</kbd>
+                  <span class="field-hint">Record</span>
+                  <kbd>Ctrl+Shift+P</kbd>
+                  <span class="field-hint">Pause</span>
+                  <kbd>Ctrl+Shift+M</kbd>
+                  <span class="field-hint">Chapter</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Finalize Progress Bar -->
+          <div id="finalizeProgressBox" class="progress-box hidden">
+            <div class="row-between">
+              <strong id="finalizeProgressLabel">Finalizing MP4 recording</strong>
+              <span id="finalizeProgressPct" class="mono">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="finalizeProgressFill" class="progress-fill"></div>
+            </div>
+          </div>
+
+          <!-- Recording Presets -->
+          <section class="panel">
+            <div class="section-header">
+              <h2 class="section-title">Recording presets</h2>
+              <button id="btnSavePreset" class="btn-secondary btn-sm">
+                <svg class="icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+                  <line x1="8" y1="3" x2="8" y2="13"></line>
+                  <line x1="3" y1="8" x2="13" y2="8"></line>
+                </svg>
+                <span>Save current as preset</span>
+              </button>
+            </div>
+            <div id="presetsGrid" class="presets-grid"></div>
+          </section>
+
+          <!-- Recordings Library -->
+          <section class="panel">
+            <div class="section-header">
+              <div class="row">
+                <h2 class="section-title">Recordings</h2>
+                <span id="libraryCount" class="status-chip mono">0 recordings</span>
+              </div>
+              <div class="row">
+                <input id="librarySearchInput" type="search" class="library-search" placeholder="Search by name or Case ID" aria-label="Search recordings" />
+                <button id="btnRefreshLibrary" class="btn-secondary btn-sm">
+                  <svg class="icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.7"></path>
+                    <polyline points="13.5,2.5 13.5,5.5 10.5,5.5"></polyline>
+                  </svg>
+                  <span>Refresh</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Authored Viewfinder Slate Empty State -->
+            <div id="libraryEmpty" class="empty-slate">
+              <svg class="empty-slate-graphic" viewBox="0 0 160 92" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                <rect x="8" y="8" width="144" height="76" rx="6"></rect>
+                <path d="M22 26V18H30M138 26V18H130M22 66V74H30M138 66V74H130"></path>
+                <circle cx="80" cy="46" r="14"></circle>
+                <circle cx="80" cy="46" r="4" fill="currentColor" stroke="none"></circle>
+                <line x1="20" y1="62" x2="140" y2="62" stroke-dasharray="3 3"></line>
+              </svg>
+              <h3 class="empty-slate-title">Your recording deck is clear</h3>
+              <p class="empty-slate-body">Pick a preset or press Record above to capture your first bug reproduction, demo, or walkthrough as an MP4.</p>
+            </div>
+
+            <div id="libraryGrid" class="library-grid"></div>
+          </section>
+        </div>
+
+        <!-- LIGHTWEIGHT EDITOR VIEW -->
+        <section id="editorView" class="panel view-stack hidden">
+          <div class="editor-header-bar">
+            <div class="row">
+              <button id="btnEditorBack" class="btn-secondary btn-sm">
+                <svg class="icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="10,3 5,8 10,13"></polyline>
+                </svg>
+                <span>Back to Library</span>
+              </button>
+              <div>
+                <div class="row">
+                  <strong id="editorTitle" class="editor-title">Recording</strong>
+                  <span id="editorCaseBadge" class="status-chip-cool hidden"></span>
+                </div>
+                <div id="editorMeta" class="lib-meta"></div>
+              </div>
+            </div>
+            <div class="row">
+              <button id="btnEditorCopyFile" class="btn-primary btn-sm">
+                <svg class="icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="5" y="5" width="8.5" height="8.5" rx="1.5"></rect>
+                  <path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H12"></path>
+                </svg>
+                <span>Copy video file</span>
+              </button>
+              <button id="btnEditorCopyPath" class="btn-secondary btn-sm">Copy file path</button>
+              <button id="btnEditorOpenFolder" class="btn-secondary btn-sm">Open folder</button>
+            </div>
+          </div>
+
+          <div class="editor-stage">
+            <video id="editorVideo" playsinline></video>
+            <canvas id="editorBlurCanvas" class="editor-blur-canvas" aria-label="Blur region drawing overlay"></canvas>
+          </div>
+
+          <div class="timeline-wrap">
+            <div class="row-between">
+              <div class="row">
+                <button id="btnEditorPlay" class="btn-primary btn-sm">Play</button>
+                <span id="editorTimeDisplay" class="mono">00:00.0 / 00:00.0</span>
+                <span id="editorEditedDurDisplay" class="status-chip mono">Edited: 00:00.0</span>
+              </div>
+              <div class="row">
+                <button id="btnAddChapterAtPlayhead" class="btn-secondary btn-sm">Add chapter marker</button>
+                <button id="btnUndoCut" class="btn-secondary btn-sm">Undo last cut</button>
+                <button id="btnResetEdits" class="btn-ghost btn-sm">Reset all edits</button>
+              </div>
+            </div>
+
+            <div id="timelineTrack" class="timeline-track" title="Click to seek, drag handles to trim">
+              <div id="timelineKeptRange" class="timeline-kept-range"></div>
+              <div id="timelineCutsLayer"></div>
+              <div id="timelineSelectionBlock" class="timeline-selection-block hidden"></div>
+              <div id="timelineBlursLayer"></div>
+              <div id="timelineChaptersLayer"></div>
+              <div id="trimHandleStart" class="timeline-trim-handle" title="Drag Trim Start" tabindex="0" aria-label="Trim start handle"></div>
+              <div id="trimHandleEnd" class="timeline-trim-handle" title="Drag Trim End" tabindex="0" aria-label="Trim end handle"></div>
+              <div id="timelinePlayhead" class="timeline-playhead"></div>
+            </div>
+
+            <div class="row-between">
+              <div class="row">
+                <label class="field-hint" for="inputTrimStart">Trim start (s)</label>
+                <input id="inputTrimStart" type="number" step="0.1" min="0" class="num-input-sm" />
+                <label class="field-hint" for="inputTrimEnd">End (s)</label>
+                <input id="inputTrimEnd" type="number" step="0.1" min="0" class="num-input-sm" />
+              </div>
+              <div class="row">
+                <label class="field-hint" for="inputSelStart">Cut range (s)</label>
+                <input id="inputSelStart" type="number" step="0.1" min="0" class="num-input-sm" placeholder="Start" />
+                <span class="field-hint">to</span>
+                <input id="inputSelEnd" type="number" step="0.1" min="0" class="num-input-sm" placeholder="End" aria-label="Cut selection end seconds" />
+                <button id="btnSetSelStart" class="btn-secondary btn-sm" title="Set selection start to playhead">Set In</button>
+                <button id="btnSetSelEnd" class="btn-secondary btn-sm" title="Set selection end to playhead">Set Out</button>
+                <button id="btnCutSelection" class="btn-primary btn-sm">Cut selection</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="workbench-bay editor-tools-bay">
+            <!-- Cuts & Auto-trim Pauses -->
+            <div class="bay-cell">
+              <div class="group-label">
+                <span>Cuts and auto-trim pauses</span>
+              </div>
+              <div class="row">
+                <label class="field-hint" for="inputSilenceThreshold">Min silence (s)</label>
+                <input id="inputSilenceThreshold" type="number" step="0.1" min="0.4" max="10" value="1.5" class="num-input-sm" />
+                <button id="btnAutoTrimPauses" class="btn-secondary btn-sm">Auto-trim pauses</button>
+              </div>
+              <div id="silencePreviewBox" class="silence-preview-box hidden">
+                <strong id="silenceSummaryText" class="field-label"></strong>
+                <div class="row">
+                  <button id="btnApplySilences" class="btn-primary btn-sm">Apply</button>
+                  <button id="btnDiscardSilences" class="btn-secondary btn-sm">Discard</button>
+                </div>
+              </div>
+              <div id="cutsList" class="tool-list"></div>
+            </div>
+
+            <!-- Blur Regions -->
+            <div class="bay-cell">
+              <div class="group-label">
+                <span>Blur sensitive content</span>
+                <button id="btnToggleDrawBlur" class="btn-secondary btn-sm">Draw blur region</button>
+              </div>
+              <div class="row">
+                <label class="field-hint" for="inputBlurStart">From (s)</label>
+                <input id="inputBlurStart" type="number" step="0.1" min="0" value="0" class="num-input-sm" />
+                <label class="field-hint" for="inputBlurEnd">To (s)</label>
+                <input id="inputBlurEnd" type="number" step="0.1" min="0" value="5" class="num-input-sm" />
+              </div>
+              <div class="muted">Select Draw blur region, then drag a rectangle over the video preview.</div>
+              <div id="blursList" class="tool-list"></div>
+            </div>
+
+            <!-- Chapters -->
+            <div class="bay-cell">
+              <div class="group-label">
+                <span>Chapters (embedded in MP4)</span>
+              </div>
+              <div id="chaptersList" class="tool-list"></div>
+            </div>
+          </div>
+
+          <div class="export-bar">
+            <div class="row-between">
+              <div class="row">
+                <label class="field-label" for="exportPresetSelect">Export preset</label>
+                <select id="exportPresetSelect">
+                  <option value="teams">Standard HD (1080p MP4, chat &amp; web)</option>
+                  <option value="email">For email (720p MP4, target &lt; 10 MB)</option>
+                  <option value="gif">Animated GIF (selection 15s or less)</option>
+                </select>
+                <button id="btnExportEdited" class="btn-primary">Export edited MP4</button>
+                <button id="btnSaveOriginal" class="btn-secondary">Save (keep original)</button>
+              </div>
+              <div class="row">
+                <button id="btnEditorRename" class="btn-secondary btn-sm">Rename / Case ID</button>
+                <button id="btnEditorDelete" class="btn-danger-subtle btn-sm">Delete</button>
+              </div>
+            </div>
+
+            <div id="exportProgressBox" class="progress-box hidden">
+              <div class="row-between">
+                <strong id="exportProgressLabel">Exporting</strong>
+                <span id="exportProgressPct" class="mono">0%</span>
+              </div>
+              <div class="progress-track">
+                <div id="exportProgressFill" class="progress-fill"></div>
+              </div>
+            </div>
+
+            <div id="exportResultBanner" class="export-result-banner hidden"></div>
+          </div>
+        </section>
+
+        <!-- SETTINGS VIEW -->
+        <section id="settingsView" class="view-stack hidden">
+          <div class="panel">
+            <div class="section-header">
+              <h2 class="section-title">Settings</h2>
+              <span class="status-chip">All configuration saved locally</span>
+            </div>
+
+            <div class="workbench-bay">
+              <div class="bay-cell">
+                <div class="group-label">
+                  <label for="settingsSaveFolder">Save folder (local storage only)</label>
+                </div>
+                <div class="row-nowrap">
+                  <input id="settingsSaveFolder" type="text" readonly class="flex-1 mono" />
+                  <button id="btnPickSaveFolder" class="btn-secondary">Browse</button>
+                  <button id="btnOpenSaveFolder" class="btn-secondary">Open folder</button>
+                </div>
+                <div class="muted">All MP4 recordings, .txt case sidecars, and settings stay strictly on this computer.</div>
+              </div>
+
+              <div class="setup-bay settings-bay">
+                <div class="bay-cell">
+                  <div class="group-label">Recording defaults</div>
+                  <div class="row-between">
+                    <label for="settingsDefaultQuality" class="field-label">Default quality</label>
+                    <select id="settingsDefaultQuality">
+                      <option value="1080p">1080p (30 fps)</option>
+                      <option value="720p">720p (30 fps)</option>
+                    </select>
+                  </div>
+                  <label class="toggle-row" for="settingsCountdown">
+                    <span>3-second countdown before recording</span>
+                    <span class="switch">
+                      <input id="settingsCountdown" type="checkbox" />
+                      <span class="slider"></span>
+                    </span>
+                  </label>
+                  <label class="toggle-row" for="settingsComputerAudio">
+                    <span>Include computer audio by default</span>
+                    <span class="switch">
+                      <input id="settingsComputerAudio" type="checkbox" />
+                      <span class="slider"></span>
+                    </span>
+                  </label>
+                  <div class="row-between">
+                    <label for="settingsSilenceThreshold" class="field-label">Auto-trim pause threshold (s)</label>
+                    <input id="settingsSilenceThreshold" type="number" step="0.1" min="0.4" max="10" class="num-input-sm" />
+                  </div>
+                </div>
+
+                <div class="bay-cell">
+                  <div class="group-label">Camera bubble defaults</div>
+                  <div class="row-between">
+                    <label for="settingsCamSize" class="field-label">Default bubble size</label>
+                    <select id="settingsCamSize">
+                      <option value="S">Small (S)</option>
+                      <option value="M">Medium (M)</option>
+                      <option value="L">Large (L)</option>
+                    </select>
+                  </div>
+                  <div class="row-between">
+                    <label for="settingsCamPos" class="field-label">Default corner position</label>
+                    <select id="settingsCamPos">
+                      <option value="bottom-left">Bottom-Left</option>
+                      <option value="bottom-right">Bottom-Right</option>
+                      <option value="top-left">Top-Left</option>
+                      <option value="top-right">Top-Right</option>
+                    </select>
+                  </div>
+                  <label class="toggle-row" for="settingsCamMirror">
+                    <span>Mirror webcam horizontally</span>
+                    <span class="switch">
+                      <input id="settingsCamMirror" type="checkbox" />
+                      <span class="slider"></span>
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="bay-cell">
+                <div class="group-label">Global hotkeys (work while other apps are focused)</div>
+                <div class="hotkey-grid">
+                  <div class="hotkey-row">
+                    <kbd>Ctrl+Shift+R</kbd>
+                    <span class="muted">Start or stop recording</span>
+                  </div>
+                  <div class="hotkey-row">
+                    <kbd>Ctrl+Shift+P</kbd>
+                    <span class="muted">Pause or resume into one MP4</span>
+                  </div>
+                  <div class="hotkey-row">
+                    <kbd>Ctrl+Shift+M</kbd>
+                    <span class="muted">Drop chapter marker at timestamp</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="bay-cell">
+                <div class="row-between">
+                  <button id="btnShowWelcomeAgain" class="btn-secondary btn-sm">Show welcome guide</button>
+                  <span class="muted">QuickCast v1.0.0, local desktop recorder</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Source Picker Modal -->
+  <div id="sourcePickerModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sourceModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <strong id="sourceModalTitle" class="modal-title">Choose capture source</strong>
+        <button id="btnCloseSourceModal" class="btn-secondary btn-sm">Close</button>
+      </div>
+      <div class="modal-body">
+        <div id="sourceModalGrid" class="source-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3-Second Setup Self-Test Modal -->
+  <div id="selfTestModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="selfTestTitle">
+    <div class="modal-card modal-card-md">
+      <div class="modal-header">
+        <strong id="selfTestTitle" class="modal-title">Test my setup (3-second check)</strong>
+        <button id="btnCloseSelfTest" class="btn-secondary btn-sm">Close</button>
+      </div>
+      <div class="modal-body">
+        <div id="selfTestStatus" class="field-label">Ready to record a 3-second test clip using your selected microphone and camera.</div>
+        <div class="self-test-stage">
+          <video id="selfTestVideo" playsinline muted></video>
+        </div>
+        <div class="row-between">
+          <button id="btnRunSelfTest" class="btn-primary">Start 3s test</button>
+          <span class="muted">Temporary check only; nothing is saved to disk.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic Input / Confirm Modal -->
+  <div id="dialogModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <strong id="dialogTitle" class="modal-title">Dialog</strong>
+        <button id="btnDialogClose" class="btn-ghost btn-sm" aria-label="Close dialog">
+          <svg class="icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+            <line x1="3.5" y1="3.5" x2="12.5" y2="12.5"></line>
+            <line x1="12.5" y1="3.5" x2="3.5" y2="12.5"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div id="dialogBody" class="field-stack"></div>
+        <div class="row-between">
+          <span></span>
+          <div class="row">
+            <button id="btnDialogCancel" class="btn-secondary btn-sm">Cancel</button>
+            <button id="btnDialogConfirm" class="btn-primary btn-sm">Confirm</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3-Second Countdown Overlay -->
+  <div id="countdownOverlay" class="countdown-overlay hidden">
+    <div id="countdownNumber" class="countdown-circle">3</div>
+    <div class="countdown-label">Recording starts in</div>
+    <button id="btnCancelCountdown" class="btn-secondary btn-sm">Cancel</button>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="js/recorder.js"></script>
+  <script src="js/editor.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

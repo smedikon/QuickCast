@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="QuickCast user documentation, Windows installation guide, feature reference, and example use-cases." />
+  <title>QuickCast Documentation: Screen and Camera Recorder</title>
+  <style>
+    @font-face {
+      font-family: 'Host Grotesk';
+      font-style: normal;
+      font-weight: 400 700;
+      font-display: swap;
+      src: url('../src/renderer/fonts/HostGrotesk-latin.woff2') format('woff2');
+    }
+
+    @font-face {
+      font-family: 'Atkinson Hyperlegible Mono';
+      font-style: normal;
+      font-weight: 400 600;
+      font-display: swap;
+      src: url('../src/renderer/fonts/AtkinsonHyperlegibleMono-latin.woff2') format('woff2');
+    }
+
+    :root {
+      --color-paper: #0F1115;
+      --color-paper-2: #171A20;
+      --color-paper-hover: #1E222A;
+      --color-paper-3: #090B0E;
+      --color-ink: #EFF1F5;
+      --color-ink-2: #C8CDD6;
+      --color-muted: #969CA8;
+      --color-rule: #2D3139;
+      --color-rule-2: #4B505B;
+      --color-accent: #F2B233;
+      --color-accent-hover: #F6C155;
+      --color-accent-ink: #1D1405;
+      --color-accent-soft: #2D2311;
+      --color-focus: #F2B233;
+      --color-cool: #68B5FA;
+      --color-cool-soft: #152233;
+      --color-tally: #C62828;
+      --color-tally-dot: #EF4444;
+      --font-body: 'Host Grotesk', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      --font-outlier: 'Atkinson Hyperlegible Mono', Consolas, monospace;
+      --radius-panel: 10px;
+      --radius-control: 6px;
+      --radius-chip: 4px;
+      --radius-round: 9999px;
+      --rule-hair: 1px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html {
+      scroll-behavior: smooth;
+      overflow-x: clip;
+      scrollbar-color: var(--color-rule-2) var(--color-paper);
+    }
+
+    body {
+      margin: 0;
+      overflow-x: clip;
+      background-color: var(--color-paper);
+      color: var(--color-ink);
+      font-family: var(--font-body);
+      font-size: 14.5px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: var(--color-cool);
+      text-decoration: none;
+    }
+
+    a:hover {
+      color: var(--color-ink);
+      text-decoration: underline;
+    }
+
+    button:focus-visible,
+    input:focus-visible,
+    a:focus-visible {
+      outline: 2px solid var(--color-focus);
+      outline-offset: 2px;
+    }
+
+    code, pre, kbd {
+      font-family: var(--font-outlier);
+      font-variant-numeric: tabular-nums slashed-zero;
+    }
+
+    code, kbd {
+      background-color: var(--color-paper-3);
+      border: var(--rule-hair) solid var(--color-rule-2);
+      color: var(--color-ink);
+      padding: 1px 6px;
+      border-radius: var(--radius-chip);
+      font-size: 0.86em;
+    }
+
+    pre {
+      background-color: var(--color-paper-3);
+      border: var(--rule-hair) solid var(--color-rule);
+      border-radius: var(--radius-control);
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--color-ink-2);
+      margin: 12px 0;
+    }
+
+    .top-header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background-color: var(--color-paper-2);
+      border-bottom: var(--rule-hair) solid var(--color-rule);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: var(--radius-control);
+      background-color: var(--color-paper-3);
+      border: var(--rule-hair) solid var(--color-rule-2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand-icon-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: var(--radius-round);
+      background-color: var(--color-accent);
+    }
+
+    .brand-name {
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--color-ink);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      background-color: var(--color-paper-3);
+      border: var(--rule-hair) solid var(--color-rule);
+      color: var(--color-ink-2);
+      padding: 2px 10px;
+      border-radius: var(--radius-chip);
+    }
+
+    .search-input {
+      width: 300px;
+      background-color: var(--color-paper-3);
+      border: var(--rule-hair) solid var(--color-rule-2);
+      border-radius: var(--radius-control);
+      color: var(--color-ink);
+      padding: 8px 12px;
+      font-family: var(--font-body);
+      font-size: 13px;
+      outline: none;
+    }
+
+    .search-input::placeholder {
+      color: var(--color-muted);
+    }
+
+    .layout {
+      max-width: 1280px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 256px minmax(0, 1fr);
+      gap: 24px;
+      padding: 24px 24px 64px;
+    }
+
+    .sidebar {
+      position: sticky;
+      top: 76px;
+      align-self: start;
+      background-color: var(--color-paper-2);
+      border: var(--rule-hair) solid var(--color-rule);
+      border-radius: var(--radius-panel);
+      padding: 16px 12px;
+      max-height: calc(100vh - 96px);
+      overflow-y: auto;
+    }
+
+    .nav-group-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--color-muted);
+      margin: 12px 8px 6px;
+    }
+
+    .nav-group-label:first-child {
+      margin-top: 2px;
+    }
+
+    .side-link {
+      display: block;
+      padding: 6px 10px;
+      border-radius: var(--radius-control);
+      color: var(--color-ink-2);
+      font-size: 13.5px;
+      font-weight: 500;
+      border: var(--rule-hair) solid transparent;
+    }
+
+    .side-link:hover {
+      background-color: var(--color-paper-hover);
+      color: var(--color-ink);
+      text-decoration: none;
+    }
+
+    .side-link.is-active {
+      background-color: var(--color-cool-soft);
+      border-color: var(--color-cool);
+      color: var(--color-cool);
+      font-weight: 600;
+    }
+
+    .content {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-width: 0;
+    }
+
+    .doc-section {
+      background-color: var(--color-paper-2);
+      border: var(--rule-hair) solid var(--color-rule);
+      border-radius: var(--radius-panel);
+      padding: 24px;
+      scroll-margin-top: 76px;
+    }
+
+    .doc-section.is-hidden-by-filter {
+      display: none;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: 28px;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+
+    h2 {
+      margin: 0 0 12px;
+      font-size: 20px;
+      color: var(--color-ink);
+      border-bottom: var(--rule-hair) solid var(--color-rule);
+      padding-bottom: 8px;
+    }
+
+    h3 {
+      margin: 18px 0 8px;
+      font-size: 16px;
+      color: var(--color-cool);
+    }
+
+    p {
+      margin: 0 0 12px;
+      color: var(--color-ink-2);
+    }
+
+    ul, ol {
+      margin: 6px 0 14px;
+      padding-left: 22px;
+      color: var(--color-ink-2);
+    }
+
+    li { margin-bottom: 6px; }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 20px;
+      align-items: center;
+      margin-top: 8px;
+    }
+
+    .shot-frame {
+      background-color: var(--color-paper-3);
+      border: var(--rule-hair) solid var(--color-rule);
+      border-radius: var(--radius-control);
+      overflow: hidden;
+    }
+
+    .shot-frame img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 16px 0 12px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 16px;
+      border-radius: var(--radius-control);
+      font-weight: 600;
+      font-size: 13.5px;
+      border: var(--rule-hair) solid transparent;
+      cursor: pointer;
+    }
+
+    .btn-primary {
+      background-color: var(--color-accent);
+      border-color: var(--color-accent);
+      color: var(--color-accent-ink);
+    }
+
+    .btn-primary:hover {
+      background-color: var(--color-accent-hover);
+      text-decoration: none;
+    }
+
+    .btn-secondary {
+      background-color: var(--color-paper-3);
+      border-color: var(--color-rule-2);
+      color: var(--color-ink);
+    }
+
+    .btn-secondary:hover {
+      background-color: var(--color-paper-hover);
+      text-decoration: none;
+    }
+
+    .callout {
+      background-color: var(--color-paper-3);
+      border: var(--rule-hair) solid var(--color-rule-2);
+      border-radius: var(--radius-control);
+      padding: 14px 16px;
+      margin: 12px 0;
+    }
+
+    .callout-title {
+      font-weight: 600;
+      color: var(--color-ink);
+      margin-bottom: 4px;
+    }
+
+    .bay-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--rule-hair);
+      background-color: var(--color-rule);
+      border: var(--rule-hair) solid var(--color-rule);
+      border-radius: var(--radius-control);
+      overflow: hidden;
+      margin-top: 12px;
+    }
+
+    .bay-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--rule-hair);
+      background-color: var(--color-rule);
+      border: var(--rule-hair) solid var(--color-rule);
+      border-radius: var(--radius-control);
+      overflow: hidden;
+      margin-top: 16px;
+    }
+
+    .bay-cell {
+      background-color: var(--color-paper-3);
+      padding: 14px 16px;
+    }
+
+    .bay-cell h4 {
+      margin: 0 0 6px;
+      font-size: 14.5px;
+      color: var(--color-ink);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0;
+      font-size: 13.5px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 9px 12px;
+      border-bottom: var(--rule-hair) solid var(--color-rule);
+      vertical-align: top;
+    }
+
+    th {
+      background-color: var(--color-paper-3);
+      color: var(--color-ink);
+      font-weight: 600;
+    }
+
+    td { color: var(--color-ink-2); }
+
+    .tab-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 12px 0 16px;
+    }
+
+    .tab-btn {
+      background-color: var(--color-paper-3);
+      border: var(--rule-hair) solid var(--color-rule);
+      color: var(--color-ink-2);
+      padding: 8px 13px;
+      border-radius: var(--radius-control);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .tab-btn:hover {
+      border-color: var(--color-rule-2);
+      color: var(--color-ink);
+    }
+
+    .tab-btn.is-active {
+      background-color: var(--color-cool-soft);
+      border-color: var(--color-cool);
+      color: var(--color-cool);
+    }
+
+    .usecase-panel {
+      display: none;
+      background-color: var(--color-paper-3);
+      border: var(--rule-hair) solid var(--color-rule-2);
+      border-radius: var(--radius-control);
+      padding: 18px 20px;
+    }
+
+    .usecase-panel.is-active { display: block; }
+
+    .step-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: var(--radius-chip);
+      background-color: var(--color-cool-soft);
+      border: var(--rule-hair) solid var(--color-cool);
+      color: var(--color-cool);
+      font-family: var(--font-outlier);
+      font-size: 12px;
+      font-weight: 500;
+      margin-right: 8px;
+    }
+
+    .copy-wrap { position: relative; }
+
+    .copy-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background-color: var(--color-paper-2);
+      border: var(--rule-hair) solid var(--color-rule-2);
+      color: var(--color-ink);
+      border-radius: var(--radius-chip);
+      padding: 3px 9px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .copy-btn:hover { background-color: var(--color-paper-hover); }
+
+    .rec-dot-inline {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: var(--radius-round);
+      background-color: var(--color-tally-dot);
+      margin-right: 6px;
+    }
+
+    .empty-filter {
+      display: none;
+      text-align: center;
+      padding: 32px;
+      background-color: var(--color-paper-2);
+      border: var(--rule-hair) solid var(--color-rule);
+      border-radius: var(--radius-panel);
+      color: var(--color-muted);
+    }
+
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { position: static; max-height: none; }
+      .hero-grid, .bay-2, .bay-3 { grid-template-columns: 1fr; }
+      .search-input { width: 180px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="top-header">
+    <div class="brand-row">
+      <div class="brand-icon" aria-hidden="true"><div class="brand-icon-dot"></div></div>
+      <div>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <span class="brand-name">QuickCast Docs</span>
+          <span class="pill">v1.0.0, Local Windows Studio</span>
+        </div>
+        <div style="font-size: 12px; color: var(--color-muted);">Screen, window, and camera capture to H.264 MP4</div>
+      </div>
+    </div>
+    <div style="display:flex; align-items:center; gap:10px;">
+      <input id="docsSearch" class="search-input" type="search" placeholder="Filter docs (SmartScreen, blur, GIF, Ctrl+Shift)..." aria-label="Filter documentation sections" />
+      <a class="btn btn-secondary" style="padding:7px 12px; font-size:12px;" href="https://github.com/smedikon/QuickCast" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="nav-group-label">Getting started</div>
+      <a class="side-link is-active" href="#overview">Overview and UI</a>
+      <a class="side-link" href="#installation">Installation and SmartScreen</a>
+      <a class="side-link" href="#first-run">First run and 3s check</a>
+
+      <div class="nav-group-label">Recording features</div>
+      <a class="side-link" href="#sources-presets">Sources and presets</a>
+      <a class="side-link" href="#camera-audio">Camera bubble and audio</a>
+      <a class="side-link" href="#controls-aids">Control bar, hotkeys, and aids</a>
+      <a class="side-link" href="#naming-sharing">Case naming and sharing</a>
+      <a class="side-link" href="#crash-recovery">Crash recovery</a>
+
+      <div class="nav-group-label">Editing and export</div>
+      <a class="side-link" href="#editor">Lightweight editor</a>
+      <a class="side-link" href="#export-presets">Export presets and GIF</a>
+
+      <div class="nav-group-label">Examples and reference</div>
+      <a class="side-link" href="#use-cases">Example use-cases</a>
+      <a class="side-link" href="#settings-faq">Settings and FAQ</a>
+      <a class="side-link" href="#rebuild">Rebuilding from source</a>
+    </aside>
+
+    <main class="content">
+      <div id="emptyFilter" class="empty-filter">
+        No documentation sections matched your filter. Clear the search box to show all sections.
+      </div>
+
+      <!-- OVERVIEW -->
+      <section id="overview" class="doc-section">
+        <div class="hero-grid">
+          <div>
+            <h1>QuickCast User Guide</h1>
+            <p>
+              <strong>QuickCast</strong> is a free, open-source, 100% offline desktop screen and camera recorder for Windows 10 and 11.
+              Record bug reproductions, tool walkthroughs, and demos directly to standard <strong>H.264 + AAC MP4</strong> clips that play natively everywhere — with zero accounts, zero cloud uploads, and zero telemetry.
+            </p>
+            <div class="cta-row">
+              <a class="btn btn-primary" href="#installation">Install on Windows (.exe)</a>
+              <a class="btn btn-secondary" href="https://github.com/smedikon/QuickCast/releases/latest" target="_blank" rel="noopener">Download Latest Release</a>
+              <a class="btn btn-secondary" href="#use-cases">Browse example use-cases</a>
+            </div>
+            <div class="pill">Zero accounts, zero cloud uploads, zero telemetry, bundled FFmpeg</div>
+          </div>
+
+          <div class="shot-frame">
+            <img src="screenshots/main-window-idle.png" alt="QuickCast Main Window in Ready state" />
+          </div>
+        </div>
+
+        <div class="bay-3">
+          <div class="bay-cell">
+            <h4>Console (graphite) system</h4>
+            <p style="margin:0; font-size:13px;">Stepped graphite surfaces (<code>#0F1115</code> / <code>#171A20</code> / <code>#090B0E</code>) with <code>1px</code> seams, <code>Host Grotesk</code> UI type, and tabular <code>Atkinson Hyperlegible Mono</code> timecodes.</p>
+          </div>
+          <div class="bay-cell">
+            <h4>Zero admin rights</h4>
+            <p style="margin:0; font-size:13px;">Single NSIS <code>.exe</code> installer installs per user under <code>%LOCALAPPDATA%\Programs\QuickCast</code> with a Start Menu shortcut and clean uninstall.</p>
+          </div>
+          <div class="bay-cell">
+            <h4>100% local and private</h4>
+            <p style="margin:0; font-size:13px;">Bundled <code>ffmpeg.exe</code> processes MP4s and GIFs offline on your PC. Nothing ever leaves your machine.</p>
+          </div>
+        </div>
+
+        <div class="bay-2">
+          <div class="bay-cell">
+            <h4>Active recording state</h4>
+            <div class="shot-frame" style="margin-top:8px;">
+              <img src="screenshots/main-window-recording.png" alt="QuickCast Main Window during active recording at 00:14" />
+            </div>
+          </div>
+          <div class="bay-cell">
+            <h4>Floating control bar (capture-excluded)</h4>
+            <div class="shot-frame" style="margin-top:8px; padding:16px;">
+              <img src="screenshots/control-bar-recording.png" alt="QuickCast Floating Control Bar" />
+            </div>
+            <p style="margin:10px 0 0; font-size:13px;">Stays above every app during capture while remaining invisible in the recorded MP4 on Windows 10 2004+ and Windows 11.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- INSTALLATION -->
+      <section id="installation" class="doc-section">
+        <h2>Installation and Windows SmartScreen Guide</h2>
+        <p><strong>Requirements:</strong> Windows 10 (version 2004 / build 19041 or later) or Windows 11 (x64). No separate codecs, Python, Node.js, or administrator privileges are required.</p>
+
+        <ol>
+          <li><strong>Download the installer:</strong> Grab <code>QuickCast Setup 1.0.0.exe</code> from the <a href="https://github.com/smedikon/QuickCast/releases/latest" target="_blank" rel="noopener" style="color:var(--color-cool);">GitHub Releases page</a>.</li>
+          <li><strong>Launch the installer:</strong> Double-click <code>QuickCast Setup 1.0.0.exe</code>.</li>
+          <li>
+            <strong>Bypass Windows Defender SmartScreen (first run only):</strong>
+            <div class="callout">
+              <div class="callout-title">Why SmartScreen appears on open-source tools</div>
+              <p style="margin-bottom:6px;">Because QuickCast is distributed as a free open-source binary without an expensive EV code-signing certificate, Windows may display <em>"Windows protected your PC"</em>.</p>
+              <ol style="margin-bottom:0;">
+                <li>Click <strong>More info</strong> (underlined link below the message).</li>
+                <li>Click <strong>Run anyway</strong>.</li>
+              </ol>
+            </div>
+          </li>
+          <li><strong>Finish the setup wizard:</strong> Accept the default per-user location (<code>%LOCALAPPDATA%\Programs\QuickCast</code>) and click <strong>Install</strong>. No UAC admin password is requested.</li>
+          <li><strong>Launch QuickCast:</strong> Open <strong>QuickCast</strong> from your Windows <strong>Start Menu</strong> or Desktop shortcut.</li>
+        </ol>
+
+        <h3>Where Files Are Stored and Clean Uninstall</h3>
+        <table>
+          <thead>
+            <tr><th>Item</th><th>Default Location on Windows</th><th>Notes</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Recordings (<code>.mp4</code>, <code>- edited.mp4</code>, <code>.gif</code>, <code>.txt</code>)</td>
+              <td><code>%USERPROFILE%\Videos\QuickCast</code></td>
+              <td>Changeable anytime in <strong>Settings &gt; Save folder</strong>.</td>
+            </tr>
+            <tr>
+              <td>App Installation</td>
+              <td><code>%LOCALAPPDATA%\Programs\QuickCast</code></td>
+              <td>Per-user install; includes bundled <code>resources\bin\ffmpeg.exe</code>.</td>
+            </tr>
+            <tr>
+              <td>Settings, Thumbnails, and Crash Recovery</td>
+              <td><code>%APPDATA%\quickcast</code></td>
+              <td>Stores <code>settings.json</code>, <code>library.json</code>, and temp recovery streams.</td>
+            </tr>
+            <tr>
+              <td>Uninstall</td>
+              <td><strong>Settings &gt; Apps &gt; Installed apps &gt; QuickCast</strong></td>
+              <td>Cleanly removes QuickCast while preserving your saved MP4 videos.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- FIRST RUN & SELF TEST -->
+      <section id="first-run" class="doc-section">
+        <h2>First Run and 3-Second Setup Self-Test</h2>
+        <p>The home screen opens directly to the Optical Tally &amp; Timecode Gate and one clear <strong>Record</strong> button with your last-used settings already applied.</p>
+        <div class="bay-2">
+          <div class="bay-cell">
+            <h4>Welcome banner</h4>
+            <p style="margin:0; font-size:13px;">On first launch, a dismissible banner summarizes the 3-step workflow (Pick a source, Press Record, Trim and share) and displays your local save folder. Reopen anytime from <strong>Settings &gt; Show welcome guide</strong>.</p>
+          </div>
+          <div class="bay-cell">
+            <h4>Test my setup (3s check)</h4>
+            <p style="margin:0; font-size:13px;">Click <strong>Test my setup (3s check)</strong> below the Record button to record a 3-second clip with your active microphone and webcam and play it right back. Nothing is written to your Library.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- SOURCES & PRESETS -->
+      <section id="sources-presets" class="doc-section">
+        <h2>Capture Sources and Recording Presets</h2>
+        <h3>What You Can Record</h3>
+        <ul>
+          <li><strong>Full Display:</strong> Defaults to your primary monitor automatically. When multiple monitors are connected, click <strong>Choose</strong> to pick any monitor from live thumbnails.</li>
+          <li><strong>App Window:</strong> Pick a single window (for example VS Code, a terminal, a design tool, or a browser) from a live thumbnail picker. QuickCast follows the window when you <strong>move or resize</strong> it, and if that window closes mid-recording, QuickCast stops gracefully and saves what was captured.</li>
+          <li><strong>Quality:</strong> Switch between <strong>1080p</strong> and <strong>720p</strong> at <strong>30 fps</strong> (downscales larger monitors cleanly without upscaling smaller windows).</li>
+        </ul>
+
+        <h3>One-Click Recording Presets</h3>
+        <table>
+          <thead>
+            <tr><th>Preset Card</th><th>Capture Source</th><th>Resolution</th><th>Audio and Camera</th><th>Best For</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Bug report</strong></td>
+              <td>App Window</td>
+              <td>1080p @ 30 fps</td>
+              <td>Computer audio <strong>ON</strong>, Mic ON, Camera <strong>OFF</strong></td>
+              <td>Reproducing app crashes, UI glitches, or audio alerts for issue trackers and support tickets.</td>
+            </tr>
+            <tr>
+              <td><strong>Tutorial / how-to</strong></td>
+              <td>Full Display</td>
+              <td>1080p @ 30 fps</td>
+              <td>Mic ON, Camera bubble <strong>ON</strong>, Click ring <strong>ON</strong>, Countdown <strong>ON</strong></td>
+              <td>Walkthroughs, onboarding videos, and feature demos with presenter face bubble.</td>
+            </tr>
+            <tr>
+              <td><strong>Quick share</strong></td>
+              <td>Full Display</td>
+              <td>720p compact</td>
+              <td>Mic ON, Computer audio OFF, Camera <strong>OFF</strong></td>
+              <td>Fast, small-file status clips for chat or email sharing.</td>
+            </tr>
+            <tr>
+              <td><strong>Custom presets</strong></td>
+              <td>Any</td>
+              <td>Any</td>
+              <td>Saved via <strong>Save current as preset</strong></td>
+              <td>Repeatable team workflows.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- CAMERA & AUDIO -->
+      <section id="camera-audio" class="doc-section">
+        <h2>Camera Bubble and Audio Mixing</h2>
+        <div class="bay-2">
+          <div class="bay-cell">
+            <h4>Draggable camera bubble</h4>
+            <ul style="margin:0; font-size:13px;">
+              <li>Shown in an always-on-top transparent circular window ringed in instrument blue (<code>#68B5FA</code>).</li>
+              <li><strong>Composited into the saved MP4</strong> (for both full-screen and single-window recordings) without OS double-capture.</li>
+              <li>Choose sizes <strong>S / M / L</strong>, toggle horizontal <strong>Mirror</strong>, pick a corner preset, or drag freely anywhere on screen.</li>
+              <li>Hide or show anytime mid-recording from the Floating Control Bar.</li>
+            </ul>
+          </div>
+          <div class="bay-cell">
+            <h4>Microphone and computer audio</h4>
+            <ul style="margin:0; font-size:13px;">
+              <li>Pick any microphone and verify signal immediately on the live input level meter.</li>
+              <li><strong>Include computer audio</strong> captures Windows WASAPI loopback sound (browser videos, calls, app alerts) mixed cleanly with your mic.</li>
+              <li>If no mic or camera is connected, QuickCast notifies you clearly and still allows screen-only recording.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- CONTROL BAR, HOTKEYS & TUTORIAL AIDS -->
+      <section id="controls-aids" class="doc-section">
+        <h2>Floating Control Bar, Global Hotkeys, and Tutorial Aids</h2>
+        <p>Once recording starts (after an optional <strong>3-second countdown</strong>), QuickCast minimizes its main window and displays a small, draggable pill-shaped <strong>Floating Control Bar</strong> excluded from the recorded video via Windows capture protection.</p>
+
+        <table>
+          <thead>
+            <tr><th>Control / Shortcut</th><th>Action</th><th>Details</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><kbd>Ctrl+Shift+R</kbd></td>
+              <td><span class="rec-dot-inline"></span>Start / Stop Recording</td>
+              <td>Global hotkey that works while any external app or browser is focused.</td>
+            </tr>
+            <tr>
+              <td><kbd>Ctrl+Shift+P</kbd></td>
+              <td>Pause / Resume</td>
+              <td>Pauses cleanly into <strong>one single continuous MP4</strong> (no split clips).</td>
+            </tr>
+            <tr>
+              <td><kbd>Ctrl+Shift+M</kbd></td>
+              <td>Drop Chapter Marker</td>
+              <td>Marks the active timestamp for navigation in the Editor and exported MP4 chapters.</td>
+            </tr>
+            <tr>
+              <td>Control Bar Buttons</td>
+              <td>Timer, Pause, Mic On/Muted, Cam On/Hidden, + Chapter, Stop</td>
+              <td>Stop button uses Broadcast Tally Red (<code>#C62828</code>) strictly while recording.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>Optional Tutorial Aids</h3>
+        <ul>
+          <li><strong>Mouse-click highlight ring:</strong> Draws an animated instrument-blue and white ripple directly into the recorded video whenever you left- or right-click.</li>
+          <li><strong>Keystroke overlay:</strong> Displays shortcut combos (like <code>Ctrl+S</code>, <code>Alt+Tab</code>, <code>Ctrl+Shift+P</code>) and action keys (<code>Enter</code>, <code>Esc</code>, <code>F1</code>-<code>F12</code>) as a clean graphite pill (<code>#171A20</code>) at the bottom of the video. Plain alphanumeric typing is never captured so passwords remain private.</li>
+        </ul>
+      </section>
+
+      <!-- CASE NAMING & SHARING -->
+      <section id="naming-sharing" class="doc-section">
+        <h2>Case-Friendly Naming, .txt Sidecars, and Sharing</h2>
+        <p>Before recording (or afterward via <strong>Rename</strong>), enter an optional <strong>Case, ticket, or project ID</strong> (for example <code>BUG-1042</code> or <code>ISSUE-208</code>):</p>
+        <ul>
+          <li><strong>With Case ID:</strong> <code>BUG-1042 - QuickCast 2026-12-01 1405.mp4</code> + matching <code>BUG-1042 - QuickCast 2026-12-01 1405.txt</code></li>
+          <li><strong>Without Case ID:</strong> <code>QuickCast 2026-12-01 1405.mp4</code></li>
+        </ul>
+
+        <pre>QuickCast Support Recording Summary
+===================================
+Case / Ticket / Project ID : BUG-1042
+Recorded Date              : 2026-12-01 14:05:12 (2026-12-01T20:05:12.000Z)
+Duration                   : 00:42 (42.3s)
+Recorded Source            : VS Code - app.js (Window)
+Resolution                 : 1920x1080 @ 30 fps
+Video File                 : BUG-1042 - QuickCast 2026-12-01 1405.mp4</pre>
+
+        <h3>Library and Sharing Actions</h3>
+        <p>Search your Recordings list by file name, Case ID, or window title. Every card and the Editor header bar provide one-click sharing:</p>
+        <ul>
+          <li><strong>Copy video file:</strong> Places the actual MP4 file on the Windows clipboard (<code>FileDropList</code>) so you can press <code>Ctrl+V</code> straight into desktop chat apps, email drafts, or File Explorer.</li>
+          <li><strong>Copy file path:</strong> Copies the full local path to clipboard.</li>
+          <li><strong>Open folder:</strong> Opens File Explorer with the MP4 selected.</li>
+        </ul>
+      </section>
+
+      <!-- CRASH RECOVERY -->
+      <section id="crash-recovery" class="doc-section">
+        <h2>Automatic Crash Recovery</h2>
+        <p>During capture, QuickCast streams 1-second chunks continuously to a temporary recovery folder inside <code>%APPDATA%\quickcast\recovery\</code> and flushes them to disk. If the app is terminated via Task Manager, loses power, or crashes mid-recording, relaunching QuickCast displays an <strong>Unfinished recording detected</strong> banner with a one-click <strong>Recover MP4</strong> button that repairs timestamps via FFmpeg and saves a playable MP4 to your Library.</p>
+      </section>
+
+      <!-- LIGHTWEIGHT EDITOR -->
+      <section id="editor" class="doc-section">
+        <h2>Lightweight Non-Destructive Editor</h2>
+        <p>Stopping a recording opens the Editor automatically (or click any thumbnail in Recordings). <strong>Your original MP4 is never modified</strong>; exporting writes a new file with <code>- edited</code> appended.</p>
+
+        <div class="bay-2">
+          <div class="bay-cell">
+            <h4>Trim and multiple cuts</h4>
+            <p style="margin:0; font-size:13px;">Drag the <strong>Trim start / End</strong> handles or type exact seconds. Preview playback automatically plays inside your trimmed range and skips cuts. Use <strong>Set In</strong> / <strong>Set Out</strong> and <strong>Cut selection</strong> to remove middle pauses, with <strong>Undo last cut</strong> and <strong>Reset all edits</strong>.</p>
+          </div>
+          <div class="bay-cell">
+            <h4>Auto-trim pauses</h4>
+            <p style="margin:0; font-size:13px;">Set a minimum silence length (default <code>1.5s</code>) and click <strong>Auto-trim pauses</strong>. Bundled FFmpeg scans the audio track, reports how many pauses and seconds can be removed, and lets you <strong>Apply</strong> or <strong>Discard</strong> them.</p>
+          </div>
+          <div class="bay-cell">
+            <h4>Timed blur regions</h4>
+            <p style="margin:0; font-size:13px;">Click <strong>Draw blur region</strong>, set the <code>From</code> and <code>To</code> seconds, and drag a rectangle directly over customer names, hostnames, or license strings on the video preview. Multiple timed blur boxes are supported.</p>
+          </div>
+          <div class="bay-cell">
+            <h4>Editable chapters</h4>
+            <p style="margin:0; font-size:13px;">Click <strong>Add chapter marker</strong> at the playhead (or drop chapters live with <code>Ctrl+Shift+M</code>). Rename or delete chapters in the right panel; exported MP4s embed them as standard video chapters.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- EXPORT PRESETS -->
+      <section id="export-presets" class="doc-section">
+        <h2>Export Presets and Animated GIF</h2>
+        <p>All exports run asynchronously in the background with a GPU-composited progress bar so the UI stays responsive.</p>
+        <table>
+          <thead>
+            <tr><th>Export Preset</th><th>Output Format</th><th>Behavior</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Standard HD (1080p MP4 — chat &amp; web)</strong></td>
+              <td>1080p MP4 (H.264 + AAC)</td>
+              <td>Uses instant <strong>stream-copy</strong> when edits are a simple trim with no blur regions; frame-accurate filtergraph re-encode when middle cuts or blurs are applied.</td>
+            </tr>
+            <tr>
+              <td><strong>For email</strong></td>
+              <td>720p MP4 targeting <strong>&lt; 10 MB</strong></td>
+              <td>Automatically calculates video bitrate for the edited duration so the clip fits standard email attachment limits (warns if a very long video still exceeds 10 MB).</td>
+            </tr>
+            <tr>
+              <td><strong>Animated GIF</strong></td>
+              <td><code>.gif</code> (up to 15 seconds)</td>
+              <td>Generates a two-pass palette-optimized looping GIF (12 fps, max 800 px wide) for issue trackers, documentation wikis, or GitHub PRs that do not embed video.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- EXAMPLE USE-CASES -->
+      <section id="use-cases" class="doc-section">
+        <h2>Example Use-Cases</h2>
+        <p>Select a workflow below to see recommended settings, hotkeys, and sharing steps:</p>
+
+        <div class="tab-bar" role="tablist">
+          <button class="tab-btn is-active" data-tab="uc-bug">1. Bug Reproduction</button>
+          <button class="tab-btn" data-tab="uc-tutorial">2. Walkthrough / Demo</button>
+          <button class="tab-btn" data-tab="uc-teams">3. Async Chat Review</button>
+          <button class="tab-btn" data-tab="uc-email">4. Email Clip (&lt;10 MB)</button>
+          <button class="tab-btn" data-tab="uc-gif">5. PR / Docs GIF</button>
+        </div>
+
+        <div id="uc-bug" class="usecase-panel is-active">
+          <h3><span class="step-badge">1</span>Reproducing a Software Bug for an Issue Tracker or Ticket</h3>
+          <p><strong>Goal:</strong> Capture a clean reproduction of a crash or unexpected UI state inside a single application window with audio alerts and issue metadata ready to attach.</p>
+          <ol>
+            <li>Click the <strong>Bug report</strong> preset card (automatically sets <strong>App Window</strong>, <strong>1080p</strong>, <strong>Computer audio ON</strong>, <strong>Camera OFF</strong>) and pick your application window.</li>
+            <li>Enter the ticket ID (for example <code>BUG-1042</code>) into <strong>Case, ticket, or project ID</strong>.</li>
+            <li>Press <strong>Record</strong> (or <kbd>Ctrl+Shift+R</kbd>). If the app pauses while loading a large workspace or test suite, press <kbd>Ctrl+Shift+P</kbd> to pause and resume seamlessly into one continuous MP4.</li>
+            <li>Press <kbd>Ctrl+Shift+R</kbd> to stop. In the Editor, if an API token or local user directory briefly appears, click <strong>Draw blur region</strong> and drag a box over that corner for just those seconds.</li>
+            <li>Click <strong>Export edited MP4</strong> (or <strong>Save (keep original)</strong>) and attach both <code>BUG-1042 - QuickCast ....mp4</code> and its matching <code>.txt</code> sidecar to your issue.</li>
+          </ol>
+        </div>
+
+        <div id="uc-tutorial" class="usecase-panel">
+          <h3><span class="step-badge">2</span>Recording a Product Walkthrough or How-To Guide</h3>
+          <p><strong>Goal:</strong> Guide viewers through a multi-step workflow with presenter presence, visible clicks, keyboard shortcuts, and jumpable chapters.</p>
+          <ol>
+            <li>Click the <strong>Tutorial / how-to</strong> preset (sets <strong>Full Display</strong>, <strong>Camera bubble ON</strong>, <strong>Mouse-click highlight ring ON</strong>, <strong>3s countdown ON</strong>). Optionally enable <strong>Keystroke overlay</strong> to show shortcuts like <code>Ctrl+S</code>.</li>
+            <li>Click <strong>Test my setup (3s check)</strong>, then drag the circular camera bubble to a clear corner.</li>
+            <li>Press <strong>Record</strong>. At each major section of your walkthrough, press <kbd>Ctrl+Shift+M</kbd> to drop a chapter marker.</li>
+            <li>After stopping, click <strong>Auto-trim pauses</strong> (<code>1.5s</code>) in the Editor to strip dead air, rename your chapters inline, and export with <strong>Standard HD (1080p MP4 — chat &amp; web)</strong>.</li>
+          </ol>
+        </div>
+
+        <div id="uc-teams" class="usecase-panel">
+          <h3><span class="step-badge">3</span>Async Code or Design Review in Chat</h3>
+          <p><strong>Goal:</strong> Send a concise 60-second explanation instead of scheduling another live meeting.</p>
+          <ol>
+            <li>Click the <strong>Quick share</strong> preset (<strong>720p</strong> compact file size, camera off).</li>
+            <li>Press <kbd>Ctrl+Shift+R</kbd> to record your IDE or architecture diagram while narrating.</li>
+            <li>Press <kbd>Ctrl+Shift+R</kbd> to stop, trim off the first 2 seconds if needed, and click <strong>Copy video file</strong>.</li>
+            <li>Switch to Slack, Microsoft Teams, Discord, or email and press <kbd>Ctrl+V</kbd> directly in the compose box; the MP4 attaches immediately.</li>
+          </ol>
+        </div>
+
+        <div id="uc-email" class="usecase-panel">
+          <h3><span class="step-badge">4</span>Sending a Redacted Clip Over Email (&lt; 10 MB)</h3>
+          <p><strong>Goal:</strong> Share a clean clip within email attachment size limits with sensitive paths or keys blurred.</p>
+          <ol>
+            <li>Record normally, then use <strong>Cut selection</strong> in the Editor to remove long compile, install, or test wait periods from the middle.</li>
+            <li>Use <strong>Draw blur region</strong> to hide internal hostnames or API keys across the affected time range.</li>
+            <li>Select <strong>For email (720p MP4, target &lt; 10 MB)</strong> and click <strong>Export edited MP4</strong>. QuickCast targets under 10 MB automatically and alerts you if the selection is too long to fit.</li>
+          </ol>
+        </div>
+
+        <div id="uc-gif" class="usecase-panel">
+          <h3><span class="step-badge">5</span>Creating an Animated GIF for Pull Requests and Docs</h3>
+          <p><strong>Goal:</strong> Embed an auto-playing UI demonstration where video embeds are not supported.</p>
+          <ol>
+            <li>Open any recording in the Editor and drag the <strong>Trim start / End</strong> handles (plus any middle cuts) down to a focused <strong>15 seconds or less</strong>.</li>
+            <li>Select <strong>Animated GIF (selection 15s or less)</strong> in the Export preset dropdown and click <strong>Export GIF</strong>.</li>
+            <li>Click <strong>Open folder</strong> and drop the resulting <code>- edited.gif</code> straight into a Markdown doc, wiki page, or GitHub PR description.</li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- SETTINGS & TROUBLESHOOTING -->
+      <section id="settings-faq" class="doc-section">
+        <h2>Settings and Troubleshooting FAQ</h2>
+        <ul>
+          <li><strong>No microphone or camera found:</strong> QuickCast notifies you on the recording deck and still records screen and computer audio cleanly without failing.</li>
+          <li><strong>I do not hear browser or meeting sound in my recording:</strong> Ensure <strong>Include computer audio</strong> is toggled ON before pressing Record (or use the <strong>Bug report</strong> preset).</li>
+          <li><strong>Floating bar or camera bubble appeared twice?</strong> Windows 10 version 2004+ (build 19041+) is required for <code>WDA_EXCLUDEFROMCAPTURE</code>. On Windows 10 2004+ and Windows 11, both the floating control bar and preview bubble are invisible to screen capture while our compositor draws the crisp camera bubble into the MP4.</li>
+          <li><strong>Email export warned &gt; 10 MB:</strong> Trim or cut the video shorter (under ~90 seconds works best for crisp 720p under 10 MB).</li>
+          <li><strong>Autostart and Tray:</strong> QuickCast never autostarts with Windows. A minimal system tray icon lets you start/stop recording or reopen the window.</li>
+        </ul>
+      </section>
+
+      <!-- REBUILD FROM SOURCE -->
+      <section id="rebuild" class="doc-section">
+        <h2>Rebuilding the Installer from Source</h2>
+        <p>Developers with <strong>Node.js 20+</strong> (and Python 3 if regenerating icons) can rebuild the Windows x64 NSIS installer from the repository root:</p>
+        <div class="copy-wrap">
+          <button class="copy-btn" data-copy="cmd-rebuild">Copy</button>
+          <pre id="cmd-rebuild">npm install
+npm run test:verify
+npm run dist</pre>
+        </div>
+        <p style="margin-bottom:0;"><code>npm run dist</code> runs <code>scripts/ensure-win-ffmpeg.js</code> to stage Windows x64 <code>ffmpeg.exe</code>, prunes unused Electron locales, excludes dev dependencies from <code>app.asar</code>, and builds <code>dist/QuickCast Setup 1.0.0.exe</code> via <code>electron-builder</code>.</p>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      const tabBtns = document.querySelectorAll('.tab-btn');
+      const tabPanels = document.querySelectorAll('.usecase-panel');
+      tabBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const targetId = btn.dataset.tab;
+          tabBtns.forEach((b) => b.classList.toggle('is-active', b === btn));
+          tabPanels.forEach((p) => p.classList.toggle('is-active', p.id === targetId));
+        });
+      });
+
+      document.querySelectorAll('.copy-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const pre = document.getElementById(btn.dataset.copy);
+          if (!pre) return;
+          try {
+            await navigator.clipboard.writeText(pre.textContent.trim());
+            const prev = btn.textContent;
+            btn.textContent = 'Copied';
+            setTimeout(() => { btn.textContent = prev; }, 1500);
+          } catch {
+            btn.textContent = 'Select text';
+          }
+        });
+      });
+
+      const searchInput = document.getElementById('docsSearch');
+      const sections = Array.from(document.querySelectorAll('.doc-section'));
+      const emptyFilter = document.getElementById('emptyFilter');
+
+      searchInput.addEventListener('input', () => {
+        const q = searchInput.value.trim().toLowerCase();
+        let visibleCount = 0;
+        sections.forEach((sec) => {
+          const match = !q || sec.textContent.toLowerCase().includes(q);
+          sec.classList.toggle('is-hidden-by-filter', !match);
+          if (match) visibleCount += 1;
+        });
+        emptyFilter.style.display = visibleCount === 0 ? 'block' : 'none';
+      });
+
+      const sideLinks = Array.from(document.querySelectorAll('.side-link'));
+      const updateActiveLink = () => {
+        const scrollPos = window.scrollY + 120;
+        let currentId = sections[0]?.id || '';
+        for (const sec of sections) {
+          if (sec.classList.contains('is-hidden-by-filter')) continue;
+          if (sec.offsetTop <= scrollPos) {
+            currentId = sec.id;
+          }
+        }
+        sideLinks.forEach((link) => {
+          const hrefId = (link.getAttribute('href') || '').replace('#', '');
+          link.classList.toggle('is-active', hrefId === currentId);
+        });
+      };
+      window.addEventListener('scroll', updateActiveLink, { passive: true });
+      updateActiveLink();
+    })();
+  </script>
+</body>
+</html>

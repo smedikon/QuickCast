@@ -1,0 +1,919 @@
+'use strict';
+
+/**
+ * QuickCast Main Application Controller
+ */
+(() => {
+  const appState = {
+    settings: null,
+    library: [],
+    selectedSource: null,
+    displays: [],
+    pendingRecoveries: [],
+    activeTab: 'home', // 'home' | 'editor' | 'settings'
+    toastTimer: null,
+    selfTestCleanup: null,
+  };
+
+  const els = {};
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function showToast(msg, ms = 3600) {
+    els.toast.textContent = msg;
+    els.toast.classList.remove('hidden');
+    if (appState.toastTimer) clearTimeout(appState.toastTimer);
+    appState.toastTimer = setTimeout(() => {
+      els.toast.classList.add('hidden');
+    }, ms);
+  }
+
+  function fmtDuration(sec) {
+    const s = Math.max(0, Math.round(Number(sec) || 0));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+  }
+
+  function fmtSize(bytes) {
+    const mb = (Number(bytes) || 0) / (1024 * 1024);
+    if (mb >= 1) return `${mb.toFixed(1)} MB`;
+    return `${Math.max(1, Math.round((Number(bytes) || 0) / 1024))} KB`;
+  }
+
+  function toFileUrl(filePath) {
+    const normalized = String(filePath || '').replace(/\\/g, '/');
+    return encodeURI(normalized.startsWith('/') ? `file://${normalized}` : `file:///${normalized}`);
+  }
+
+  function showDialog({ title, message = '', fields = [], confirmText = 'Confirm', onConfirm }) {
+    els.dialogTitle.textContent = title;
+    els.dialogBody.innerHTML = '';
+    if (message) {
+      const p = document.createElement('div');
+      p.textContent = message;
+      els.dialogBody.appendChild(p);
+    }
+
+    const inputs = {};
+    for (const f of fields) {
+      const wrap = document.createElement('div');
+      wrap.style.display = 'flex';
+      wrap.style.flexDirection = 'column';
+      wrap.style.gap = '4px';
+      const lbl = document.createElement('label');
+      lbl.className = 'muted';
+      lbl.textContent = f.label;
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.value = f.value || '';
+      inp.placeholder = f.placeholder || '';
+      inputs[f.id] = inp;
+      wrap.append(lbl, inp);
+      els.dialogBody.appendChild(wrap);
+    }
+
+    els.btnDialogConfirm.textContent = confirmText;
+    els.dialogModal.classList.remove('hidden');
+
+    const close = () => {
+      els.dialogModal.classList.add('hidden');
+      els.btnDialogConfirm.onclick = null;
+      els.btnDialogCancel.onclick = null;
+      els.btnDialogClose.onclick = null;
+    };
+
+    els.btnDialogCancel.onclick = close;
+    els.btnDialogClose.onclick = close;
+    els.btnDialogConfirm.onclick = async () => {
+      const values = {};
+      for (const [k, inp] of Object.entries(inputs)) {
+        values[k] = inp.value;
+      }
+      try {
+        await onConfirm(values);
+        close();
+      } catch (err) {
+        showToast(err.message || String(err));
+      }
+    };
+  }
+
+  function switchTab(tab) {
+    appState.activeTab = tab;
+    els.homeView.classList.toggle('hidden', tab !== 'home');
+    els.editorView.classList.toggle('hidden', tab !== 'editor');
+    els.settingsView.classList.toggle('hidden', tab !== 'settings');
+    els.navHomeBtn.classList.toggle('is-active', tab === 'home' || tab === 'editor');
+    els.navSettingsBtn.classList.toggle('is-active', tab === 'settings');
+  }
+
+  function updateFilenamePreview() {
+    const raw = (els.caseIdInput.value || '').replace(/[<>:"/\\|?*]/g, '-').trim();
+    const now = new Date();
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const ts = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())} ${pad2(now.getHours())}${pad2(now.getMinutes())}`;
+    els.filenamePreview.textContent = raw
+      ? `${raw} - QuickCast ${ts}.mp4 (+ .txt sidecar)`
+      : `QuickCast ${ts}.mp4`;
+  }
+
+  function renderSettingsUi() {
+    const s = appState.settings;
+    if (!s) return;
+
+    // Welcome panel
+    els.welcomeFolderPath.textContent = s.saveFolder;
+    els.welcomePanel.classList.toggle('hidden', Boolean(s.hasSeenWelcome));
+
+    // Hero & Source controls
+    els.btnSourceScreen.classList.toggle('is-active', s.sourceType === 'screen');
+    els.btnSourceWindow.classList.toggle('is-active', s.sourceType === 'window');
+    els.btnQual1080.classList.toggle('is-active', s.quality === '1080p');
+    els.btnQual720.classList.toggle('is-active', s.quality === '720p');
+    els.toggleCountdown.checked = Boolean(s.countdown);
+    els.toggleComputerAudio.checked = Boolean(s.computerAudio);
+    els.toggleCamera.checked = Boolean(s.cameraEnabled);
+    els.toggleClickHighlight.checked = Boolean(s.clickHighlight);
+    els.toggleKeystrokeOverlay.checked = Boolean(s.keystrokeOverlay);
+
+    els.btnMicToggle.textContent = s.micEnabled ? 'Mic On' : 'Mic Muted';
+    els.btnMicToggle.classList.remove('btn-primary');
+    els.btnMicToggle.classList.add('btn-secondary');
+    els.btnMicToggle.classList.toggle('is-active', Boolean(s.micEnabled));
+
+    els.btnCameraMirror.classList.remove('btn-primary');
+    els.btnCameraMirror.classList.add('btn-secondary');
+    els.btnCameraMirror.classList.toggle('is-active', Boolean(s.cameraMirror));
+    document.querySelectorAll('.cam-size-btn').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.size === s.cameraSize);
+    });
+    els.cameraCornerSelect.value = s.cameraPosition?.preset || 'bottom-left';
+
+    if (appState.selectedSource) {
+      els.selectedSourceLabel.textContent = appState.selectedSource.name;
+    } else {
+      els.selectedSourceLabel.textContent =
+        s.sourceType === 'window' ? 'Click Choose to pick an application window' : 'Primary Display (auto)';
+    }
+
+    const parts = [
+      s.sourceType === 'window' ? 'Window' : 'Full Screen',
+      s.quality + (s.lowBitrateMode ? ' compact' : ''),
+      s.micEnabled ? 'Mic On' : 'Mic Muted',
+      s.cameraEnabled ? `Camera ${s.cameraSize}` : 'Camera Off',
+    ];
+    if (s.computerAudio) parts.push('Computer Audio');
+    els.heroSummary.innerHTML = '';
+    for (const part of parts) {
+      const chip = document.createElement('span');
+      chip.className = 'spec-chip';
+      chip.textContent = part;
+      els.heroSummary.appendChild(chip);
+    }
+
+    // Settings view inputs
+    els.settingsSaveFolder.value = s.saveFolder;
+    els.settingsDefaultQuality.value = s.quality;
+    els.settingsCountdown.checked = Boolean(s.countdown);
+    els.settingsComputerAudio.checked = Boolean(s.computerAudio);
+    els.settingsSilenceThreshold.value = String(s.silenceThresholdSec || 1.5);
+    els.settingsCamSize.value = s.cameraSize || 'M';
+    els.settingsCamPos.value = s.cameraPosition?.preset || 'bottom-left';
+    els.settingsCamMirror.checked = Boolean(s.cameraMirror);
+
+    renderPresets();
+  }
+
+  function renderPresets() {
+    const s = appState.settings;
+    if (!s) return;
+    const all = [...(s.builtinPresets || []), ...(s.customPresets || [])];
+    els.presetsGrid.innerHTML = '';
+
+    for (const p of all) {
+      const card = document.createElement('button');
+      card.className = `preset-card${s.activePresetId === p.id ? ' is-active' : ''}`;
+      const nameEl = document.createElement('div');
+      nameEl.className = 'preset-name';
+      nameEl.textContent = p.name;
+      const descEl = document.createElement('div');
+      descEl.className = 'preset-desc';
+      descEl.textContent = p.description;
+      card.append(nameEl, descEl);
+
+      if (!p.builtin) {
+        const del = document.createElement('span');
+        del.className = 'preset-delete-btn';
+        del.textContent = 'Delete';
+        del.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          appState.settings = await window.quickcast.deleteCustomPreset(p.id);
+          renderSettingsUi();
+          showToast(`Removed preset "${p.name}".`);
+        });
+        card.appendChild(del);
+      }
+
+      card.addEventListener('click', async () => {
+        appState.settings = await window.quickcast.applyPreset(p.id);
+        if (appState.settings.sourceType === 'window') {
+          await openSourcePickerModal('window');
+        } else {
+          appState.selectedSource = null;
+          await window.quickcast.updateSettings({ selectedSourceId: null });
+        }
+        renderSettingsUi();
+        showToast(`Applied "${p.name}" preset.`);
+      });
+
+      els.presetsGrid.appendChild(card);
+    }
+  }
+
+  function renderLibrary() {
+    const query = (els.librarySearchInput.value || '').trim().toLowerCase();
+    const filtered = appState.library.filter((item) => {
+      if (!query) return true;
+      return (
+        String(item.fileName || '').toLowerCase().includes(query) ||
+        String(item.caseId || '').toLowerCase().includes(query) ||
+        String(item.sourceName || '').toLowerCase().includes(query)
+      );
+    });
+
+    els.libraryCount.textContent = `${filtered.length} recording${filtered.length === 1 ? '' : 's'}`;
+    els.libraryEmpty.classList.toggle('hidden', filtered.length > 0);
+    els.libraryGrid.innerHTML = '';
+
+    for (const item of filtered) {
+      const card = document.createElement('article');
+      card.className = 'lib-card';
+
+      const thumbWrap = document.createElement('div');
+      thumbWrap.className = 'lib-thumb-wrap';
+      thumbWrap.addEventListener('click', () => openInEditor(item));
+      if (item.thumbPath) {
+        const img = document.createElement('img');
+        img.src = toFileUrl(item.thumbPath);
+        img.alt = item.fileName;
+        thumbWrap.appendChild(img);
+      } else {
+        const ph = document.createElement('div');
+        ph.className = 'muted';
+        ph.textContent = 'MP4 Video';
+        thumbWrap.appendChild(ph);
+      }
+      if (item.caseId) {
+        const cb = document.createElement('span');
+        cb.className = 'lib-case-badge';
+        cb.textContent = item.caseId;
+        thumbWrap.appendChild(cb);
+      }
+      const dur = document.createElement('span');
+      dur.className = 'lib-duration-badge';
+      dur.textContent = fmtDuration(item.duration);
+      thumbWrap.appendChild(dur);
+
+      const body = document.createElement('div');
+      body.className = 'lib-body';
+      const title = document.createElement('div');
+      title.className = 'lib-title';
+      title.textContent = item.fileName;
+      title.addEventListener('click', () => openInEditor(item));
+
+      const dateStr = new Date(item.createdAt).toLocaleString();
+      const meta = document.createElement('div');
+      meta.className = 'lib-meta';
+      const sizeSpan = document.createElement('span');
+      sizeSpan.className = 'meta-item mono';
+      sizeSpan.textContent = fmtSize(item.sizeBytes);
+      const dateSpan = document.createElement('span');
+      dateSpan.className = 'meta-item';
+      dateSpan.textContent = dateStr;
+      meta.append(sizeSpan, dateSpan);
+
+      const actions = document.createElement('div');
+      actions.className = 'lib-actions';
+
+      const mkBtn = (label, cls, fn) => {
+        const b = document.createElement('button');
+        b.className = `${cls} btn-sm`;
+        b.textContent = label;
+        b.addEventListener('click', fn);
+        return b;
+      };
+
+      actions.append(
+        mkBtn('Edit', 'btn-primary', () => openInEditor(item)),
+        mkBtn('Copy file', 'btn-secondary', async () => {
+          await window.quickcast.copyVideoFile(item.filePath);
+          showToast('Video file copied — paste directly into chat or email.');
+        }),
+        mkBtn('Copy path', 'btn-secondary', async () => {
+          await window.quickcast.copyFilePath(item.filePath);
+          showToast('File path copied.');
+        }),
+        mkBtn('Folder', 'btn-ghost', () => window.quickcast.openContainingFolder(item.filePath)),
+        mkBtn('Rename', 'btn-ghost', () => {
+          showDialog({
+            title: 'Rename Recording',
+            fields: [
+              { id: 'name', label: 'File Name', value: item.fileName.replace(/\.mp4$/i, '') },
+              { id: 'caseId', label: 'Case / Ticket ID', value: item.caseId || '' },
+            ],
+            confirmText: 'Save',
+            onConfirm: async (vals) => {
+              await window.quickcast.renameRecording(item.id, {
+                newFileName: vals.name,
+                newCaseId: vals.caseId,
+              });
+              await refreshLibrary();
+              showToast('Recording renamed.');
+            },
+          });
+        }),
+        mkBtn('Delete', 'btn-ghost', () => {
+          showDialog({
+            title: 'Delete Recording',
+            message: `Delete "${item.fileName}" permanently?`,
+            confirmText: 'Delete',
+            onConfirm: async () => {
+              appState.library = await window.quickcast.deleteRecording(item.id);
+              renderLibrary();
+              showToast('Recording deleted.');
+            },
+          });
+        })
+      );
+
+      body.append(title, meta, actions);
+      card.append(thumbWrap, body);
+      els.libraryGrid.appendChild(card);
+    }
+  }
+
+  function openInEditor(record) {
+    switchTab('editor');
+    window.QuickCastEditor.open(record, appState.settings?.silenceThresholdSec || 1.5);
+  }
+
+  async function refreshLibrary() {
+    appState.library = await window.quickcast.getLibrary();
+    renderLibrary();
+  }
+
+  async function refreshRecoveries() {
+    appState.pendingRecoveries = await window.quickcast.listPendingRecoveries();
+    if (appState.pendingRecoveries.length > 0) {
+      const top = appState.pendingRecoveries[0];
+      const mb = fmtSize(top.sizeBytes);
+      els.recoveryDetails.textContent = `${top.sourceName}, ${fmtDuration(top.durationSec)} (${mb}) from ${new Date(top.createdAt).toLocaleString()}`;
+      els.recoveryBanner.classList.remove('hidden');
+    } else {
+      els.recoveryBanner.classList.add('hidden');
+    }
+  }
+
+  async function openSourcePickerModal(filterType) {
+    const sources = await window.quickcast.listSources();
+    const filtered = sources.filter((s) => s.type === filterType);
+    els.sourceModalTitle.textContent =
+      filterType === 'window' ? 'Select Application Window' : 'Select Display / Monitor';
+    els.sourceModalGrid.innerHTML = '';
+
+    if (filtered.length === 0) {
+      els.sourceModalGrid.innerHTML = '<div class="muted">No matching sources found.</div>';
+    } else {
+      for (const src of filtered) {
+        const tile = document.createElement('button');
+        tile.className = `source-tile${appState.selectedSource?.id === src.id ? ' is-selected' : ''}`;
+        if (src.thumbnailDataUrl) {
+          const img = document.createElement('img');
+          img.className = 'source-thumb';
+          img.src = src.thumbnailDataUrl;
+          tile.appendChild(img);
+        }
+        const label = document.createElement('div');
+        label.className = 'field-label';
+        label.textContent = src.name;
+        tile.appendChild(label);
+
+        tile.addEventListener('click', async () => {
+          appState.selectedSource = src;
+          appState.settings = await window.quickcast.updateSettings({
+            sourceType: src.type,
+            selectedSourceId: src.id,
+          });
+          renderSettingsUi();
+          els.sourcePickerModal.classList.add('hidden');
+        });
+        els.sourceModalGrid.appendChild(tile);
+      }
+    }
+
+    els.sourcePickerModal.classList.remove('hidden');
+  }
+
+  async function handleStartOrStop() {
+    if (window.QuickCastRecorder.state.isRecording) {
+      els.finalizeProgressBox.classList.remove('hidden');
+      els.finalizeProgressLabel.textContent = 'Finalizing MP4 recording';
+      els.finalizeProgressFill.style.setProperty('--fill-scale', '0.1');
+      els.finalizeProgressPct.textContent = '10%';
+      try {
+        await window.QuickCastRecorder.stopRecording();
+      } catch (err) {
+        els.finalizeProgressBox.classList.add('hidden');
+        showToast(`Failed to save recording: ${err.message || err}`);
+      }
+      return;
+    }
+
+    // If multi-monitor and user hasn't picked a display yet, offer picker when clicking screen?
+    // Default is primary display automatically for zero-setup; clicking "Choose..." lets them pick.
+    try {
+      await window.QuickCastRecorder.startRecording({
+        settings: appState.settings,
+        source: appState.selectedSource,
+        caseId: els.caseIdInput.value.trim(),
+        countdownUi: {
+          overlay: els.countdownOverlay,
+          number: els.countdownNumber,
+          cancelBtn: els.btnCancelCountdown,
+        },
+      });
+    } catch (err) {
+      await window.QuickCastRecorder.startMicMeter(appState.settings.selectedMicId);
+      showToast(`Could not start recording: ${err.message || err}`);
+    }
+  }
+
+  function populateDeviceSelects({ mics, cameras }) {
+    const s = appState.settings;
+    const prevMic = els.micSelect.value || s?.selectedMicId || 'default';
+    els.micSelect.innerHTML = '';
+    if (mics.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = 'none';
+      opt.textContent = 'No microphone detected (screen-only OK)';
+      els.micSelect.appendChild(opt);
+      els.micStatusTag.textContent = 'No mic found';
+    } else {
+      mics.forEach((m, idx) => {
+        const opt = document.createElement('option');
+        opt.value = m.deviceId;
+        opt.textContent = m.label || `Microphone ${idx + 1}`;
+        els.micSelect.appendChild(opt);
+      });
+      if ([...els.micSelect.options].some((o) => o.value === prevMic)) {
+        els.micSelect.value = prevMic;
+      }
+      els.micStatusTag.textContent = s?.micEnabled ? 'Mic ready' : 'Mic muted';
+    }
+
+    const prevCam = els.cameraSelect.value || s?.selectedCameraId || 'default';
+    els.cameraSelect.innerHTML = '';
+    if (cameras.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = 'none';
+      opt.textContent = 'No camera detected';
+      els.cameraSelect.appendChild(opt);
+    } else {
+      cameras.forEach((c, idx) => {
+        const opt = document.createElement('option');
+        opt.value = c.deviceId;
+        opt.textContent = c.label || `Camera ${idx + 1}`;
+        els.cameraSelect.appendChild(opt);
+      });
+      if ([...els.cameraSelect.options].some((o) => o.value === prevCam)) {
+        els.cameraSelect.value = prevCam;
+      }
+    }
+
+    const notices = [];
+    if (mics.length === 0) notices.push('No microphone found');
+    if (cameras.length === 0 && s?.cameraEnabled) notices.push('No camera found');
+    if (notices.length > 0) {
+      els.heroDeviceNotice.textContent = `${notices.join(', ')}; screen-only recording still works.`;
+      els.heroDeviceNotice.classList.remove('hidden');
+    } else {
+      els.heroDeviceNotice.classList.add('hidden');
+    }
+  }
+
+  async function bootstrap() {
+    [
+      'navHomeBtn', 'navSettingsBtn', 'homeView', 'editorView', 'settingsView',
+      'recoveryBanner', 'recoveryDetails', 'btnRecoverSession', 'btnDiscardSession',
+      'welcomePanel', 'welcomeFolderPath', 'btnDismissWelcome',
+      'tallyGate', 'deckStateBadge', 'deckTimecode',
+      'btnHeroRecord', 'heroRecordDot', 'heroRecordLabel', 'heroSummary', 'heroDeviceNotice',
+      'caseIdInput', 'filenamePreview', 'btnTestSetup',
+      'btnSourceScreen', 'btnSourceWindow', 'btnChangeSource', 'selectedSourceLabel',
+      'btnQual1080', 'btnQual720', 'toggleCountdown',
+      'micSelect', 'btnMicToggle', 'micMeterFill', 'micStatusTag', 'toggleComputerAudio',
+      'toggleCamera', 'cameraSelect', 'btnCameraMirror', 'cameraCornerSelect',
+      'toggleClickHighlight', 'toggleKeystrokeOverlay',
+      'finalizeProgressBox', 'finalizeProgressLabel', 'finalizeProgressPct', 'finalizeProgressFill',
+      'presetsGrid', 'btnSavePreset',
+      'libraryCount', 'librarySearchInput', 'btnRefreshLibrary', 'libraryEmpty', 'libraryGrid',
+      'settingsSaveFolder', 'btnPickSaveFolder', 'btnOpenSaveFolder', 'settingsDefaultQuality',
+      'settingsCountdown', 'settingsComputerAudio', 'settingsSilenceThreshold',
+      'settingsCamSize', 'settingsCamPos', 'settingsCamMirror', 'btnShowWelcomeAgain',
+      'sourcePickerModal', 'sourceModalTitle', 'btnCloseSourceModal', 'sourceModalGrid',
+      'selfTestModal', 'btnCloseSelfTest', 'selfTestStatus', 'selfTestVideo', 'btnRunSelfTest',
+      'dialogModal', 'dialogTitle', 'dialogBody', 'btnDialogClose', 'btnDialogCancel', 'btnDialogConfirm',
+      'countdownOverlay', 'countdownNumber', 'btnCancelCountdown', 'toast',
+    ].forEach((id) => {
+      els[id] = $(id);
+    });
+
+    appState.settings = await window.quickcast.getSettings();
+    appState.displays = await window.quickcast.getDisplays();
+
+    if (appState.settings.selectedSourceId) {
+      const sources = await window.quickcast.listSources();
+      appState.selectedSource = sources.find((s) => s.id === appState.settings.selectedSourceId) || null;
+    }
+
+    renderSettingsUi();
+    updateFilenamePreview();
+    await refreshLibrary();
+    await refreshRecoveries();
+
+    // Initialize Editor
+    window.QuickCastEditor.init({
+      onBack: () => switchTab('home'),
+      onRecordUpdated: async () => {
+        await refreshLibrary();
+      },
+      onRecordDeleted: async () => {
+        await refreshLibrary();
+      },
+      onToast: showToast,
+      onShowDialog: showDialog,
+    });
+
+    // Hook Recorder callbacks
+    window.QuickCastRecorder.state.onMeterLevel = (pct) => {
+      const clamped = Math.max(0, Math.min(1, (Number(pct) || 0) / 100));
+      els.micMeterFill.style.setProperty('--fill-scale', clamped.toFixed(3));
+    };
+    window.QuickCastRecorder.state.onDevicesUpdated = populateDeviceSelects;
+    window.QuickCastRecorder.state.onToast = showToast;
+    window.QuickCastRecorder.state.onStateChanged = (recState) => {
+      const isRec = Boolean(recState.isRecording);
+      const isPaused = isRec && Boolean(recState.paused);
+      els.btnHeroRecord.classList.toggle('is-recording', isRec);
+      els.heroRecordDot.classList.toggle('is-recording', isRec);
+      els.tallyGate.classList.toggle('is-recording', isRec && !isPaused);
+      els.tallyGate.classList.toggle('is-paused', isPaused);
+      els.deckStateBadge.textContent = isPaused ? 'Paused' : isRec ? 'Recording' : 'Ready';
+      els.deckTimecode.textContent = isRec ? fmtDuration(recState.elapsedSec) : '00:00';
+      els.heroRecordLabel.textContent = isRec
+        ? `Stop recording (${fmtDuration(recState.elapsedSec)})`
+        : 'Record';
+    };
+    window.QuickCastRecorder.state.onFinalizeDone = async (savedRecord) => {
+      els.finalizeProgressBox.classList.add('hidden');
+      await window.QuickCastRecorder.startMicMeter(appState.settings.selectedMicId);
+      await refreshLibrary();
+      if (savedRecord) {
+        showToast('Recording saved as MP4.');
+        openInEditor(savedRecord);
+      }
+    };
+
+    await window.QuickCastRecorder.enumerateDevices();
+    await window.QuickCastRecorder.startMicMeter(appState.settings.selectedMicId);
+
+    // Header navigation
+    els.navHomeBtn.addEventListener('click', () => switchTab('home'));
+    els.navSettingsBtn.addEventListener('click', () => switchTab('settings'));
+
+    // Welcome & Crash Recovery
+    els.btnDismissWelcome.addEventListener('click', async () => {
+      appState.settings = await window.quickcast.updateSettings({ hasSeenWelcome: true });
+      renderSettingsUi();
+    });
+
+    els.btnRecoverSession.addEventListener('click', async () => {
+      const top = appState.pendingRecoveries[0];
+      if (!top) return;
+      els.finalizeProgressBox.classList.remove('hidden');
+      els.finalizeProgressLabel.textContent = 'Recovering unfinished recording…';
+      try {
+        const recovered = await window.quickcast.recoverSession(top.sessionId);
+        els.finalizeProgressBox.classList.add('hidden');
+        await refreshRecoveries();
+        await refreshLibrary();
+        showToast('Unfinished recording recovered!');
+        if (recovered) openInEditor(recovered);
+      } catch (err) {
+        els.finalizeProgressBox.classList.add('hidden');
+        showToast(`Recovery failed: ${err.message || err}`);
+      }
+    });
+
+    els.btnDiscardSession.addEventListener('click', async () => {
+      const top = appState.pendingRecoveries[0];
+      if (!top) return;
+      await window.quickcast.discardRecovery(top.sessionId);
+      await refreshRecoveries();
+      showToast('Unfinished recording discarded.');
+    });
+
+    // Hero Record & Case ID
+    els.btnHeroRecord.addEventListener('click', handleStartOrStop);
+    els.caseIdInput.addEventListener('input', updateFilenamePreview);
+
+    // Source selection
+    els.btnSourceScreen.addEventListener('click', async () => {
+      appState.settings = await window.quickcast.updateSettings({
+        sourceType: 'screen',
+        selectedSourceId: null,
+        activePresetId: null,
+      });
+      appState.selectedSource = null;
+      renderSettingsUi();
+      if (appState.displays.length > 1) {
+        await openSourcePickerModal('screen');
+      }
+    });
+
+    els.btnSourceWindow.addEventListener('click', async () => {
+      appState.settings = await window.quickcast.updateSettings({
+        sourceType: 'window',
+        activePresetId: null,
+      });
+      renderSettingsUi();
+      await openSourcePickerModal('window');
+    });
+
+    els.btnChangeSource.addEventListener('click', async () => {
+      await openSourcePickerModal(appState.settings.sourceType === 'window' ? 'window' : 'screen');
+    });
+
+    els.btnCloseSourceModal.addEventListener('click', () => {
+      els.sourcePickerModal.classList.add('hidden');
+    });
+
+    // Quality, Countdown, Audio, Camera, Tutorial aids
+    els.btnQual1080.addEventListener('click', async () => {
+      appState.settings = await window.quickcast.updateSettings({
+        quality: '1080p',
+        lowBitrateMode: false,
+        activePresetId: null,
+      });
+      renderSettingsUi();
+    });
+
+    els.btnQual720.addEventListener('click', async () => {
+      appState.settings = await window.quickcast.updateSettings({
+        quality: '720p',
+        lowBitrateMode: false,
+        activePresetId: null,
+      });
+      renderSettingsUi();
+    });
+
+    els.toggleCountdown.addEventListener('change', async () => {
+      appState.settings = await window.quickcast.updateSettings({
+        countdown: els.toggleCountdown.checked,
+      });
+      renderSettingsUi();
+    });
+
+    els.micSelect.addEventListener('change', async () => {
+      appState.settings = await window.quickcast.updateSettings({
+        selectedMicId: els.micSelect.value,
+      });
+      await window.QuickCastRecorder.startMicMeter(els.micSelect.value);
+    });
+
+    els.btnMicToggle.addEventListener('click', async () => {
+      appState.settings = await window.quickcast.updateSettings({
+        micEnabled: !appState.settings.micEnabled,
+      });
+      renderSettingsUi();
+    });
+
+    els.toggleComputerAudio.addEventListener('change', async () => {
+      appState.settings = await window.quickcast.updateSettings({
+        computerAudio: els.toggleComputerAudio.checked,
+      });
+      renderSettingsUi();
+    });
+
+    els.toggleCamera.addEventListener('change', async () => {
+      appState.settings = await window.quickcast.updateSettings({
+        cameraEnabled: els.toggleCamera.checked,
+      });
+      renderSettingsUi();
+    });
+
+    els.cameraSelect.addEventListener('change', async () => {
+      appState.settings = await window.quickcast.updateSettings({
+        selectedCameraId: els.cameraSelect.value,
+      });
+    });
+
+    els.btnCameraMirror.addEventListener('click', async () => {
+      appState.settings = await window.quickcast.updateSettings({
+        cameraMirror: !appState.settings.cameraMirror,
+      });
+      renderSettingsUi();
+    });
+
+    document.querySelectorAll('.cam-size-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        appState.settings = await window.quickcast.updateSettings({
+          cameraSize: btn.dataset.size,
+        });
+        renderSettingsUi();
+      });
+    });
+
+    els.cameraCornerSelect.addEventListener('change', async () => {
+      const preset = els.cameraCornerSelect.value;
+      if (preset === 'custom') return;
+      const pos = window.QuickCastRecorder.getCornerNormalized(preset);
+      appState.settings = await window.quickcast.updateSettings({ cameraPosition: pos });
+      renderSettingsUi();
+    });
+
+    els.toggleClickHighlight.addEventListener('change', async () => {
+      appState.settings = await window.quickcast.updateSettings({
+        clickHighlight: els.toggleClickHighlight.checked,
+      });
+    });
+
+    els.toggleKeystrokeOverlay.addEventListener('change', async () => {
+      appState.settings = await window.quickcast.updateSettings({
+        keystrokeOverlay: els.toggleKeystrokeOverlay.checked,
+      });
+    });
+
+    // Save custom preset
+    els.btnSavePreset.addEventListener('click', () => {
+      showDialog({
+        title: 'Save Current Settings as Preset',
+        fields: [
+          { id: 'name', label: 'Preset Name', placeholder: 'e.g. Customer Bug Repro' },
+          { id: 'desc', label: 'Short Description (optional)', placeholder: 'Auto-generated if left blank' },
+        ],
+        confirmText: 'Save Preset',
+        onConfirm: async (vals) => {
+          appState.settings = await window.quickcast.saveCustomPreset(vals.name, vals.desc);
+          renderSettingsUi();
+          showToast(`Saved preset "${vals.name}".`);
+        },
+      });
+    });
+
+    // Self-Test ("Test my setup")
+    els.btnTestSetup.addEventListener('click', () => {
+      els.selfTestVideo.srcObject = null;
+      els.selfTestVideo.src = '';
+      els.selfTestVideo.controls = false;
+      els.selfTestStatus.textContent = 'Ready to record a 3-second test clip using your selected microphone and camera.';
+      els.selfTestModal.classList.remove('hidden');
+    });
+
+    els.btnRunSelfTest.addEventListener('click', async () => {
+      if (appState.selfTestCleanup) {
+        appState.selfTestCleanup();
+        appState.selfTestCleanup = null;
+      }
+      els.btnRunSelfTest.disabled = true;
+      appState.selfTestCleanup = await window.QuickCastRecorder.runSelfTest({
+        micId: appState.settings.selectedMicId,
+        cameraId: appState.settings.selectedCameraId,
+        videoEl: els.selfTestVideo,
+        statusEl: els.selfTestStatus,
+      });
+      els.btnRunSelfTest.disabled = false;
+    });
+
+    els.btnCloseSelfTest.addEventListener('click', () => {
+      if (appState.selfTestCleanup) {
+        appState.selfTestCleanup();
+        appState.selfTestCleanup = null;
+      }
+      els.selfTestModal.classList.add('hidden');
+    });
+
+    // Library search & refresh
+    els.librarySearchInput.addEventListener('input', renderLibrary);
+    els.btnRefreshLibrary.addEventListener('click', refreshLibrary);
+
+    // Settings view handlers
+    els.btnPickSaveFolder.addEventListener('click', async () => {
+      const updated = await window.quickcast.pickSaveFolder();
+      if (updated) {
+        appState.settings = updated;
+        renderSettingsUi();
+        showToast('Save folder updated.');
+      }
+    });
+
+    els.btnOpenSaveFolder.addEventListener('click', () => {
+      window.quickcast.openContainingFolder(null);
+    });
+
+    els.settingsDefaultQuality.addEventListener('change', async () => {
+      appState.settings = await window.quickcast.updateSettings({
+        quality: els.settingsDefaultQuality.value,
+      });
+      renderSettingsUi();
+    });
+
+    els.settingsCountdown.addEventListener('change', async () => {
+      appState.settings = await window.quickcast.updateSettings({
+        countdown: els.settingsCountdown.checked,
+      });
+      renderSettingsUi();
+    });
+
+    els.settingsComputerAudio.addEventListener('change', async () => {
+      appState.settings = await window.quickcast.updateSettings({
+        computerAudio: els.settingsComputerAudio.checked,
+      });
+      renderSettingsUi();
+    });
+
+    els.settingsSilenceThreshold.addEventListener('change', async () => {
+      const v = Math.max(0.4, Number(els.settingsSilenceThreshold.value) || 1.5);
+      appState.settings = await window.quickcast.updateSettings({ silenceThresholdSec: v });
+      renderSettingsUi();
+    });
+
+    els.settingsCamSize.addEventListener('change', async () => {
+      appState.settings = await window.quickcast.updateSettings({ cameraSize: els.settingsCamSize.value });
+      renderSettingsUi();
+    });
+
+    els.settingsCamPos.addEventListener('change', async () => {
+      const pos = window.QuickCastRecorder.getCornerNormalized(els.settingsCamPos.value);
+      appState.settings = await window.quickcast.updateSettings({ cameraPosition: pos });
+      renderSettingsUi();
+    });
+
+    els.settingsCamMirror.addEventListener('change', async () => {
+      appState.settings = await window.quickcast.updateSettings({ cameraMirror: els.settingsCamMirror.checked });
+      renderSettingsUi();
+    });
+
+    els.btnShowWelcomeAgain.addEventListener('click', async () => {
+      appState.settings = await window.quickcast.updateSettings({ hasSeenWelcome: false });
+      renderSettingsUi();
+      switchTab('home');
+    });
+
+    // Global hotkeys & Floating Control Bar commands
+    window.quickcast.onHotkey((action) => {
+      if (action === 'toggle-record') handleStartOrStop();
+      else if (action === 'toggle-pause') window.QuickCastRecorder.togglePause();
+      else if (action === 'add-chapter') window.QuickCastRecorder.addChapterMarker();
+    });
+
+    window.quickcast.onControlBarCommand((cmd) => {
+      if (cmd === 'stop') handleStartOrStop();
+      else if (cmd === 'toggle-pause') window.QuickCastRecorder.togglePause();
+      else if (cmd === 'toggle-mute') window.QuickCastRecorder.toggleMute();
+      else if (cmd === 'toggle-camera') window.QuickCastRecorder.toggleCameraVisibility(appState.settings);
+      else if (cmd === 'add-chapter') window.QuickCastRecorder.addChapterMarker();
+    });
+
+    window.quickcast.onSourceClosed((info) => {
+      if (window.QuickCastRecorder.state.isRecording) {
+        window.QuickCastRecorder.stopRecording(
+          `"${info?.sourceName || 'Recorded window'}" closed — stopping gracefully and saving captured video.`
+        );
+      }
+    });
+
+    window.quickcast.onInputEvent((evt) => {
+      window.QuickCastRecorder.handleInputEvent(evt);
+    });
+
+    window.quickcast.onBubbleMoved((pos) => {
+      window.QuickCastRecorder.handleBubbleMoved(pos);
+      if (appState.settings) {
+        appState.settings.cameraPosition = pos;
+        els.cameraCornerSelect.value = pos.preset || 'custom';
+      }
+    });
+
+    window.quickcast.onFinalizeProgress((pct) => {
+      const clamped = Math.max(0, Math.min(1, (Number(pct) || 0) / 100));
+      els.finalizeProgressFill.style.setProperty('--fill-scale', clamped.toFixed(3));
+      els.finalizeProgressPct.textContent = `${pct}%`;
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', bootstrap);
+})();

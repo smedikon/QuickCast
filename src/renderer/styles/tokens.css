@@ -1,0 +1,98 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Console (graphite, dealt 1/3) · signature: Optical Tally and Timecode Gate · v2.0.0 */
+/* critique: eliminated nested cards, middle-dot meta joins, uppercase tracked eyebrows, and purple washes; enforced 4px rhythm, tabular numerals, and WCAG AA contrast across all states */
+
+@font-face {
+  font-family: 'Host Grotesk';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('../fonts/HostGrotesk-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Atkinson Hyperlegible Mono';
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url('../fonts/AtkinsonHyperlegibleMono-latin.woff2') format('woff2');
+}
+
+:root {
+  /* Console (graphite) stepped surfaces */
+  --color-paper: #0F1115;
+  --color-paper-2: #171A20;
+  --color-paper-hover: #1E222A;
+  --color-paper-3: #090B0E;
+
+  /* Ink hierarchy */
+  --color-ink: #EFF1F5;
+  --color-ink-2: #C8CDD6;
+  --color-muted: #969CA8;
+
+  /* Hairline seams */
+  --color-rule: #2D3139;
+  --color-rule-2: #4B505B;
+
+  /* Operator Amber (primary actions & paused state) */
+  --color-accent: #F2B233;
+  --color-accent-hover: #F6C155;
+  --color-accent-ink: #1D1405;
+  --color-accent-soft: #2D2311;
+  --color-focus: #F2B233;
+
+  /* Cool Instrument Blue (selected hardware state, camera ring, timeline) */
+  --color-cool: #68B5FA;
+  --color-cool-ink: #09131E;
+  --color-cool-soft: #152233;
+
+  /* Broadcast Tally Red (exclusively active recording dot & Stop button) */
+  --color-tally: #C62828;
+  --color-tally-hover: #AD1F1F;
+  --color-tally-dot: #EF4444;
+  --color-tally-soft: #2E1416;
+
+  /* Overlays & backdrops */
+  --color-backdrop: rgba(9, 11, 14, 0.84);
+  --color-badge-scrim: rgba(9, 11, 14, 0.90);
+  --color-blur-fill: rgba(23, 26, 32, 0.86);
+  --color-range-tint: rgba(104, 181, 250, 0.16);
+  --color-selection-tint: rgba(242, 178, 51, 0.20);
+  --color-selection-bg: rgba(242, 178, 51, 0.24);
+  --color-transparent: transparent;
+  --shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.55);
+
+  /* Typography */
+  --font-body: 'Host Grotesk', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-outlier: 'Atkinson Hyperlegible Mono', Consolas, 'Cascadia Mono', monospace;
+
+  --text-countdown: 40px;
+  --text-timecode: 28px;
+  --text-h1: 20px;
+  --text-h2: 18px;
+  --text-body: 14px;
+  --text-sm: 13px;
+  --text-xs: 12px;
+
+  /* Strict 4px spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Radii & rules */
+  --radius-panel: 10px;
+  --radius-control: 6px;
+  --radius-chip: 4px;
+  --radius-round: 9999px;
+  --rule-hair: 1px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-micro: 120ms;
+  --dur-short: 180ms;
+}

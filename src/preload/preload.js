@@ -1,0 +1,87 @@
+'use strict';
+
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('quickcast', {
+  platform: process.platform,
+  appVersion: '1.0.0',
+
+  // Settings & Presets
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  updateSettings: (patch) => ipcRenderer.invoke('settings:update', patch),
+  pickSaveFolder: () => ipcRenderer.invoke('settings:pickFolder'),
+  applyPreset: (id) => ipcRenderer.invoke('presets:apply', id),
+  saveCustomPreset: (name, description) => ipcRenderer.invoke('presets:saveCustom', name, description),
+  deleteCustomPreset: (id) => ipcRenderer.invoke('presets:deleteCustom', id),
+
+  // Capture sources & bounds
+  listSources: () => ipcRenderer.invoke('capture:listSources'),
+  getDisplays: () => ipcRenderer.invoke('capture:getDisplays'),
+  setPendingDisplaySource: (sourceId, includeSystemAudio) =>
+    ipcRenderer.invoke('capture:setPendingDisplaySource', sourceId, includeSystemAudio),
+  syncCameraBubbleState: (state) => ipcRenderer.invoke('camera:syncBubbleState', state),
+
+  // Recording session lifecycle & crash-safe chunk streaming
+  beginRecordingSession: (meta) => ipcRenderer.invoke('recording:beginSession', meta),
+  appendRecordingChunk: (sessionId, chunkArrayBuffer, metaUpdate) =>
+    ipcRenderer.invoke('recording:appendChunk', sessionId, chunkArrayBuffer, metaUpdate),
+  finalizeRecordingSession: (sessionId, metaUpdate) =>
+    ipcRenderer.invoke('recording:finalizeSession', sessionId, metaUpdate),
+  cancelRecordingSession: (sessionId) => ipcRenderer.invoke('recording:cancelSession', sessionId),
+  updateRecordingLiveState: (state) => ipcRenderer.send('recording:liveState', state),
+
+  // Crash recovery
+  listPendingRecoveries: () => ipcRenderer.invoke('recovery:listPending'),
+  recoverSession: (sessionId) => ipcRenderer.invoke('recovery:recover', sessionId),
+  discardRecovery: (sessionId) => ipcRenderer.invoke('recovery:discard', sessionId),
+
+  // Library & Sharing
+  getLibrary: () => ipcRenderer.invoke('library:list'),
+  renameRecording: (id, payload) => ipcRenderer.invoke('library:rename', id, payload),
+  deleteRecording: (id) => ipcRenderer.invoke('library:delete', id),
+  updateChapters: (id, chapters) => ipcRenderer.invoke('library:updateChapters', id, chapters),
+  copyVideoFile: (filePath) => ipcRenderer.invoke('share:copyFile', filePath),
+  copyFilePath: (filePath) => ipcRenderer.invoke('share:copyPath', filePath),
+  openContainingFolder: (filePath) => ipcRenderer.invoke('share:openFolder', filePath),
+
+  // Editor / FFmpeg operations
+  detectSilences: (filePath, thresholdSec) => ipcRenderer.invoke('editor:detectSilences', filePath, thresholdSec),
+  exportEdited: (payload) => ipcRenderer.invoke('editor:export', payload),
+
+  // Subscriptions from Main Process / Hotkeys / Control Bar
+  onHotkey: (cb) => {
+    const fn = (_e, action) => cb(action);
+    ipcRenderer.on('app:hotkey', fn);
+    return () => ipcRenderer.removeListener('app:hotkey', fn);
+  },
+  onControlBarCommand: (cb) => {
+    const fn = (_e, cmd) => cb(cmd);
+    ipcRenderer.on('control:command', fn);
+    return () => ipcRenderer.removeListener('control:command', fn);
+  },
+  onSourceClosed: (cb) => {
+    const fn = (_e, info) => cb(info);
+    ipcRenderer.on('recording:source-closed', fn);
+    return () => ipcRenderer.removeListener('recording:source-closed', fn);
+  },
+  onInputEvent: (cb) => {
+    const fn = (_e, evt) => cb(evt);
+    ipcRenderer.on('recording:input-event', fn);
+    return () => ipcRenderer.removeListener('recording:input-event', fn);
+  },
+  onBubbleMoved: (cb) => {
+    const fn = (_e, pos) => cb(pos);
+    ipcRenderer.on('camera:bubble-moved', fn);
+    return () => ipcRenderer.removeListener('camera:bubble-moved', fn);
+  },
+  onFinalizeProgress: (cb) => {
+    const fn = (_e, pct) => cb(pct);
+    ipcRenderer.on('recording:finalize-progress', fn);
+    return () => ipcRenderer.removeListener('recording:finalize-progress', fn);
+  },
+  onExportProgress: (cb) => {
+    const fn = (_e, pct) => cb(pct);
+    ipcRenderer.on('editor:export-progress', fn);
+    return () => ipcRenderer.removeListener('editor:export-progress', fn);
+  },
+});
