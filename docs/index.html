@@ -597,8 +597,8 @@
 
         <div class="bay-3">
           <div class="bay-cell">
-            <h4>Console (graphite) system</h4>
-            <p style="margin:0; font-size:13px;">Stepped graphite surfaces (<code>#0F1115</code> / <code>#171A20</code> / <code>#090B0E</code>) with <code>1px</code> seams, <code>Host Grotesk</code> UI type, and tabular <code>Atkinson Hyperlegible Mono</code> timecodes.</p>
+            <h4>Clean dark interface</h4>
+            <p style="margin:0; font-size:13px;">Uncluttered layout with a clear Record button, live elapsed timer, and readable controls that stay out of your way.</p>
           </div>
           <div class="bay-cell">
             <h4>Zero admin rights</h4>
@@ -622,7 +622,7 @@
             <div class="shot-frame" style="margin-top:8px; padding:16px;">
               <img src="screenshots/control-bar-recording.png" alt="QuickCast Floating Control Bar" />
             </div>
-            <p style="margin:10px 0 0; font-size:13px;">Stays above every app during capture while remaining invisible in the recorded MP4 on Windows 10 2004+ and Windows 11.</p>
+            <p style="margin:10px 0 0; font-size:13px;">Stays above every app during capture while remaining invisible in the recorded MP4 on Windows 10 and 11.</p>
           </div>
         </div>
       </section>
@@ -630,7 +630,7 @@
       <!-- INSTALLATION -->
       <section id="installation" class="doc-section">
         <h2>Installation and Windows SmartScreen Guide</h2>
-        <p><strong>Requirements:</strong> Windows 10 (version 2004 / build 19041 or later) or Windows 11 (x64). No separate codecs, Python, Node.js, or administrator privileges are required.</p>
+        <p><strong>Requirements:</strong> Windows 10 or 11 (64-bit). No separate codecs, Python, Node.js, or administrator privileges are required.</p>
 
         <ol>
           <li><strong>Download the installer:</strong> Grab <a href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast.Setup.1.0.0.exe" style="color:var(--color-cool); font-weight:600;"><code>QuickCast.Setup.1.0.0.exe</code></a> (<code>101.5 MiB</code> direct download) or open the <a href="https://github.com/smedikon/QuickCast/releases/latest" target="_blank" rel="noopener" style="color:var(--color-cool);">GitHub Releases page</a>.</li>
@@ -757,7 +757,7 @@
           <div class="bay-cell">
             <h4>Draggable camera bubble</h4>
             <ul style="margin:0; font-size:13px;">
-              <li>Shown in an always-on-top transparent circular window ringed in instrument blue (<code>#68B5FA</code>).</li>
+              <li>Shown in an always-on-top transparent circular window with a subtle blue ring.</li>
               <li><strong>Composited into the saved MP4</strong> (for both full-screen and single-window recordings) without OS double-capture.</li>
               <li>Choose sizes <strong>S / M / L</strong>, toggle horizontal <strong>Mirror</strong>, pick a corner preset, or drag freely anywhere on screen.</li>
               <li>Hide or show anytime mid-recording from the Floating Control Bar.</li>
@@ -802,7 +802,7 @@
             <tr>
               <td>Control Bar Buttons</td>
               <td>Timer, Pause, Mic On/Muted, Cam On/Hidden, + Chapter, Stop</td>
-              <td>Stop button uses Broadcast Tally Red (<code>#C62828</code>) strictly while recording.</td>
+              <td>Stop button turns red strictly while recording.</td>
             </tr>
           </tbody>
         </table>
@@ -810,27 +810,27 @@
         <h3>Optional Tutorial Aids</h3>
         <ul>
           <li><strong>Mouse-click highlight ring:</strong> Draws an animated instrument-blue and white ripple directly into the recorded video whenever you left- or right-click.</li>
-          <li><strong>Keystroke overlay:</strong> Displays shortcut combos (like <code>Ctrl+S</code>, <code>Alt+Tab</code>, <code>Ctrl+Shift+P</code>) and action keys (<code>Enter</code>, <code>Esc</code>, <code>F1</code>-<code>F12</code>) as a clean graphite pill (<code>#171A20</code>) at the bottom of the video. Plain alphanumeric typing is never captured so passwords remain private.</li>
+          <li><strong>Keystroke overlay:</strong> Displays shortcut combos (like <code>Ctrl+S</code>, <code>Alt+Tab</code>, <code>Ctrl+Shift+P</code>) and action keys (<code>Enter</code>, <code>Esc</code>, <code>F1</code>-<code>F12</code>) as a clean dark pill at the bottom of the video. Plain alphanumeric typing is never captured so passwords remain private.</li>
         </ul>
       </section>
 
       <!-- CASE NAMING & SHARING -->
       <section id="naming-sharing" class="doc-section">
         <h2>Case-Friendly Naming, .txt Sidecars, and Sharing</h2>
-        <p>Before recording (or afterward via <strong>Rename</strong>), enter an optional <strong>Case, ticket, or project ID</strong> (for example <code>BUG-1042</code> or <code>ISSUE-208</code>):</p>
+        <p>Before recording (or afterward via <strong>Rename</strong>), enter an optional <strong>Case, ticket, or project ID</strong> (for example <code>Case-104</code> or <code>Project-Alpha</code>):</p>
         <ul>
-          <li><strong>With Case ID:</strong> <code>BUG-1042 - QuickCast 2026-12-01 1405.mp4</code> + matching <code>BUG-1042 - QuickCast 2026-12-01 1405.txt</code></li>
+          <li><strong>With Case ID:</strong> <code>Case-104 - QuickCast 2026-12-01 1405.mp4</code> + matching <code>Case-104 - QuickCast 2026-12-01 1405.txt</code></li>
           <li><strong>Without Case ID:</strong> <code>QuickCast 2026-12-01 1405.mp4</code></li>
         </ul>
 
         <pre>QuickCast Support Recording Summary
 ===================================
-Case / Ticket / Project ID : BUG-1042
+Case / Ticket / Project ID : Case-104
 Recorded Date              : 2026-12-01 14:05:12 (2026-12-01T20:05:12.000Z)
 Duration                   : 00:42 (42.3s)
-Recorded Source            : VS Code - app.js (Window)
+Recorded Source            : Desktop App (Window)
 Resolution                 : 1920x1080 @ 30 fps
-Video File                 : BUG-1042 - QuickCast 2026-12-01 1405.mp4</pre>
+Video File                 : Case-104 - QuickCast 2026-12-01 1405.mp4</pre>
 
         <h3>Library and Sharing Actions</h3>
         <p>Search your Recordings list by file name, Case ID, or window title. Every card and the Editor header bar provide one-click sharing:</p>
@@ -894,7 +894,7 @@ Video File                 : BUG-1042 - QuickCast 2026-12-01 1405.mp4</pre>
             <tr>
               <td><strong>Animated GIF</strong></td>
               <td><code>.gif</code> (up to 15 seconds)</td>
-              <td>Generates a two-pass palette-optimized looping GIF (12 fps, max 800 px wide) for issue trackers, documentation wikis, or GitHub PRs that do not embed video.</td>
+              <td>Generates a two-pass palette-optimized looping GIF (12 fps, max 800 px wide) for issue trackers, documentation wikis, or chat where video embeds are not supported.</td>
             </tr>
           </tbody>
         </table>
@@ -910,7 +910,7 @@ Video File                 : BUG-1042 - QuickCast 2026-12-01 1405.mp4</pre>
           <button class="tab-btn" data-tab="uc-tutorial">2. Walkthrough / Demo</button>
           <button class="tab-btn" data-tab="uc-teams">3. Async Chat Review</button>
           <button class="tab-btn" data-tab="uc-email">4. Email Clip (&lt;10 MB)</button>
-          <button class="tab-btn" data-tab="uc-gif">5. PR / Docs GIF</button>
+          <button class="tab-btn" data-tab="uc-gif">5. Short Looping GIF</button>
         </div>
 
         <div id="uc-bug" class="usecase-panel is-active">
@@ -918,10 +918,10 @@ Video File                 : BUG-1042 - QuickCast 2026-12-01 1405.mp4</pre>
           <p><strong>Goal:</strong> Capture a clean reproduction of a crash or unexpected UI state inside a single application window with audio alerts and issue metadata ready to attach.</p>
           <ol>
             <li>Click the <strong>Bug report</strong> preset card (automatically sets <strong>App Window</strong>, <strong>1080p</strong>, <strong>Computer audio ON</strong>, <strong>Camera OFF</strong>) and pick your application window.</li>
-            <li>Enter the ticket ID (for example <code>BUG-1042</code>) into <strong>Case, ticket, or project ID</strong>.</li>
+            <li>Enter the ticket ID (for example <code>Case-104</code>) into <strong>Case, ticket, or project ID</strong>.</li>
             <li>Press <strong>Record</strong> (or <kbd>Ctrl+Shift+R</kbd>). If the app pauses while loading a large workspace or test suite, press <kbd>Ctrl+Shift+P</kbd> to pause and resume seamlessly into one continuous MP4.</li>
             <li>Press <kbd>Ctrl+Shift+R</kbd> to stop. In the Editor, if an API token or local user directory briefly appears, click <strong>Draw blur region</strong> and drag a box over that corner for just those seconds.</li>
-            <li>Click <strong>Export edited MP4</strong> (or <strong>Save (keep original)</strong>) and attach both <code>BUG-1042 - QuickCast ....mp4</code> and its matching <code>.txt</code> sidecar to your issue.</li>
+            <li>Click <strong>Export edited MP4</strong> (or <strong>Save (keep original)</strong>) and attach both <code>Case-104 - QuickCast ....mp4</code> and its matching <code>.txt</code> sidecar to your issue.</li>
           </ol>
         </div>
 
@@ -958,12 +958,12 @@ Video File                 : BUG-1042 - QuickCast 2026-12-01 1405.mp4</pre>
         </div>
 
         <div id="uc-gif" class="usecase-panel">
-          <h3><span class="step-badge">5</span>Creating an Animated GIF for Pull Requests and Docs</h3>
+          <h3><span class="step-badge">5</span>Creating a Short Looping GIF for Docs and Chat</h3>
           <p><strong>Goal:</strong> Embed an auto-playing UI demonstration where video embeds are not supported.</p>
           <ol>
             <li>Open any recording in the Editor and drag the <strong>Trim start / End</strong> handles (plus any middle cuts) down to a focused <strong>15 seconds or less</strong>.</li>
             <li>Select <strong>Animated GIF (selection 15s or less)</strong> in the Export preset dropdown and click <strong>Export GIF</strong>.</li>
-            <li>Click <strong>Open folder</strong> and drop the resulting <code>- edited.gif</code> straight into a Markdown doc, wiki page, or GitHub PR description.</li>
+            <li>Click <strong>Open folder</strong> and drop the resulting <code>- edited.gif</code> straight into a doc, wiki page, or chat message.</li>
           </ol>
         </div>
       </section>
@@ -974,7 +974,7 @@ Video File                 : BUG-1042 - QuickCast 2026-12-01 1405.mp4</pre>
         <ul>
           <li><strong>No microphone or camera found:</strong> QuickCast notifies you on the recording deck and still records screen and computer audio cleanly without failing.</li>
           <li><strong>I do not hear browser or meeting sound in my recording:</strong> Ensure <strong>Include computer audio</strong> is toggled ON before pressing Record (or use the <strong>Bug report</strong> preset).</li>
-          <li><strong>Floating bar or camera bubble appeared twice?</strong> Windows 10 version 2004+ (build 19041+) is required for <code>WDA_EXCLUDEFROMCAPTURE</code>. On Windows 10 2004+ and Windows 11, both the floating control bar and preview bubble are invisible to screen capture while our compositor draws the crisp camera bubble into the MP4.</li>
+          <li><strong>Floating bar or camera bubble appeared twice?</strong> Make sure Windows 10 is fully up to date (or use Windows 11) so Windows capture exclusion hides both the floating control bar and preview bubble from recordings while QuickCast composites the camera bubble into the MP4.</li>
           <li><strong>Email export warned &gt; 10 MB:</strong> Trim or cut the video shorter (under ~90 seconds works best for crisp 720p under 10 MB).</li>
           <li><strong>Autostart and Tray:</strong> QuickCast never autostarts with Windows. A minimal system tray icon lets you start/stop recording or reopen the window.</li>
         </ul>

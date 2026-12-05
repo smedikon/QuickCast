@@ -26,9 +26,9 @@ flowchart LR
 
 ---
 
-## Interface Preview & Design System
+## Interface Preview
 
-QuickCast uses the **Console (`graphite`)** workbench theme (documented in [`DESIGN.md`](../DESIGN.md)): stepped graphite bays (`#0F1115` / `#171A20` / `#090B0E`) separated by `1px` seams (`#2D3139`), self-hosted **Host Grotesk** UI typography, **Atkinson Hyperlegible Mono** tabular timecodes (`00:00`), **Amber (`#F2B233`)** for primary actions, **Cool Instrument Blue (`#68B5FA`)** for active hardware & timeline controls, and **Broadcast Tally Red (`#C62828` / `#EF4444`)** strictly for active recording and Stop.
+QuickCast features a clean dark interface with tabular timecodes, a clear **Record** action, and a red **Stop** button strictly while recording (design tokens are documented separately in [`DESIGN.md`](../DESIGN.md)).
 
 **Main Window (Ready / Idle State)**
 ![QuickCast Main Window Idle](screenshots/main-window-idle.png)
@@ -60,7 +60,7 @@ QuickCast uses the **Console (`graphite`)** workbench theme (documented in [`DES
 
 ## Installation & Windows SmartScreen Guide
 
-**System Requirements**: Windows 10 (version 2004 / build 19041 or later) or Windows 11 (x64). No admin privileges, Python, Node.js, or separate FFmpeg install are required.
+**System Requirements**: Windows 10 or 11 (64-bit). No admin privileges, Python, Node.js, or separate FFmpeg install are required.
 
 1. Download **[`QuickCast.Setup.1.0.0.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast.Setup.1.0.0.exe)** (`101.5 MiB` direct download; also listed on the [v1.0.0 Release](https://github.com/smedikon/QuickCast/releases/latest)).
 2. Double-click **`QuickCast.Setup.1.0.0.exe`**.
@@ -114,26 +114,26 @@ curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/Quic
 
 ### Camera Bubble & Audio Mixing
 
-- **Draggable Camera Bubble**: Appears in an always-on-top, transparent circular window ringed in Console instrument blue (`#68B5FA`) and is **composited directly into the saved MP4** (for both full-screen and single-window captures). Supports sizes **S / M / L**, **Mirror** toggle, corner presets, free dragging, and mid-recording hide/show.
+- **Draggable Camera Bubble**: Appears in an always-on-top, transparent circular window with a subtle blue ring and is **composited directly into the saved MP4** (for both full-screen and single-window captures). Supports sizes **S / M / L**, **Mirror** toggle, corner presets, free dragging, and mid-recording hide/show.
 - **Microphone & Computer Audio**: Includes a microphone selector, live input level meter, mute toggle, and **Include computer audio** (Windows WASAPI loopback capture) to mix system/call audio with your mic. Missing mic or camera devices trigger a plain-language notice while still allowing screen-only capture.
 
 ### Floating Control Bar, Global Hotkeys & Tutorial Aids
 
-After an optional **3-second countdown**, QuickCast minimizes and displays a draggable **Floating Control Bar** (excluded from screen capture on Windows 10 2004+ / 11):
+After an optional **3-second countdown**, QuickCast minimizes and displays a draggable **Floating Control Bar** (excluded from screen capture on Windows 10 and 11):
 
 | Shortcut / Control | Action | Notes |
 | :--- | :--- | :--- |
 | `Ctrl + Shift + R` | Start / Stop Recording | Works while any external app is focused |
 | `Ctrl + Shift + P` | Pause / Resume | Produces **one continuous MP4** with no split clips |
 | `Ctrl + Shift + M` | Drop Chapter Marker | Appears in the Editor and embeds as MP4 chapters |
-| Control Bar Buttons | Timer, Pause, Mic Mute, Cam Show/Hide, `+ Chapter`, Stop | Active dot and Stop button use Broadcast Tally Red (`#C62828` / `#EF4444`) strictly while recording |
+| Control Bar Buttons | Timer, Pause, Mic Mute, Cam Show/Hide, `+ Chapter`, Stop | Active dot and Stop button turn red strictly while recording |
 
-- **Mouse-click highlight ring**: Animated instrument-blue and white ripple drawn into the video on left/right clicks.
-- **Keystroke overlay**: Displays shortcut combos (`Ctrl+S`, `Alt+Tab`, `F1`–`F12`, `Enter`, `Esc`) as a subtle graphite pill (`#171A20` with `#4B505B` border) without logging plain typed text/passwords.
+- **Mouse-click highlight ring**: Animated blue and white ripple drawn into the video on left/right clicks.
+- **Keystroke overlay**: Displays shortcut combos (`Ctrl+S`, `Alt+Tab`, `F1`–`F12`, `Enter`, `Esc`) as a subtle dark pill without logging plain typed text/passwords.
 
 ### Case-Friendly Naming, .txt Sidecars & One-Click Sharing
 
-Entering an optional **Case, ticket, or project ID** (e.g., `BUG-1042`) names the recording `<ID> - QuickCast YYYY-MM-DD HHmm.mp4` (or `QuickCast YYYY-MM-DD HHmm.mp4` without an ID) and writes a matching `.txt` sidecar containing:
+Entering an optional **Case, ticket, or project ID** (e.g., `Case-104`) names the recording `<ID> - QuickCast YYYY-MM-DD HHmm.mp4` (or `QuickCast YYYY-MM-DD HHmm.mp4` without an ID) and writes a matching `.txt` sidecar containing:
 
 - Case / Ticket / Project ID
 - Local & ISO recording timestamp
@@ -165,7 +165,7 @@ Your original recording is never modified. Exporting writes a new file with `- e
 | :--- | :--- | :--- |
 | **Standard HD (1080p MP4 — chat & web)** | 1080p MP4 | Uses fast stream-copy when edits are a single trim with no blurs; re-encodes cleanly when cuts or blurs exist |
 | **For email (720p MP4, target < 10 MB)** | 720p MP4 (&lt; 10 MB) | Targets under 10 MB automatically and warns if the clip is too long to fit |
-| **Animated GIF (selection 15s or less)** | `.gif` (≤ 15s selection) | Palette-optimized looping GIF for issue trackers, documentation, wikis, and PRs |
+| **Animated GIF (selection 15s or less)** | `.gif` (≤ 15s selection) | Palette-optimized looping GIF for issue trackers, documentation, wikis, and chat |
 
 ---
 
@@ -173,7 +173,7 @@ Your original recording is never modified. Exporting writes a new file with `- e
 
 ### 1. Reproducing a Software Bug for an Issue Tracker or Support Ticket
 1. Select the **Bug report** preset (App Window, 1080p, Computer audio ON, Camera OFF) and choose the application window.
-2. Enter your ticket ID (e.g., `BUG-1042`) in **Case, ticket, or project ID**.
+2. Enter your ticket ID (e.g., `Case-104`) in **Case, ticket, or project ID**.
 3. Record the reproduction (`Ctrl+Shift+R`). Pause with `Ctrl+Shift+P` while waiting on slow builds or tests so the output stays one concise MP4.
 4. In the Editor, draw a timed **Blur region** over any API key or private path if needed, then attach both the `.mp4` and `.txt` sidecar to your issue.
 
@@ -193,10 +193,10 @@ Your original recording is never modified. Exporting writes a new file with `- e
 2. Add **Blur regions** over sensitive strings or internal hostnames for the timestamps where they appear.
 3. Choose **For email (720p MP4, target < 10 MB)** and click **Export edited MP4**.
 
-### 5. Looping Animated GIF for Pull Requests & Docs
+### 5. Looping Animated GIF for Docs & Chat
 1. Open your recording in the Editor and trim/cut the selection down to **15 seconds or less**.
 2. Choose **Animated GIF (selection 15s or less)** and click **Export GIF**.
-3. Drop the `- edited.gif` file straight into GitHub PR descriptions, Markdown docs, or wikis.
+3. Drop the `- edited.gif` file straight into docs, wikis, or chat messages.
 
 ---
 
@@ -204,7 +204,7 @@ Your original recording is never modified. Exporting writes a new file with `- e
 
 - **No mic or camera detected**: QuickCast notifies you clearly and lets you proceed with screen-only recording.
 - **No computer audio captured**: Ensure **Include computer audio** is enabled before starting (or select **Bug report**).
-- **Double bubble or control bar visible?**: Ensure Windows 10 is version **2004 (build 19041)** or newer (or Windows 11), which supports `WDA_EXCLUDEFROMCAPTURE`.
+- **Double bubble or control bar visible?**: Make sure Windows 10 is fully up to date (or use Windows 11) so Windows capture exclusion works properly.
 - **Autostart**: Disabled — QuickCast never autostarts with Windows.
 
 ---

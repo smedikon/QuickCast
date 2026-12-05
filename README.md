@@ -24,7 +24,7 @@ Per-user NSIS installer (`101.5 MiB`, bundled FFmpeg, no admin rights required) 
 
 ## Quick Install (Windows 10 & 11)
 
-**Requirements**: Windows 10 (version 2004 / build 19041 or later) or Windows 11 (x64).
+**Requirements**: Windows 10 or 11 (64-bit).
 
 1. Download **[`QuickCast.Setup.1.0.0.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast.Setup.1.0.0.exe)** (direct `.exe` download, or view all assets on the **[Releases page](https://github.com/smedikon/QuickCast/releases/latest)**).
 2. Double-click the installer. If Windows Defender SmartScreen shows *"Windows protected your PC"* (standard for unsigned open-source installers):
@@ -44,9 +44,9 @@ curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/Quic
 
 ## Issue-Friendly Naming & Sharing
 
-Enter an optional **Case, ticket, or project ID** (such as `BUG-1042` or `ISSUE-208`) before recording or later via **Rename**:
+Enter an optional **Case, ticket, or project ID** (such as `Case-104` or `Project-Alpha`) before recording or later via **Rename**:
 
-- **With ID**: `BUG-1042 - QuickCast 2026-12-01 1405.mp4` + matching `BUG-1042 - QuickCast 2026-12-01 1405.txt` summary sidecar (ID, timestamp, duration, recorded source title, resolution).
+- **With ID**: `Case-104 - QuickCast 2026-12-01 1405.mp4` + matching `Case-104 - QuickCast 2026-12-01 1405.txt` summary sidecar (ID, timestamp, duration, recorded source title, resolution).
 - **Without ID**: `QuickCast 2026-12-01 1405.mp4`
 - **One-Click Sharing**: **Copy video file** (places the `.mp4` directly on the Windows clipboard so `Ctrl+V` attaches inside chat apps or email clients), **Copy file path**, and **Open folder**.
 
@@ -59,7 +59,7 @@ Enter an optional **Case, ticket, or project ID** (such as `BUG-1042` or `ISSUE-
 | `Ctrl + Shift + R` | Start or Stop recording (works while any app is focused) |
 | `Ctrl + Shift + P` | Pause or Resume recording into one continuous MP4 |
 | `Ctrl + Shift + M` | Drop a Chapter Marker at the current timestamp |
-| **Window Exclusion** | Windows 10 2004+ `WDA_EXCLUDEFROMCAPTURE` hides the floating control bar and on-screen camera bubble from capture while compositing the bubble into the video |
+| **Window Exclusion** | Windows capture exclusion hides the floating control bar and on-screen camera bubble from recordings while compositing the bubble into the video |
 | **Network Policy** | Enforces strict CSP `connect-src 'none'` — zero outbound network requests, accounts, or telemetry |
 
 ---
