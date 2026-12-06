@@ -16,7 +16,7 @@ fail() {
 }
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
-  fail "QuickCast is a macOS application (Darwin required)."
+  fail "This install script is for macOS (Darwin required). For Windows, download QuickCast-Setup-*.exe from https://github.com/smedikon/QuickCast/releases/latest."
 fi
 
 MACOS_MAJOR="$(sw_vers -productVersion | awk -F. '{print $1}')"

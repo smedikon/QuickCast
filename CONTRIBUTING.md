@@ -20,7 +20,7 @@ npm start
 ```
 
 `npm install` runs `scripts/prepare-binaries.js`, which stages OS-appropriate local binaries:
-- **macOS**: generates `build/icon.icns` and menu-bar tray PNGs via `scripts/generate-icons.swift`, compiles `scripts/quickcast-mac-helper.swift` into a universal (`x86_64` + `arm64`) binary, and caches `ffmpeg` binaries in `build/bin/`.
+- **macOS**: generates `build/icon.icns` and menu-bar tray PNGs via `native/macos/generate-icons.swift`, compiles `native/macos/quickcast-mac-helper.swift` into a universal (`x86_64` + `arm64`) binary, and caches `ffmpeg` binaries in `build/bin/`.
 - **Windows**: verifies `ffmpeg.exe` from `ffmpeg-static` is ready for packaging.
 
 ## Verification & Testing
@@ -50,7 +50,7 @@ npm run dist
    git push --follow-tags
    ```
 2. `.github/workflows/release.yml` runs parallel `build-macos` and `build-windows` jobs, publishes `QuickCast-<version>-universal.dmg`, `QuickCast-<version>-universal.zip`, `QuickCast-Setup-<version>.exe`, `QuickCast-Portable-<version>.exe`, and a combined `SHA256SUMS.txt` to the GitHub Release.
-3. Adding an optional `HOMEBREW_TAP_TOKEN` repository secret (with repo write access to `smedikon/tap`) lets the workflow auto-update the Homebrew cask as well.
+3. Adding an optional `HOMEBREW_TAP_TOKEN` repository secret (with repo write access to `smedikon/homebrew-tap` (installed via `brew tap smedikon/tap`)) lets the workflow auto-update the Homebrew cask as well.
 
 ## UI & Design System Rules
 

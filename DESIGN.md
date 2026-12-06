@@ -1,4 +1,4 @@
-# Design: QuickCast for macOS
+# Design: QuickCast
 
 The locked design system for QuickCast. Every screen, editor view, floating overlay, and dialog draws exclusively from `src/renderer/tokens.css`.
 
