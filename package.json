@@ -32,7 +32,7 @@
     "dist": "node scripts/prepare-binaries.js && electron-builder --config electron-builder.config.js --publish never",
     "dist:mac": "node scripts/prepare-binaries.js && electron-builder --mac --universal --config electron-builder.config.js --publish never",
     "dist:win": "node scripts/prepare-binaries.js && electron-builder --win nsis portable --x64 --config electron-builder.config.js --publish never",
-    "test": "node --test test/unit test/platform",
+    "test": "node --test \"test/unit/*.test.js\" \"test/platform/*.test.js\"",
     "test:acceptance": "node scripts/verify-acceptance.js",
     "verify:docs": "node scripts/verify-docs-version.js"
   },

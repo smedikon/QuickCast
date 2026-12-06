@@ -125,8 +125,8 @@ async function main() {
       assert(fs.existsSync(ff), `Missing ${ff}`);
       assert(fs.existsSync(hl), `Missing ${hl}`);
     }
-    const screenRes = await platform.checkScreenPermissionPreflight();
-    assert(typeof screenRes === 'boolean', 'checkScreenPermissionPreflight should return boolean');
+    const perms = await platform.checkPermissions({});
+    assert(typeof perms.screen.preflightOk === 'boolean', 'checkPermissions().screen.preflightOk should return boolean');
     console.log('[PASS] 1. Universal x64/arm64 binaries & macOS platform adapter check');
   } else if (process.platform === 'win32') {
     const winFfmpeg = path.join(rootDir, 'node_modules/ffmpeg-static/ffmpeg.exe');
