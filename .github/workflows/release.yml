@@ -57,22 +57,22 @@ jobs:
           $setup = "dist/QuickCast-Setup-$ver.exe"
           $portable = "dist/QuickCast-Portable-$ver.exe"
           $sums = "dist/SHA256SUMS.txt"
-          $notes = @"
-### [⬇ Direct Download: QuickCast-Setup-$ver.exe (Installer)](https://github.com/${{ github.repository }}/releases/download/$tag/QuickCast-Setup-$ver.exe)
-### [⬇ Direct Download: QuickCast-Portable-$ver.exe (No-Install Portable)](https://github.com/${{ github.repository }}/releases/download/$tag/QuickCast-Portable-$ver.exe)
-
-Free, open-source, 100% offline Windows 10 & 11 (64-bit) screen, window, and camera recorder with bundled FFmpeg and built-in MP4/GIF editor.
-
-- **Documentation Website**: https://smedikon.github.io/QuickCast/
-- **Full Markdown Guide**: https://github.com/${{ github.repository }}/blob/main/docs/DOCUMENTATION.md
-
-#### Installation
-1. Choose either **QuickCast-Setup-$ver.exe** (standard per-user installer, Start Menu shortcut) or **QuickCast-Portable-$ver.exe** (runs directly without installing).
-2. If Windows Defender SmartScreen prompts (*Windows protected your PC*, standard for unsigned open-source software), click **More info** → **Run anyway**.
-3. Verify checksums anytime against **SHA256SUMS.txt** attached below.
-"@
+          $notesLines = @(
+            "### [⬇ Direct Download: QuickCast-Setup-$ver.exe (Installer)](https://github.com/${{ github.repository }}/releases/download/$tag/QuickCast-Setup-$ver.exe)"
+            "### [⬇ Direct Download: QuickCast-Portable-$ver.exe (No-Install Portable)](https://github.com/${{ github.repository }}/releases/download/$tag/QuickCast-Portable-$ver.exe)"
+            ""
+            "Free, open-source, 100% offline Windows 10 & 11 (64-bit) screen, window, and camera recorder with bundled FFmpeg and built-in MP4/GIF editor."
+            ""
+            "- **Documentation Website**: https://smedikon.github.io/QuickCast/"
+            "- **Full Markdown Guide**: https://github.com/${{ github.repository }}/blob/main/docs/DOCUMENTATION.md"
+            ""
+            "#### Installation"
+            "1. Choose either **QuickCast-Setup-$ver.exe** (standard per-user installer, Start Menu shortcut) or **QuickCast-Portable-$ver.exe** (runs directly without installing)."
+            "2. If Windows Defender SmartScreen prompts (*Windows protected your PC*, standard for unsigned open-source software), click **More info** -> **Run anyway**."
+            "3. Verify checksums anytime against **SHA256SUMS.txt** attached below."
+          )
           $notesFile = [System.IO.Path]::GetTempFileName()
-          $notes | Set-Content -Path $notesFile -Encoding utf8
+          $notesLines | Set-Content -Path $notesFile -Encoding utf8
           $exists = gh release view $tag --repo "${{ github.repository }}" 2>$null
           if ($LASTEXITCODE -eq 0) {
             gh release edit $tag --repo "${{ github.repository }}" --title "QuickCast $tag — Windows 10/11" --notes-file $notesFile
