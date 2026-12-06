@@ -503,8 +503,11 @@
 
             <div id="exportProgressBox" class="progress-box hidden">
               <div class="row-between">
-                <strong id="exportProgressLabel">Exporting</strong>
-                <span id="exportProgressPct" class="mono">0%</span>
+                <strong id="finalizeOrExportLabel"><span id="exportProgressLabel">Exporting</span></strong>
+                <div class="row">
+                  <span id="exportProgressPct" class="mono">0%</span>
+                  <button id="btnCancelExport" class="btn-secondary btn-sm" type="button">Cancel</button>
+                </div>
               </div>
               <div class="progress-track">
                 <div id="exportProgressFill" class="progress-fill"></div>
@@ -615,8 +618,12 @@
 
               <div class="bay-cell">
                 <div class="row-between">
-                  <button id="btnShowWelcomeAgain" class="btn-secondary btn-sm">Show welcome guide</button>
-                  <span class="muted">QuickCast v1.0.0, local desktop recorder</span>
+                  <div class="row">
+                    <button id="btnShowWelcomeAgain" class="btn-secondary btn-sm" type="button">Show welcome guide</button>
+                    <button id="btnCheckUpdates" class="btn-secondary btn-sm" type="button">Check for updates</button>
+                    <span id="updateStatusText" class="muted"></span>
+                  </div>
+                  <span id="settingsVersionLabel" class="muted mono">QuickCast v1.0.1</span>
                 </div>
               </div>
             </div>

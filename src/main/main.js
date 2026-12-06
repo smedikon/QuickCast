@@ -22,6 +22,7 @@ const { LocalStore, writeJsonAtomic, readJsonSafe } = require('./store');
 const ffmpegService = require('./ffmpegService');
 const sharingService = require('./sharingService');
 const { InputOverlayHelper } = require('./inputOverlayHelper');
+const updateService = require('./updateService');
 
 // Prevent Chromium from throttling our offscreen compositor canvas when minimized/backgrounded
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
@@ -46,8 +47,9 @@ let pendingDisplayRequest = {
   includeSystemAudio: false,
 };
 
-let activeRecording = null; // { sessionId, dir, webmPath, metaPath, fd, meta, windowWatcherTimer, displayId, windowHwnd }
+let activeRecording = null; // { sessionId, dir, webmPath, metaPath, fh, writeChain, lastSyncAt, lastMetaWriteAt, lastChapterCount, meta, windowWatcherTimer, displayId, windowHwnd }
 let exportAbortController = null;
+let activeExportOutputPath = null;
 
 function getAssetPath(...segments) {
   return path.join(__dirname, '..', 'assets', ...segments);
@@ -241,17 +243,18 @@ function createMainWindow() {
   mainWin.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
 }
 
-function createControlBarWindow() {
-  if (controlBarWin && !controlBarWin.isDestroyed()) {
-    controlBarWin.showInactive();
-    return controlBarWin;
-  }
-
-  const area = screen.getPrimaryDisplay().workArea;
+function createControlBarWindow(displayId = null) {
+  const area = getTargetDisplayBounds(displayId);
   const width = 564;
   const height = 64;
   const x = Math.round(area.x + (area.width - width) / 2);
   const y = Math.round(area.y + 18);
+
+  if (controlBarWin && !controlBarWin.isDestroyed()) {
+    controlBarWin.setBounds({ x, y, width, height });
+    controlBarWin.showInactive();
+    return controlBarWin;
+  }
 
   controlBarWin = new BrowserWindow({
     x,
@@ -454,7 +457,7 @@ function registerIpcHandlers() {
     fs.mkdirSync(dir, { recursive: true });
     const webmPath = path.join(dir, 'capture.webm');
     const metaPath = path.join(dir, 'session.json');
-    const fd = fs.openSync(webmPath, 'w');
+    const fh = await fs.promises.open(webmPath, 'w');
 
     const sessionMeta = {
       sessionId,
@@ -480,7 +483,11 @@ function registerIpcHandlers() {
       dir,
       webmPath,
       metaPath,
-      fd,
+      fh,
+      writeChain: Promise.resolve(),
+      lastSyncAt: Date.now(),
+      lastMetaWriteAt: Date.now(),
+      lastChapterCount: 0,
       meta: sessionMeta,
       windowWatcherTimer: null,
       displayId: sessionMeta.displayId,
@@ -489,11 +496,14 @@ function registerIpcHandlers() {
 
     // Start native Windows click/keystroke overlay helper if enabled
     if (meta?.clickHighlight || meta?.keystrokeOverlay) {
-      inputHelper.start({
+      const helperRes = inputHelper.start({
         clickHighlight: Boolean(meta.clickHighlight),
         keystrokeOverlay: Boolean(meta.keystrokeOverlay),
         hwnd: activeRecording.windowHwnd,
       });
+      if (helperRes && !helperRes.ok && mainWin && !mainWin.isDestroyed()) {
+        mainWin.webContents.send('recording:input-warning', helperRes.reason || 'Input overlays unavailable.');
+      }
     }
 
     // Watch for recorded application window closing mid-recording
@@ -525,8 +535,8 @@ function registerIpcHandlers() {
       }, 1500);
     }
 
-    // Show floating control bar (excluded from capture) & minimize main window cleanly
-    createControlBarWindow();
+    // Show floating control bar (excluded from capture) on the target display & minimize main window
+    createControlBarWindow(sessionMeta.displayId);
     if (mainWin && !mainWin.isDestroyed() && !mainWin.isMinimized()) {
       mainWin.minimize();
     }
@@ -535,23 +545,37 @@ function registerIpcHandlers() {
     return { sessionId };
   });
 
-  ipcMain.handle('recording:appendChunk', (_e, sessionId, chunkBuffer, metaUpdate) => {
-    if (!activeRecording || activeRecording.sessionId !== sessionId) return false;
+  ipcMain.handle('recording:appendChunk', async (_e, sessionId, chunkBuffer, metaUpdate) => {
+    const rec = activeRecording;
+    if (!rec || rec.sessionId !== sessionId) return false;
     const buf = Buffer.from(chunkBuffer);
-    if (buf.length > 0) {
-      fs.writeSync(activeRecording.fd, buf, 0, buf.length);
-      fs.fsyncSync(activeRecording.fd);
-    }
-    if (metaUpdate) {
-      activeRecording.meta = {
-        ...activeRecording.meta,
-        durationSec: Number(metaUpdate.durationSec) || activeRecording.meta.durationSec,
-        chapters: Array.isArray(metaUpdate.chapters) ? metaUpdate.chapters : activeRecording.meta.chapters,
-        width: Number(metaUpdate.width) || activeRecording.meta.width,
-        height: Number(metaUpdate.height) || activeRecording.meta.height,
-      };
-      writeJsonAtomic(activeRecording.metaPath, activeRecording.meta);
-    }
+    rec.writeChain = rec.writeChain.then(async () => {
+      if (buf.length > 0) {
+        await rec.fh.write(buf, 0, buf.length);
+        const now = Date.now();
+        if (now - rec.lastSyncAt >= 5000) {
+          rec.lastSyncAt = now;
+          await rec.fh.datasync().catch(() => {});
+        }
+      }
+      if (metaUpdate) {
+        const nextChapters = Array.isArray(metaUpdate.chapters) ? metaUpdate.chapters : rec.meta.chapters;
+        rec.meta = {
+          ...rec.meta,
+          durationSec: Number(metaUpdate.durationSec) || rec.meta.durationSec,
+          chapters: nextChapters,
+          width: Number(metaUpdate.width) || rec.meta.width,
+          height: Number(metaUpdate.height) || rec.meta.height,
+        };
+        const now = Date.now();
+        if (now - rec.lastMetaWriteAt >= 5000 || nextChapters.length !== rec.lastChapterCount) {
+          rec.lastMetaWriteAt = now;
+          rec.lastChapterCount = nextChapters.length;
+          await fs.promises.writeFile(rec.metaPath, JSON.stringify(rec.meta, null, 2), 'utf8').catch(() => {});
+        }
+      }
+    });
+    await rec.writeChain;
     return true;
   });
 
@@ -568,8 +592,9 @@ function registerIpcHandlers() {
     showMainWindow();
 
     try {
-      fs.fsyncSync(rec.fd);
-      fs.closeSync(rec.fd);
+      await rec.writeChain;
+      await rec.fh.datasync().catch(() => {});
+      await rec.fh.close();
     } catch {
       // ignore
     }
@@ -641,7 +666,7 @@ function registerIpcHandlers() {
     return savedRecord;
   });
 
-  ipcMain.handle('recording:cancelSession', (_e, sessionId) => {
+  ipcMain.handle('recording:cancelSession', async (_e, sessionId) => {
     if (!activeRecording || activeRecording.sessionId !== sessionId) return false;
     const rec = activeRecording;
     activeRecording = null;
@@ -650,7 +675,8 @@ function registerIpcHandlers() {
     updateTrayMenu();
     showMainWindow();
     try {
-      fs.closeSync(rec.fd);
+      await rec.writeChain;
+      await rec.fh.close();
     } catch {
       // ignore
     }
@@ -804,16 +830,31 @@ function registerIpcHandlers() {
     return store.upsertRecording(updated);
   });
 
-  ipcMain.handle('library:delete', (_e, id) => {
+  ipcMain.handle('library:delete', async (_e, id) => {
     const rec = store.getRecordingById(id);
     if (rec) {
-      for (const p of [rec.filePath, rec.sidecarPath, rec.thumbPath]) {
-        if (p && fs.existsSync(p)) {
+      const unlinkWithRetry = async (target) => {
+        if (!target || !fs.existsSync(target)) return;
+        for (let attempt = 0; attempt < 4; attempt += 1) {
           try {
-            fs.unlinkSync(p);
-          } catch {
-            // ignore
+            fs.unlinkSync(target);
+            return;
+          } catch (err) {
+            if ((err.code === 'EBUSY' || err.code === 'EPERM') && attempt < 3) {
+              await new Promise((r) => setTimeout(r, 75));
+              continue;
+            }
+            throw err;
           }
+        }
+      };
+
+      await unlinkWithRetry(rec.filePath);
+      for (const p of [rec.sidecarPath, rec.thumbPath]) {
+        try {
+          await unlinkWithRetry(p);
+        } catch {
+          // non-fatal for sidecar/thumb
         }
       }
       store.removeRecording(id);
@@ -845,6 +886,40 @@ function registerIpcHandlers() {
     return ffmpegService.detectSilences(filePath, thresholdSec);
   });
 
+  ipcMain.handle('editor:cancelExport', () => {
+    if (exportAbortController) {
+      exportAbortController.abort();
+      exportAbortController = null;
+      if (activeExportOutputPath && fs.existsSync(activeExportOutputPath)) {
+        try {
+          fs.unlinkSync(activeExportOutputPath);
+        } catch {
+          // ignore partial cleanup error
+        }
+      }
+      activeExportOutputPath = null;
+      return true;
+    }
+    return false;
+  });
+
+  ipcMain.on('app:getVersionSync', (e) => {
+    e.returnValue = app.getVersion();
+  });
+
+  ipcMain.handle('app:checkUpdates', async () => {
+    return updateService.checkLatestGitHubRelease(app.getVersion());
+  });
+
+  ipcMain.handle('app:openExternal', (_e, targetUrl) => {
+    const urlStr = String(targetUrl || '');
+    if (urlStr.startsWith('https://github.com/smedikon/QuickCast') || urlStr.startsWith('https://smedikon.github.io/QuickCast')) {
+      shell.openExternal(urlStr);
+      return true;
+    }
+    return false;
+  });
+
   ipcMain.handle('editor:export', async (_e, payload) => {
     const rec = store.getRecordingById(payload.recordingId);
     if (!rec) throw new Error('Source recording not found.');
@@ -860,26 +935,31 @@ function registerIpcHandlers() {
     const origBase = path.basename(rec.filePath, path.extname(rec.filePath));
     const cleanBase = origBase.replace(/ - edited(?: \(\d+\))?$/i, '');
     const outputPath = sharingService.resolveUniquePath(dir, cleanBase, ext, ' - edited');
+    activeExportOutputPath = outputPath;
 
-    const result = await ffmpegService.exportEditedMedia({
-      inputPath: rec.filePath,
-      outputPath,
-      format,
-      preset: payload.preset || 'teams',
-      trimStart: payload.trimStart,
-      trimEnd: payload.trimEnd,
-      cuts: payload.cuts || [],
-      blurs: payload.blurs || [],
-      chapters: payload.chapters || [],
-      signal: exportAbortController.signal,
-      onProgress: (pct) => {
-        if (mainWin && !mainWin.isDestroyed()) {
-          mainWin.webContents.send('editor:export-progress', pct);
-        }
-      },
-    });
-
-    exportAbortController = null;
+    let result;
+    try {
+      result = await ffmpegService.exportEditedMedia({
+        inputPath: rec.filePath,
+        outputPath,
+        format,
+        preset: payload.preset || 'teams',
+        trimStart: payload.trimStart,
+        trimEnd: payload.trimEnd,
+        cuts: payload.cuts || [],
+        blurs: payload.blurs || [],
+        chapters: payload.chapters || [],
+        signal: exportAbortController.signal,
+        onProgress: (pct) => {
+          if (mainWin && !mainWin.isDestroyed()) {
+            mainWin.webContents.send('editor:export-progress', pct);
+          }
+        },
+      });
+    } finally {
+      exportAbortController = null;
+      activeExportOutputPath = null;
+    }
 
     if (format === 'mp4') {
       const editedId = `qc-ed-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;

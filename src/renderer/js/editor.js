@@ -26,6 +26,7 @@ window.QuickCastEditor = (() => {
     isDrawingBlur: false,
     drawDraft: null,
     isExporting: false,
+    exportCanceled: false,
     onBack: null,
     onRecordUpdated: null,
     onRecordDeleted: null,
@@ -68,7 +69,7 @@ window.QuickCastEditor = (() => {
       'btnToggleDrawBlur', 'inputBlurStart', 'inputBlurEnd', 'blursList',
       'chaptersList', 'exportPresetSelect', 'btnExportEdited', 'btnSaveOriginal',
       'btnEditorRename', 'btnEditorDelete', 'exportProgressBox', 'exportProgressLabel',
-      'exportProgressPct', 'exportProgressFill', 'exportResultBanner',
+      'exportProgressPct', 'exportProgressFill', 'btnCancelExport', 'exportResultBanner',
     ];
     ids.forEach((id) => {
       els[id] = document.getElementById(id);
@@ -413,9 +414,20 @@ window.QuickCastEditor = (() => {
     renderLists();
   }
 
-  function close() {
+  function releaseVideoHandle() {
     els.editorVideo.pause();
     els.editorVideo.removeAttribute('src');
+    els.editorVideo.load();
+  }
+
+  function pausePlayback() {
+    if (els.editorVideo && !els.editorVideo.paused) {
+      els.editorVideo.pause();
+    }
+  }
+
+  function close() {
+    releaseVideoHandle();
     els.editorView.classList.add('hidden');
     state.record = null;
   }
@@ -511,6 +523,48 @@ window.QuickCastEditor = (() => {
     els.trimHandleEnd.addEventListener('mousedown', (e) => {
       e.stopPropagation();
       draggingHandle = 'end';
+    });
+
+    els.trimHandleStart.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      const step = e.shiftKey ? 2 : 0.5;
+      const delta = e.key === 'ArrowRight' ? step : -step;
+      state.trimStart = Math.max(0, Math.min(state.trimEnd - 0.2, state.trimStart + delta));
+      renderTimeline();
+    });
+    els.trimHandleEnd.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      const step = e.shiftKey ? 2 : 0.5;
+      const delta = e.key === 'ArrowRight' ? step : -step;
+      state.trimEnd = Math.min(state.duration, Math.max(state.trimStart + 0.2, state.trimEnd + delta));
+      renderTimeline();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (els.editorView.classList.contains('hidden')) return;
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.isContentEditable) {
+        return;
+      }
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (els.editorVideo.paused) els.editorVideo.play().catch(() => {});
+        else els.editorVideo.pause();
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        if (document.activeElement === els.trimHandleStart || document.activeElement === els.trimHandleEnd) return;
+        e.preventDefault();
+        const step = e.shiftKey ? 5 : 1;
+        const nextTime = (els.editorVideo.currentTime || 0) + (e.key === 'ArrowRight' ? step : -step);
+        els.editorVideo.currentTime = Math.max(0, Math.min(state.duration, nextTime));
+        updatePlayheadUi();
+      } else if (e.key === 'Escape' && state.isDrawingBlur) {
+        state.isDrawingBlur = false;
+        els.btnToggleDrawBlur.classList.remove('is-active');
+        els.editorBlurCanvas.classList.remove('is-drawing');
+        renderBlurOverlayCanvas();
+      }
     });
 
     window.addEventListener('mousemove', (e) => {
@@ -767,6 +821,7 @@ window.QuickCastEditor = (() => {
       }
 
       state.isExporting = true;
+      state.exportCanceled = false;
       els.btnExportEdited.disabled = true;
       els.exportProgressBox.classList.remove('hidden');
       els.exportResultBanner.classList.add('hidden');
@@ -821,12 +876,26 @@ window.QuickCastEditor = (() => {
           state.onRecordUpdated(res.record);
         }
       } catch (err) {
-        state.onToast(`Export failed: ${err.message || err}`);
+        if (state.exportCanceled) {
+          state.onToast('Export canceled.');
+        } else {
+          state.onToast(`Export failed: ${err.message || err}`);
+        }
       } finally {
         state.isExporting = false;
+        state.exportCanceled = false;
         els.btnExportEdited.disabled = false;
+        els.exportProgressBox.classList.add('hidden');
       }
     });
+
+    if (els.btnCancelExport) {
+      els.btnCancelExport.addEventListener('click', async () => {
+        if (!state.isExporting) return;
+        state.exportCanceled = true;
+        await window.quickcast.cancelExport();
+      });
+    }
 
     window.quickcast.onExportProgress((pct) => {
       if (!state.isExporting) return;
@@ -845,6 +914,9 @@ window.QuickCastEditor = (() => {
         ],
         confirmText: 'Save Changes',
         onConfirm: async (vals) => {
+          const prevTime = els.editorVideo.currentTime || 0;
+          releaseVideoHandle();
+          await new Promise((r) => setTimeout(r, 60));
           const updated = await window.quickcast.renameRecording(state.record.id, {
             newFileName: vals.name,
             newCaseId: vals.caseId,
@@ -857,6 +929,15 @@ window.QuickCastEditor = (() => {
           } else {
             els.editorCaseBadge.classList.add('hidden');
           }
+          els.editorVideo.src = `${toFileUrl(updated.filePath)}?t=${Date.now()}`;
+          els.editorVideo.addEventListener(
+            'loadedmetadata',
+            () => {
+              els.editorVideo.currentTime = Math.min(prevTime, els.editorVideo.duration || prevTime);
+            },
+            { once: true }
+          );
+          els.editorVideo.load();
           if (state.onRecordUpdated) state.onRecordUpdated(updated);
           state.onToast('Recording renamed.');
         },
@@ -871,8 +952,9 @@ window.QuickCastEditor = (() => {
         confirmText: 'Delete Recording',
         onConfirm: async () => {
           const delId = state.record.id;
-          await window.quickcast.deleteRecording(delId);
           close();
+          await new Promise((r) => setTimeout(r, 60));
+          await window.quickcast.deleteRecording(delId);
           if (state.onRecordDeleted) state.onRecordDeleted(delId);
           if (state.onBack) state.onBack();
         },
@@ -884,5 +966,6 @@ window.QuickCastEditor = (() => {
     init,
     open,
     close,
+    pausePlayback,
   };
 })();

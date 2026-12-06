@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
@@ -168,6 +169,18 @@ namespace QuickCastInputHelper {
 }
 `;
 
+const SOURCE_HASH = crypto.createHash('sha256').update(CSHARP_HELPER_SOURCE).digest('hex').slice(0, 16);
+
+function isStampCurrent(binDir) {
+  try {
+    const stampPath = path.join(binDir, 'qc-input-helper.sha256');
+    if (!fs.existsSync(stampPath)) return false;
+    return fs.readFileSync(stampPath, 'utf8').trim() === SOURCE_HASH;
+  } catch {
+    return false;
+  }
+}
+
 function findDotNetCompiler() {
   const candidates = [
     'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe',
@@ -189,11 +202,15 @@ class InputOverlayHelper extends EventEmitter {
   }
 
   ensureCompiled() {
-    if (process.platform !== 'win32') return false;
-    if (fs.existsSync(this.exePath)) return true;
+    if (process.platform !== 'win32') return { ok: false, reason: 'non-windows' };
+    if (fs.existsSync(this.exePath) && isStampCurrent(this.binDir)) {
+      return { ok: true };
+    }
 
     const csc = findDotNetCompiler();
-    if (!csc) return false;
+    if (!csc) {
+      return { ok: false, reason: '.NET Framework compiler (csc.exe) was not found.' };
+    }
 
     try {
       fs.mkdirSync(this.binDir, { recursive: true });
@@ -204,17 +221,22 @@ class InputOverlayHelper extends EventEmitter {
         ['/nologo', '/optimize+', `/out:${this.exePath}`, '/r:System.dll', srcPath],
         { windowsHide: true, timeout: 15000 }
       );
-      return fs.existsSync(this.exePath);
+      if (fs.existsSync(this.exePath)) {
+        fs.writeFileSync(path.join(this.binDir, 'qc-input-helper.sha256'), SOURCE_HASH, 'utf8');
+        return { ok: true };
+      }
+      return { ok: false, reason: 'Failed to compile input overlay helper.' };
     } catch {
-      return false;
+      return { ok: false, reason: 'Input overlay helper could not be compiled or was blocked.' };
     }
   }
 
   start({ clickHighlight, keystrokeOverlay, hwnd = null }) {
     this.stop();
-    if (process.platform !== 'win32') return false;
-    if (!clickHighlight && !keystrokeOverlay) return false;
-    if (!this.ensureCompiled()) return false;
+    if (process.platform !== 'win32') return { ok: true };
+    if (!clickHighlight && !keystrokeOverlay) return { ok: true };
+    const compiled = this.ensureCompiled();
+    if (!compiled.ok) return compiled;
 
     const args = [
       `--clicks=${clickHighlight ? '1' : '0'}`,
@@ -224,10 +246,15 @@ class InputOverlayHelper extends EventEmitter {
       args.push('--hwnd', String(hwnd));
     }
 
-    this.proc = spawn(this.exePath, args, {
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
+    try {
+      this.proc = spawn(this.exePath, args, {
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+    } catch {
+      this.proc = null;
+      return { ok: false, reason: 'Could not start input overlay helper.' };
+    }
 
     let buf = '';
     this.proc.stdout.on('data', (chunk) => {
@@ -252,7 +279,7 @@ class InputOverlayHelper extends EventEmitter {
     this.proc.on('exit', () => {
       this.proc = null;
     });
-    return true;
+    return { ok: true };
   }
 
   stop() {
@@ -269,4 +296,6 @@ class InputOverlayHelper extends EventEmitter {
 
 module.exports = {
   InputOverlayHelper,
+  SOURCE_HASH,
+  isStampCurrent,
 };

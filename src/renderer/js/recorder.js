@@ -45,6 +45,7 @@ window.QuickCastRecorder = (() => {
 
     recScreenStream: null,
     recCamStream: null,
+    recCamVideo: null,
     recMicStream: null,
     recAudioCtx: null,
     micGainNode: null,
@@ -335,16 +336,38 @@ window.QuickCastRecorder = (() => {
     });
   }
 
+  async function ensureCamVideoElement() {
+    if (!state.recCamStream) return null;
+    if (!state.recCamVideo) {
+      const v = document.createElement('video');
+      v.muted = true;
+      v.playsInline = true;
+      v.autoplay = true;
+      state.recCamVideo = v;
+    }
+    if (state.recCamVideo.srcObject !== state.recCamStream) {
+      state.recCamVideo.srcObject = state.recCamStream;
+      await state.recCamVideo.play().catch(() => {});
+    }
+    return state.recCamVideo;
+  }
+
   async function acquireScreenStream(sourceId, includeComputerAudio) {
     await window.quickcast.setPendingDisplaySource(sourceId, includeComputerAudio);
     if (includeComputerAudio) {
       try {
-        return await navigator.mediaDevices.getDisplayMedia({
+        const displayStream = await navigator.mediaDevices.getDisplayMedia({
           video: true,
           audio: true,
         });
+        if (displayStream.getAudioTracks().length === 0 && state.onToast) {
+          state.onToast('Computer audio loopback was not available; recording with microphone only.');
+        }
+        return displayStream;
       } catch {
-        // Fallback to desktopCapturer without audio if loopback rejected
+        if (state.onToast) {
+          state.onToast('Computer audio loopback could not be captured; recording with microphone only.');
+        }
       }
     }
 
@@ -449,13 +472,8 @@ window.QuickCastRecorder = (() => {
     screenVideo.srcObject = screenStream;
     await screenVideo.play();
 
-    let camVideo = null;
     if (state.recCamStream) {
-      camVideo = document.createElement('video');
-      camVideo.muted = true;
-      camVideo.playsInline = true;
-      camVideo.srcObject = state.recCamStream;
-      await camVideo.play().catch(() => {});
+      await ensureCamVideoElement();
     }
 
     // Determine output canvas dimensions (720p or 1080p max, downscale only, even integers)
@@ -600,6 +618,7 @@ window.QuickCastRecorder = (() => {
       }
 
       // Composite circular webcam bubble (Console instrument blue #68B5FA ring)
+      const camVideo = state.recCamVideo;
       if (state.cameraVisible && camVideo && camVideo.readyState >= 2) {
         const sizeRatio = state.cameraSize === 'S' ? 0.12 : state.cameraSize === 'L' ? 0.23 : 0.17;
         const diam = Math.round(outH * sizeRatio);
@@ -751,6 +770,9 @@ window.QuickCastRecorder = (() => {
       ...settings,
       cameraEnabled: state.cameraVisible,
     });
+    if (state.cameraVisible && state.recCamStream) {
+      await ensureCamVideoElement();
+    }
     pushLiveState();
     return state.cameraVisible;
   }
@@ -842,6 +864,11 @@ window.QuickCastRecorder = (() => {
     if (state.recMicStream) {
       state.recMicStream.getTracks().forEach((t) => t.stop());
       state.recMicStream = null;
+    }
+    if (state.recCamVideo) {
+      state.recCamVideo.pause();
+      state.recCamVideo.srcObject = null;
+      state.recCamVideo = null;
     }
     if (state.recCamStream) {
       state.recCamStream.getTracks().forEach((t) => t.stop());

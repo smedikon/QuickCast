@@ -111,6 +111,22 @@ function writeCaseSidecar(mp4Path, metadata) {
   return sidecarPath;
 }
 
+function retrySyncOnBusy(fn) {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try {
+      return fn();
+    } catch (err) {
+      if ((err.code === 'EBUSY' || err.code === 'EPERM') && attempt < 3) {
+        const until = Date.now() + 40 * (attempt + 1);
+        while (Date.now() < until) { /* wait briefly for file handle release */ }
+        continue;
+      }
+      throw err;
+    }
+  }
+  return undefined;
+}
+
 /**
  * Rename an existing MP4 recording (and its matching .txt sidecar if present or if Case ID is set).
  */
@@ -132,7 +148,7 @@ function renameRecordingFiles(record, { newFileName, newCaseId }) {
     if (fs.existsSync(targetPath)) {
       targetPath = resolveUniquePath(dir, rawName, ext);
     }
-    fs.renameSync(oldPath, targetPath);
+    retrySyncOnBusy(() => fs.renameSync(oldPath, targetPath));
   }
 
   const oldSidecar = oldPath.replace(/\.[^.]+$/, '.txt');
@@ -141,7 +157,7 @@ function renameRecordingFiles(record, { newFileName, newCaseId }) {
   if (fs.existsSync(oldSidecar)) {
     const newSidecarTarget = targetPath.replace(/\.[^.]+$/, '.txt');
     if (oldSidecar.toLowerCase() !== newSidecarTarget.toLowerCase()) {
-      fs.renameSync(oldSidecar, newSidecarTarget);
+      retrySyncOnBusy(() => fs.renameSync(oldSidecar, newSidecarTarget));
     }
   }
 
@@ -154,7 +170,7 @@ function renameRecordingFiles(record, { newFileName, newCaseId }) {
   } else {
     const maybeSidecar = targetPath.replace(/\.[^.]+$/, '.txt');
     if (fs.existsSync(maybeSidecar)) {
-      fs.unlinkSync(maybeSidecar);
+      retrySyncOnBusy(() => fs.unlinkSync(maybeSidecar));
     }
   }
 

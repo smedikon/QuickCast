@@ -4,7 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('quickcast', {
   platform: process.platform,
-  appVersion: '1.0.0',
+  appVersion: ipcRenderer.sendSync('app:getVersionSync') || '1.0.1',
 
   // Settings & Presets
   getSettings: () => ipcRenderer.invoke('settings:get'),
@@ -47,6 +47,11 @@ contextBridge.exposeInMainWorld('quickcast', {
   // Editor / FFmpeg operations
   detectSilences: (filePath, thresholdSec) => ipcRenderer.invoke('editor:detectSilences', filePath, thresholdSec),
   exportEdited: (payload) => ipcRenderer.invoke('editor:export', payload),
+  cancelExport: () => ipcRenderer.invoke('editor:cancelExport'),
+
+  // Manual updates & safe external links
+  checkForUpdates: () => ipcRenderer.invoke('app:checkUpdates'),
+  openExternalUrl: (url) => ipcRenderer.invoke('app:openExternal', url),
 
   // Subscriptions from Main Process / Hotkeys / Control Bar
   onHotkey: (cb) => {
@@ -68,6 +73,11 @@ contextBridge.exposeInMainWorld('quickcast', {
     const fn = (_e, evt) => cb(evt);
     ipcRenderer.on('recording:input-event', fn);
     return () => ipcRenderer.removeListener('recording:input-event', fn);
+  },
+  onInputOverlayWarning: (cb) => {
+    const fn = (_e, msg) => cb(msg);
+    ipcRenderer.on('recording:input-warning', fn);
+    return () => ipcRenderer.removeListener('recording:input-warning', fn);
   },
   onBubbleMoved: (cb) => {
     const fn = (_e, pos) => cb(pos);

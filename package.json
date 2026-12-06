@@ -1,7 +1,7 @@
 {
   "name": "quickcast",
   "productName": "QuickCast",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "QuickCast — Free, 100% offline Windows 10/11 screen, window, and camera recorder with built-in MP4 and GIF editor",
   "author": "QuickCast Contributors",
   "license": "MIT",
@@ -16,7 +16,10 @@
     "icons": "python3 scripts/generate-icons.py",
     "screenshots": "electron scripts/capture-screenshots.js",
     "ensure-win-ffmpeg": "node scripts/ensure-win-ffmpeg.js",
-    "dist": "npm run ensure-win-ffmpeg && electron-builder --win nsis --x64",
+    "dist": "npm run ensure-win-ffmpeg && electron-builder --win nsis portable --x64",
+    "dist:nsis": "npm run ensure-win-ffmpeg && electron-builder --win nsis --x64",
+    "dist:portable": "npm run ensure-win-ffmpeg && electron-builder --win portable --x64",
+    "test:unit": "node scripts/verify-unit.js",
     "test:verify": "node scripts/verify-core.js"
   },
   "devDependencies": {
@@ -54,6 +57,12 @@
           "arch": [
             "x64"
           ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "icon": "build/icon.ico",
@@ -61,6 +70,7 @@
       "signExecutable": false
     },
     "nsis": {
+      "artifactName": "QuickCast-Setup-${version}.exe",
       "oneClick": false,
       "perMachine": false,
       "allowElevation": false,
@@ -72,6 +82,9 @@
       "deleteAppDataOnUninstall": false,
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico"
+    },
+    "portable": {
+      "artifactName": "QuickCast-Portable-${version}.exe"
     }
   }
 }

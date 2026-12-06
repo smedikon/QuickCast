@@ -327,6 +327,8 @@ async function finalizeRecording({
   }
 }
 
+const THUMBNAIL_PAD_COLOR = '#090B0E';
+
 /**
  * Generate a 480x270 JPEG thumbnail for library cards.
  */
@@ -343,7 +345,7 @@ async function generateThumbnail(mp4Path, outputJpgPath, durationSec = 0) {
     '-frames:v',
     '1',
     '-vf',
-    'scale=480:270:force_original_aspect_ratio=decrease,pad=480:270:(ow-iw)/2:(oh-ih)/2:color=#211230',
+    `scale=480:270:force_original_aspect_ratio=decrease,pad=480:270:(ow-iw)/2:(oh-ih)/2:color=${THUMBNAIL_PAD_COLOR}`,
     '-q:v',
     '4',
     outputJpgPath,
@@ -799,6 +801,7 @@ async function exportEditedMedia({
 }
 
 module.exports = {
+  THUMBNAIL_PAD_COLOR,
   getFfmpegPath,
   buildFfmetadataContent,
   runFfmpeg,

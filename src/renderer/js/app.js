@@ -11,6 +11,7 @@
     displays: [],
     pendingRecoveries: [],
     activeTab: 'home', // 'home' | 'editor' | 'settings'
+    isStartingOrStopping: false,
     toastTimer: null,
     selfTestCleanup: null,
   };
@@ -102,6 +103,9 @@
   }
 
   function switchTab(tab) {
+    if (tab !== 'editor' && window.QuickCastEditor?.pausePlayback) {
+      window.QuickCastEditor.pausePlayback();
+    }
     appState.activeTab = tab;
     els.homeView.classList.toggle('hidden', tab !== 'home');
     els.editorView.classList.toggle('hidden', tab !== 'editor');
@@ -245,6 +249,15 @@
     });
 
     els.libraryCount.textContent = `${filtered.length} recording${filtered.length === 1 ? '' : 's'}`;
+    const emptyTitle = els.libraryEmpty.querySelector('.empty-slate-title');
+    const emptyBody = els.libraryEmpty.querySelector('.empty-slate-body');
+    if (appState.library.length > 0 && filtered.length === 0 && query) {
+      if (emptyTitle) emptyTitle.textContent = 'No matching recordings';
+      if (emptyBody) emptyBody.textContent = `No recordings matched "${els.librarySearchInput.value.trim()}". Clear the search box to show all recordings.`;
+    } else {
+      if (emptyTitle) emptyTitle.textContent = 'Your recording deck is clear';
+      if (emptyBody) emptyBody.textContent = 'Pick a preset or press Record above to capture your first bug reproduction, demo, or walkthrough as an MP4.';
+    }
     els.libraryEmpty.classList.toggle('hidden', filtered.length > 0);
     els.libraryGrid.innerHTML = '';
 
@@ -417,37 +430,41 @@
     els.sourcePickerModal.classList.remove('hidden');
   }
 
-  async function handleStartOrStop() {
-    if (window.QuickCastRecorder.state.isRecording) {
-      els.finalizeProgressBox.classList.remove('hidden');
-      els.finalizeProgressLabel.textContent = 'Finalizing MP4 recording';
-      els.finalizeProgressFill.style.setProperty('--fill-scale', '0.1');
-      els.finalizeProgressPct.textContent = '10%';
-      try {
-        await window.QuickCastRecorder.stopRecording();
-      } catch (err) {
-        els.finalizeProgressBox.classList.add('hidden');
-        showToast(`Failed to save recording: ${err.message || err}`);
-      }
-      return;
-    }
-
-    // If multi-monitor and user hasn't picked a display yet, offer picker when clicking screen?
-    // Default is primary display automatically for zero-setup; clicking "Choose..." lets them pick.
+  async function handleStartOrStop(reasonNotice = null) {
+    if (appState.isStartingOrStopping) return;
+    appState.isStartingOrStopping = true;
     try {
-      await window.QuickCastRecorder.startRecording({
-        settings: appState.settings,
-        source: appState.selectedSource,
-        caseId: els.caseIdInput.value.trim(),
-        countdownUi: {
-          overlay: els.countdownOverlay,
-          number: els.countdownNumber,
-          cancelBtn: els.btnCancelCountdown,
-        },
-      });
-    } catch (err) {
-      await window.QuickCastRecorder.startMicMeter(appState.settings.selectedMicId);
-      showToast(`Could not start recording: ${err.message || err}`);
+      if (window.QuickCastRecorder.state.isRecording) {
+        els.finalizeProgressBox.classList.remove('hidden');
+        els.finalizeProgressLabel.textContent = 'Finalizing MP4 recording';
+        els.finalizeProgressFill.style.setProperty('--fill-scale', '0.1');
+        els.finalizeProgressPct.textContent = '10%';
+        try {
+          await window.QuickCastRecorder.stopRecording(reasonNotice);
+        } catch (err) {
+          els.finalizeProgressBox.classList.add('hidden');
+          showToast(`Failed to save recording: ${err.message || err}`);
+        }
+        return;
+      }
+
+      try {
+        await window.QuickCastRecorder.startRecording({
+          settings: appState.settings,
+          source: appState.selectedSource,
+          caseId: els.caseIdInput.value.trim(),
+          countdownUi: {
+            overlay: els.countdownOverlay,
+            number: els.countdownNumber,
+            cancelBtn: els.btnCancelCountdown,
+          },
+        });
+      } catch (err) {
+        await window.QuickCastRecorder.startMicMeter(appState.settings.selectedMicId);
+        showToast(`Could not start recording: ${err.message || err}`);
+      }
+    } finally {
+      appState.isStartingOrStopping = false;
     }
   }
 
@@ -523,6 +540,7 @@
       'settingsSaveFolder', 'btnPickSaveFolder', 'btnOpenSaveFolder', 'settingsDefaultQuality',
       'settingsCountdown', 'settingsComputerAudio', 'settingsSilenceThreshold',
       'settingsCamSize', 'settingsCamPos', 'settingsCamMirror', 'btnShowWelcomeAgain',
+      'btnCheckUpdates', 'updateStatusText', 'settingsVersionLabel',
       'sourcePickerModal', 'sourceModalTitle', 'btnCloseSourceModal', 'sourceModalGrid',
       'selfTestModal', 'btnCloseSelfTest', 'selfTestStatus', 'selfTestVideo', 'btnRunSelfTest',
       'dialogModal', 'dialogTitle', 'dialogBody', 'btnDialogClose', 'btnDialogCancel', 'btnDialogConfirm',
@@ -873,6 +891,36 @@
       switchTab('home');
     });
 
+    if (els.settingsVersionLabel) {
+      els.settingsVersionLabel.textContent = `QuickCast v${window.quickcast.appVersion || '1.0.1'}`;
+    }
+
+    if (els.btnCheckUpdates) {
+      els.btnCheckUpdates.addEventListener('click', async () => {
+        els.btnCheckUpdates.disabled = true;
+        els.updateStatusText.textContent = 'Checking GitHub Releases...';
+        els.updateStatusText.innerHTML = 'Checking GitHub Releases...';
+        try {
+          const res = await window.quickcast.checkForUpdates();
+          if (res.updateAvailable) {
+            els.updateStatusText.innerHTML = '';
+            const link = document.createElement('button');
+            link.type = 'button';
+            link.className = 'btn-secondary btn-sm';
+            link.textContent = `Update available: v${res.latestVersion} (Open release)`;
+            link.addEventListener('click', () => window.quickcast.openExternalUrl(res.releaseUrl));
+            els.updateStatusText.appendChild(link);
+          } else {
+            els.updateStatusText.textContent = `Up to date (v${res.currentVersion})`;
+          }
+        } catch (err) {
+          els.updateStatusText.textContent = `Could not check updates: ${err.message || err}`;
+        } finally {
+          els.btnCheckUpdates.disabled = false;
+        }
+      });
+    }
+
     // Global hotkeys & Floating Control Bar commands
     window.quickcast.onHotkey((action) => {
       if (action === 'toggle-record') handleStartOrStop();
@@ -890,11 +938,17 @@
 
     window.quickcast.onSourceClosed((info) => {
       if (window.QuickCastRecorder.state.isRecording) {
-        window.QuickCastRecorder.stopRecording(
+        handleStartOrStop(
           `"${info?.sourceName || 'Recorded window'}" closed — stopping gracefully and saving captured video.`
         );
       }
     });
+
+    if (window.quickcast.onInputOverlayWarning) {
+      window.quickcast.onInputOverlayWarning((msg) => {
+        if (msg) showToast(msg);
+      });
+    }
 
     window.quickcast.onInputEvent((evt) => {
       window.QuickCastRecorder.handleInputEvent(evt);

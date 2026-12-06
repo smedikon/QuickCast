@@ -2,9 +2,9 @@
 
 **QuickCast** is a free, open-source, 100% offline desktop screen and webcam recorder for **Windows 10 and 11 (x64)**. It captures full displays, single application windows, microphones, computer audio, and a draggable webcam bubble straight to standard **H.264 + AAC MP4** files with a built-in non-destructive editor — with zero cloud uploads, zero accounts, zero telemetry, and bundled FFmpeg.
 
-### [⬇ Download QuickCast Installer for Windows 10 & 11 (.exe)](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast.Setup.1.0.0.exe)
+### [⬇ Download QuickCast v1.0.1 Installer for Windows 10 & 11 (.exe)](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.0.1.exe)
 
-Direct 1-click download (`101.5 MiB`, bundled FFmpeg, per-user setup with no admin rights required) · **[View Release Notes](https://github.com/smedikon/QuickCast/releases/latest)**
+Bundled FFmpeg, per-user setup with no admin rights required · **[Portable No-Install `.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.0.1.exe)** · **[Release Notes & `SHA256SUMS.txt`](https://github.com/smedikon/QuickCast/releases/latest)**
 
 > [!TIP]
 > Prefer browsing in a full web layout with live search and interactive use-case tabs? Visit the **[Live QuickCast Docs](https://smedikon.github.io/QuickCast/)** or open [`docs/index.html`](index.html) locally in any browser.
@@ -62,18 +62,18 @@ QuickCast features a clean dark interface with tabular timecodes, a clear **Reco
 
 **System Requirements**: Windows 10 or 11 (64-bit). No admin privileges, Python, Node.js, or separate FFmpeg install are required.
 
-1. Download **[`QuickCast.Setup.1.0.0.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast.Setup.1.0.0.exe)** (`101.5 MiB` direct download; also listed on the [v1.0.0 Release](https://github.com/smedikon/QuickCast/releases/latest)).
-2. Double-click **`QuickCast.Setup.1.0.0.exe`**.
-3. **If Windows Defender SmartScreen appears** (*"Windows protected your PC"* because this open-source installer is unsigned):
+1. Download **[`QuickCast-Setup-1.0.1.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.0.1.exe)** (or **[`QuickCast-Portable-1.0.1.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.0.1.exe)** to run directly without installing).
+2. Double-click the `.exe`.
+3. **If Windows Defender SmartScreen appears** (*"Windows protected your PC"* because this open-source binary is unsigned):
    - Click **"More info"**.
    - Click **"Run anyway"**.
-4. Complete the per-user NSIS wizard (`%LOCALAPPDATA%\Programs\QuickCast` — **no UAC admin prompt required**).
+4. Complete the per-user setup wizard (`%LOCALAPPDATA%\Programs\QuickCast` — **no UAC admin prompt required**).
 5. Launch **QuickCast** from your Windows **Start Menu** or Desktop shortcut.
 
 Or download and run directly from PowerShell:
 
 ```powershell
-curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast.Setup.1.0.0.exe; .\QuickCast.Setup.1.0.0.exe
+curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.0.1.exe; .\QuickCast-Setup-1.0.1.exe
 ```
 
 ### Local Storage & Clean Uninstall
@@ -205,7 +205,7 @@ Your original recording is never modified. Exporting writes a new file with `- e
 - **No mic or camera detected**: QuickCast notifies you clearly and lets you proceed with screen-only recording.
 - **No computer audio captured**: Ensure **Include computer audio** is enabled before starting (or select **Bug report**).
 - **Double bubble or control bar visible?**: Make sure Windows 10 is fully up to date (or use Windows 11) so Windows capture exclusion works properly.
-- **Autostart**: Disabled — QuickCast never autostarts with Windows.
+- **Autostart & Updates**: QuickCast never autostarts with Windows and never phones home in the background. Use the manual **Check for updates** button in **Settings** whenever you want to check for a newer release.
 
 ---
 
@@ -213,8 +213,9 @@ Your original recording is never modified. Exporting writes a new file with `- e
 
 ```bash
 npm install
+npm run test:unit
 npm run test:verify
 npm run dist
 ```
 
-`npm run dist` stages the Windows x64 `ffmpeg.exe` binary via `scripts/ensure-win-ffmpeg.js`, keeps only `en-US` Chromium locales, excludes `node_modules/` from `app.asar`, and builds `dist/QuickCast Setup 1.0.0.exe`.
+`npm run dist` stages the Windows x64 `ffmpeg.exe` binary via `scripts/ensure-win-ffmpeg.js`, keeps only `en-US` Chromium locales, excludes `node_modules/` from `app.asar`, and builds `dist/QuickCast-Setup-1.0.1.exe` and `dist/QuickCast-Portable-1.0.1.exe`.

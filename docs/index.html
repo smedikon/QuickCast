@@ -665,14 +665,14 @@
       <div>
         <div style="display: flex; align-items: center; gap: 8px;">
           <span class="brand-name">QuickCast Docs</span>
-          <span class="pill">v1.0.0, Local Windows Studio</span>
+          <span class="pill">v1.0.1, Local Windows Studio</span>
         </div>
         <div style="font-size: 12px; color: var(--color-muted);">Screen, window, and camera capture to H.264 MP4</div>
       </div>
     </div>
     <div style="display:flex; align-items:center; gap:10px;">
       <input id="docsSearch" class="search-input" type="search" placeholder="Filter docs (SmartScreen, blur, GIF, Ctrl+Shift)..." aria-label="Filter documentation sections" />
-      <a class="btn btn-primary" style="padding:7px 12px; font-size:12px;" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast.Setup.1.0.0.exe">Download .exe</a>
+      <a class="btn btn-primary" style="padding:7px 12px; font-size:12px;" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.0.1.exe">Download .exe</a>
       <a class="btn btn-secondary" style="padding:7px 12px; font-size:12px;" href="https://github.com/smedikon/QuickCast" target="_blank" rel="noopener">GitHub</a>
     </div>
   </header>
@@ -789,9 +789,9 @@
               Record bug reproductions, tool walkthroughs, and demos directly to standard <strong>H.264 + AAC MP4</strong> clips that play natively everywhere — with zero accounts, zero cloud uploads, and zero telemetry.
             </p>
             <div class="cta-row">
-              <a class="btn btn-primary" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast.Setup.1.0.0.exe">Download for Windows (.exe)</a>
-              <a class="btn btn-secondary" href="#installation">Installation steps</a>
-              <a class="btn btn-secondary" href="#use-cases">Browse example use-cases</a>
+              <a class="btn btn-primary" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.0.1.exe">Download Installer (.exe)</a>
+              <a class="btn btn-secondary" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.0.1.exe">Portable (.exe)</a>
+              <a class="btn btn-secondary" href="#use-cases">Browse use-cases</a>
             </div>
             <div class="pill">Zero accounts, zero cloud uploads, zero telemetry, bundled FFmpeg</div>
           </div>
@@ -839,8 +839,8 @@
         <p><strong>Requirements:</strong> Windows 10 or 11 (64-bit). No separate codecs, Python, Node.js, or administrator privileges are required.</p>
 
         <ol>
-          <li><strong>Download the installer:</strong> Grab <a href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast.Setup.1.0.0.exe" style="color:var(--color-cool); font-weight:600;"><code>QuickCast.Setup.1.0.0.exe</code></a> (<code>101.5 MiB</code> direct download) or open the <a href="https://github.com/smedikon/QuickCast/releases/latest" target="_blank" rel="noopener" style="color:var(--color-cool);">GitHub Releases page</a>.</li>
-          <li><strong>Launch the installer:</strong> Double-click <code>QuickCast.Setup.1.0.0.exe</code>.</li>
+          <li><strong>Download the app:</strong> Grab <a href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.0.1.exe" style="color:var(--color-cool); font-weight:600;"><code>QuickCast-Setup-1.0.1.exe</code></a> (per-user installer), <a href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.0.1.exe" style="color:var(--color-cool); font-weight:600;"><code>QuickCast-Portable-1.0.1.exe</code></a> (no-install), or open the <a href="https://github.com/smedikon/QuickCast/releases/latest" target="_blank" rel="noopener" style="color:var(--color-cool);">GitHub Releases page</a> for <code>SHA256SUMS.txt</code>.</li>
+          <li><strong>Launch the executable:</strong> Double-click the downloaded <code>.exe</code>.</li>
           <li>
             <strong>Bypass Windows Defender SmartScreen (first run only):</strong>
             <div class="callout">
@@ -859,7 +859,7 @@
         <p style="margin-top:14px;"><strong>Optional PowerShell one-liner:</strong></p>
         <div class="copy-wrap">
           <button class="copy-btn" data-copy="cmd-ps-install">Copy</button>
-          <pre id="cmd-ps-install">curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast.Setup.1.0.0.exe; .\QuickCast.Setup.1.0.0.exe</pre>
+          <pre id="cmd-ps-install">curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.0.1.exe; .\QuickCast-Setup-1.0.1.exe</pre>
         </div>
 
         <h3>Where Files Are Stored and Clean Uninstall</h3>
@@ -1182,7 +1182,7 @@ Video File                 : Case-104 - QuickCast 2026-12-01 1405.mp4</pre>
           <li><strong>I do not hear browser or meeting sound in my recording:</strong> Ensure <strong>Include computer audio</strong> is toggled ON before pressing Record (or use the <strong>Bug report</strong> preset).</li>
           <li><strong>Floating bar or camera bubble appeared twice?</strong> Make sure Windows 10 is fully up to date (or use Windows 11) so Windows capture exclusion hides both the floating control bar and preview bubble from recordings while QuickCast composites the camera bubble into the MP4.</li>
           <li><strong>Email export warned &gt; 10 MB:</strong> Trim or cut the video shorter (under ~90 seconds works best for crisp 720p under 10 MB).</li>
-          <li><strong>Autostart and Tray:</strong> QuickCast never autostarts with Windows. A minimal system tray icon lets you start/stop recording or reopen the window.</li>
+          <li><strong>Autostart, Updates, and Tray:</strong> QuickCast never autostarts with Windows and never checks the network in the background. Use the manual <strong>Check for updates</strong> button in <strong>Settings</strong> whenever you want to see if a newer release is out.</li>
         </ul>
       </section>
 
@@ -1193,10 +1193,11 @@ Video File                 : Case-104 - QuickCast 2026-12-01 1405.mp4</pre>
         <div class="copy-wrap">
           <button class="copy-btn" data-copy="cmd-rebuild">Copy</button>
           <pre id="cmd-rebuild">npm install
+npm run test:unit
 npm run test:verify
 npm run dist</pre>
         </div>
-        <p style="margin-bottom:0;"><code>npm run dist</code> runs <code>scripts/ensure-win-ffmpeg.js</code> to stage Windows x64 <code>ffmpeg.exe</code>, prunes unused Electron locales, excludes dev dependencies from <code>app.asar</code>, and builds <code>dist/QuickCast Setup 1.0.0.exe</code> via <code>electron-builder</code>.</p>
+        <p style="margin-bottom:0;"><code>npm run dist</code> runs <code>scripts/ensure-win-ffmpeg.js</code> to stage Windows x64 <code>ffmpeg.exe</code>, prunes unused Electron locales, excludes dev dependencies from <code>app.asar</code>, and builds <code>dist/QuickCast-Setup-1.0.1.exe</code> and <code>dist/QuickCast-Portable-1.0.1.exe</code> via <code>electron-builder</code>.</p>
       </section>
     </main>
   </div>
