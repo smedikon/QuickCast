@@ -1,0 +1,1354 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const ROOT = path.resolve(__dirname, '../..');
+const RENDERER_DIR = path.join(ROOT, 'src', 'renderer');
+
+function readRenderer(name) {
+  return fs.readFileSync(path.join(RENDERER_DIR, name), 'utf8');
+}
+
+function createMockElement101(tag = 'div', id = '') {
+  const listeners = {};
+  const classSet = new Set();
+  const attrs = {};
+  const el = {
+    tagName: tag.toUpperCase(),
+    id,
+    value: '',
+    textContent: '',
+    innerHTML: '',
+    checked: false,
+    disabled: false,
+    paused: true,
+    currentTime: 0,
+    duration: 20,
+    videoWidth: 1280,
+    videoHeight: 720,
+    readyState: 4,
+    src: '',
+    srcObject: null,
+    clientWidth: 800,
+    clientHeight: 450,
+    width: 800,
+    height: 450,
+    children: [],
+    dataset: {},
+    style: {},
+    classList: {
+      add: (...cls) => cls.forEach((c) => classSet.add(c)),
+      remove: (...cls) => cls.forEach((c) => classSet.delete(c)),
+      toggle: (c, force) => {
+        if (force === undefined) {
+          if (classSet.has(c)) classSet.delete(c);
+          else classSet.add(c);
+        } else if (force) {
+          classSet.add(c);
+        } else {
+          classSet.delete(c);
+        }
+      },
+      contains: (c) => classSet.has(c)
+    },
+    setAttribute: (k, v) => {
+      attrs[k] = String(v);
+    },
+    getAttribute: (k) => attrs[k] ?? null,
+    addEventListener: (ev, cb) => {
+      listeners[ev] = listeners[ev] || [];
+      listeners[ev].push(cb);
+    },
+    dispatchEvent: async (ev) => {
+      const eventObj = typeof ev === 'string' ? { type: ev } : ev;
+      eventObj.preventDefault = eventObj.preventDefault || (() => {});
+      eventObj.stopPropagation = eventObj.stopPropagation || (() => {});
+      const list = listeners[eventObj.type] || [];
+      for (const cb of list) {
+        await cb(eventObj);
+      }
+    },
+    click: async () => {
+      await el.dispatchEvent({ type: 'click', target: el });
+    },
+    closest: () => null,
+    querySelector: () => createMockElement101('div'),
+    querySelectorAll: () => [],
+    appendChild: (child) => {
+      el.children.push(child);
+      return child;
+    },
+    remove: () => {},
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 450 }),
+    getContext: () => ({
+      clearRect: () => {},
+      fillRect: () => {},
+      strokeRect: () => {},
+      drawImage: () => {},
+      save: () => {},
+      restore: () => {},
+      beginPath: () => {},
+      arc: () => {},
+      clip: () => {},
+      stroke: () => {},
+      fill: () => {},
+      translate: () => {},
+      scale: () => {},
+      setLineDash: () => {},
+      measureText: () => ({ width: 40 }),
+      fillText: () => {},
+      moveTo: () => {},
+      arcTo: () => {},
+      closePath: () => {}
+    }),
+    captureStream: () => ({
+      getVideoTracks: () => [{ kind: 'video', readyState: 'live', stop: () => {} }]
+    }),
+    play: async () => {
+      el.paused = false;
+      await el.dispatchEvent('play');
+    },
+    pause: () => {
+      el.paused = true;
+    },
+    load: () => {}
+  };
+  return el;
+}
+
+function createDomSandbox() {
+  const elements = new Map();
+  const windowListeners = {};
+  const docListeners = {};
+
+  const getEl = (id) => {
+    if (!elements.has(id)) {
+      const tag = id.includes('Video') ? 'video' : id.includes('Canvas') ? 'canvas' : id.includes('Input') ? 'input' : 'div';
+      elements.set(id, createMockElement101(tag, id));
+    }
+    return elements.get(id);
+  };
+
+  // Pre-seed known IDs with appropriate defaults
+  getEl('editorView').classList.add('hidden');
+  getEl('libraryEmpty').classList.add('hidden');
+  getEl('librarySearchEmpty').classList.add('hidden');
+  getEl('audioWarningBanner').classList.add('hidden');
+  getEl('recordingProgressCard').classList.add('hidden');
+  getEl('editorProgressCard').classList.add('hidden');
+  getEl('settingsModal').classList.add('hidden');
+  getEl('permissionsModal').classList.add('hidden');
+  getEl('welcomeModal').classList.add('hidden');
+  getEl('selfTestModal').classList.add('hidden');
+  getEl('recoveryModal').classList.add('hidden');
+  getEl('postRecordBanner').classList.add('hidden');
+  getEl('permWarningBanner').classList.add('hidden');
+  getEl('toastBar').classList.add('hidden');
+
+  const document = {
+    documentElement: createMockElement101('html'),
+    activeElement: null,
+    getElementById: (id) => getEl(id),
+    querySelectorAll: () => [],
+    createElement: (tag) => createMockElement101(tag),
+    addEventListener: (ev, cb) => {
+      docListeners[ev] = docListeners[ev] || [];
+      docListeners[ev].push(cb);
+    },
+    dispatchEvent: async (ev) => {
+      const list = docListeners[ev.type] || [];
+      for (const cb of list) await cb(ev);
+    }
+  };
+
+  const windowObj = {
+    document,
+    location: { href: 'file://index.html' },
+    prompt: () => 'renamed-clip',
+    confirm: () => true,
+    getComputedStyle: () => ({ getPropertyValue: () => '' }),
+    addEventListener: (ev, cb) => {
+      windowListeners[ev] = windowListeners[ev] || [];
+      windowListeners[ev].push(cb);
+    },
+    dispatchEvent: async (ev) => {
+      const eventObj = typeof ev === 'string' ? { type: ev } : ev;
+      eventObj.preventDefault = eventObj.preventDefault || (() => {});
+      const list = windowListeners[eventObj.type] || [];
+      for (const cb of list) await cb(eventObj);
+    }
+  };
+  windowObj.window = windowObj;
+
+  return { elements, getEl, document, windowObj };
+}
+
+test('Req 1 & 10: Strict CSP (connect-src none), zero emoji icons, vendor-neutral copy, accessible handles', () => {
+  const indexHtml = readRenderer('index.html');
+  const controlbarHtml = readRenderer('controlbar.html');
+  const allFiles = ['index.html', 'controlbar.html', 'app.js', 'editor.js', 'recorder-engine.js', 'controlbar.js'];
+
+  assert.match(indexHtml, /Content-Security-Policy[^>]*connect-src\s+'none'/i);
+  assert.match(controlbarHtml, /Content-Security-Policy[^>]*connect-src\s+'none'/i);
+
+  const emojiRegex = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+  const vendorRegex = /\b(loom|obs|screenstudio|screen\s+studio|camtasia|screenflow)\b/i;
+
+  for (const file of allFiles) {
+    const text = readRenderer(file);
+    assert.equal(emojiRegex.test(text), false, `Found emoji in ${file}`);
+    assert.equal(vendorRegex.test(text), false, `Found third-party recorder reference in ${file}`);
+  }
+
+  assert.match(indexHtml, /id="trimStartHandle"[^>]*tabindex="0"/);
+  assert.match(indexHtml, /id="trimEndHandle"[^>]*tabindex="0"/);
+  assert.match(indexHtml, /id="edCancelExportBtn"/);
+  assert.match(indexHtml, /id="setCheckUpdatesBtn"/);
+});
+
+test('Req 2: Safe Rename & Delete releases <video> handle before IPC and restores playback position on rename', async () => {
+  const { document, windowObj, getEl } = createDomSandbox();
+  const callOrder = [];
+  const video = getEl('editorVideo');
+  const origPause = video.pause.bind(video);
+  const origLoad = video.load.bind(video);
+  video.pause = () => {
+    callOrder.push('pause');
+    origPause();
+  };
+  video.load = () => {
+    callOrder.push(`load:${video.src}`);
+    origLoad();
+  };
+
+  const api = {
+    probeVideo: async () => ({ durationSec: 25, width: 1280, height: 720, chapters: [] }),
+    renameRecording: async (id, newName) => {
+      callOrder.push(`rename:${video.src}`);
+      return {
+        id,
+        fileName: `${newName}.mp4`,
+        filePath: `/tmp/${newName}.mp4`,
+        durationSec: 25,
+        sizeBytes: 1024,
+        width: 1280,
+        height: 720
+      };
+    },
+    deleteRecording: async () => {
+      callOrder.push(`delete:${video.src}`);
+    },
+    onProgress: () => () => {}
+  };
+
+  vm.runInNewContext(readRenderer('editor.js'), {
+    window: windowObj,
+    document,
+    getComputedStyle: windowObj.getComputedStyle,
+    console
+  });
+
+  const editor = new windowObj.QuickCastEditor(api, () => {}, () => {});
+  await editor.loadRecording({
+    id: 'rec-1',
+    fileName: 'original.mp4',
+    filePath: '/tmp/original.mp4',
+    durationSec: 25,
+    sizeBytes: 1024,
+    width: 1280,
+    height: 720
+  });
+
+  video.paused = false;
+  video.currentTime = 12.4;
+
+  await getEl('edRenameBtn').click();
+
+  assert.equal(callOrder[0], 'pause');
+  assert.equal(callOrder[1], 'load:');
+  assert.equal(callOrder[2], 'rename:');
+  assert.equal(video.src, 'file:///tmp/renamed-clip.mp4');
+  // Simulate loadedmetadata firing after src reload
+  await video.dispatchEvent('loadedmetadata');
+  assert.equal(video.currentTime, 12.4);
+
+  callOrder.length = 0;
+  await getEl('edDeleteBtn').click();
+  assert.equal(callOrder[0], 'pause');
+  assert.equal(callOrder[1], 'load:');
+  assert.equal(callOrder[2], 'delete:');
+  assert.equal(editor.recording, null);
+});
+
+test('Req 3: Mid-recording Camera Toggle enables camBtn in controlbar and composites webcam onto canvas', async () => {
+  // 1. Controlbar allows toggling camera even when cameraEnabled started false
+  const cbDom = createDomSandbox();
+  const sentActions = [];
+  let stateCb = null;
+  cbDom.windowObj.controlBarApi = {
+    onState: (cb) => { stateCb = cb; },
+    dragDelta: () => {},
+    sendAction: (act) => sentActions.push(act)
+  };
+  vm.runInNewContext(readRenderer('controlbar.js'), {
+    window: cbDom.windowObj,
+    document: cbDom.document
+  });
+  stateCb({ elapsedSec: 5, status: 'recording', micMuted: false, cameraEnabled: false, cameraVisible: false });
+  assert.equal(cbDom.getEl('camBtn').disabled, false);
+  await cbDom.getEl('camBtn').click();
+  assert.deepEqual(sentActions, ['toggle-camera']);
+
+  // 2. RecorderEngine attaches camStream mid-recording and draws it onto canvas
+  const recDom = createDomSandbox();
+  let drawCalls = 0;
+  const origCreate = recDom.document.createElement.bind(recDom.document);
+  recDom.document.createElement = (tag) => {
+    const el = origCreate(tag);
+    if (tag === 'canvas') {
+      el.getContext = () => ({
+        fillRect: () => {},
+        drawImage: () => { drawCalls += 1; },
+        save: () => {},
+        restore: () => {},
+        beginPath: () => {},
+        arc: () => {},
+        clip: () => {},
+        stroke: () => {},
+        translate: () => {},
+        scale: () => {}
+      });
+    }
+    return el;
+  };
+
+  let camRequests = 0;
+  const fakeTrack = { kind: 'video', readyState: 'live', stop: () => {}, onended: null };
+  const fakeStream = {
+    getTracks: () => [fakeTrack],
+    getVideoTracks: () => [fakeTrack],
+    getAudioTracks: () => []
+  };
+
+  const api = {
+    onInputEvent: () => () => {},
+    onBubbleGeometry: () => () => {},
+    getDisplays: async () => [{ id: '1', isPrimary: true, bounds: { x: 0, y: 0, width: 1920, height: 1080 } }],
+    prepareRecordingUI: async () => {},
+    initTempSession: async () => ({ sessionId: 's-1' }),
+    appendTempChunk: async () => {},
+    finalizeTempSession: async () => ({ id: 'rec-1', fileName: 'out.mp4', filePath: '/tmp/out.mp4', durationSec: 2, sizeBytes: 100, width: 1280, height: 720 }),
+    setRecordingState: () => {},
+    updateBubbleConfig: async () => {},
+    setBubbleStreamActive: async () => {}
+  };
+
+  class FakeWorker {
+    postMessage() {}
+    terminate() {}
+  }
+  class FakeAudioContext {
+    createMediaStreamDestination() { return { stream: { getAudioTracks: () => [] } }; }
+    createOscillator() { return { connect: () => {}, start: () => {} }; }
+    createGain() { return { gain: { value: 0 }, connect: () => {} }; }
+    close() { return Promise.resolve(); }
+  }
+  class FakeMediaRecorder {
+    constructor() { this.state = 'inactive'; }
+    static isTypeSupported() { return true; }
+    start() { this.state = 'recording'; }
+    stop() { this.state = 'inactive'; if (this.onstop) this.onstop(); }
+  }
+
+  vm.runInNewContext(readRenderer('recorder-engine.js'), {
+    window: recDom.windowObj,
+    document: recDom.document,
+    navigator: {
+      mediaDevices: {
+        getUserMedia: async (c) => {
+          if (c.video && !c.video.mandatory) camRequests += 1;
+          return fakeStream;
+        },
+        enumerateDevices: async () => []
+      }
+    },
+    Worker: FakeWorker,
+    AudioContext: FakeAudioContext,
+    MediaRecorder: FakeMediaRecorder,
+    MediaStream: class { constructor(t) { this.tracks = t || []; } getAudioTracks() { return []; } },
+    performance: { now: () => 1000 },
+    setInterval,
+    clearInterval,
+    console
+  });
+
+  const engine = new recDom.windowObj.RecorderEngine(api);
+  await engine.start({
+    captureMode: 'screen',
+    sourceId: 'screen:1',
+    displayId: '1',
+    cameraEnabled: false,
+    micEnabled: false,
+    computerAudio: false,
+    countdown: false
+  });
+
+  assert.equal(engine.cameraEnabled, false);
+  await engine.toggleCamera({ cameraDeviceId: 'cam-1' });
+  assert.equal(camRequests, 1);
+  assert.equal(engine.cameraEnabled, true);
+  assert.equal(engine.bubbleGeometry.visible, true);
+
+  drawCalls = 0;
+  engine._drawCompositeFrame();
+  assert.equal(drawCalls, 2, 'Expected both screenVideo and camVideo to be drawn onto canvas');
+  await engine.stop();
+});
+
+test('Req 4, 5, 6, 8, 9: App re-entrancy guard, auto-stop progress, audio fallback warning, pause on tab switch, empty search, manual update check', async () => {
+  const { document, windowObj, getEl } = createDomSandbox();
+  let startCount = 0;
+  let updateCheckCalls = 0;
+  let progressCb = null;
+  let controlCmdCb = null;
+  let blockPerms = false;
+  let triggerPerms = null;
+
+  const api = {
+    getBootstrap: async () => ({
+      settings: {
+        saveFolder: '/tmp',
+        firstRunCompleted: true,
+        bubbleSize: 'M',
+        bubbleCorner: 'bottom-right',
+        bubbleMirrored: true,
+        lastUsed: {
+          captureMode: 'screen',
+          sourceId: 'screen:1',
+          quality: '1080p',
+          cameraEnabled: false,
+          micEnabled: false,
+          computerAudio: true,
+          countdown: false
+        }
+      },
+      presets: [],
+      library: [
+        { id: '1', fileName: 'demo.mp4', filePath: '/tmp/demo.mp4', createdAt: Date.now(), durationSec: 10, sizeBytes: 1000, width: 1280, height: 720 }
+      ],
+      permissions: {
+        screen: { granted: true, needsRelaunch: false },
+        camera: { granted: true },
+        microphone: { granted: true }
+      }
+    }),
+    getPermissionsStatus: () => {
+      if (blockPerms) {
+        blockPerms = false;
+        return new Promise((resolve) => {
+          triggerPerms = resolve;
+        });
+      }
+      return Promise.resolve({ screen: { granted: true, needsRelaunch: false }, camera: { granted: true }, microphone: { granted: true } });
+    },
+    checkSystemAudioSupport: async () => ({ nativeLoopbackSupported: false }),
+    getDisplays: async () => [{ id: '1', isPrimary: true, bounds: { x: 0, y: 0, width: 1920, height: 1080 } }],
+    getDesktopSources: async () => [{ id: 'screen:1', name: 'Main Display', display_id: '1' }],
+    listLibrary: async () => [
+      { id: '1', fileName: 'demo.mp4', filePath: '/tmp/demo.mp4', createdAt: Date.now(), durationSec: 10, sizeBytes: 1000, width: 1280, height: 720 }
+    ],
+    checkRecoverableRecordings: async () => [],
+    setRecordingState: async () => {},
+    probeVideo: async () => ({ durationSec: 10, width: 1280, height: 720, chapters: [] }),
+    checkForUpdates: async () => {
+      updateCheckCalls += 1;
+      return { upToDate: true, currentVersion: '1.0.1' };
+    },
+    onProgress: (cb) => { progressCb = cb; return () => {}; },
+    onControlCommand: (cb) => { controlCmdCb = cb; return () => {}; },
+    onOpenSettings: () => () => {},
+    onOpenPermissions: () => () => {}
+  };
+
+  let fakeRecorderInstance = null;
+  class StubRecorderEngine {
+    constructor() {
+      this.state = 'idle';
+      this.onStateChange = () => {};
+      this.onElapsed = () => {};
+      this.onNotice = () => {};
+      this.onAudioWarning = () => {};
+      this.onAutoStop = null;
+      fakeRecorderInstance = this;
+    }
+    async start() {
+      startCount += 1;
+      this.state = 'recording';
+      this.onStateChange('recording');
+      this.onAudioWarning('Computer audio loopback is unavailable on this macOS setup and BlackHole was not detected. Recording with microphone only.');
+    }
+    async stop() {
+      this.state = 'finalizing';
+      this.onStateChange('finalizing');
+      progressCb({ task: 'finalize', pct: 55 });
+      const entry = { id: '2', fileName: 'auto.mp4', filePath: '/tmp/auto.mp4', durationSec: 4, sizeBytes: 500, width: 1280, height: 720 };
+      this.state = 'idle';
+      this.onStateChange('idle');
+      return entry;
+    }
+    async toggleCamera() {}
+  }
+
+  let editorPausedCalls = 0;
+  class StubEditor {
+    constructor() {
+      this.recording = null;
+      this.video = { paused: false, pause: () => { editorPausedCalls += 1; this.paused = true; } };
+    }
+    loadRecording(entry) { this.recording = entry; }
+    pause() { if (!this.video.paused) this.video.pause(); }
+  }
+
+  windowObj.quickcast = api;
+  windowObj.RecorderEngine = StubRecorderEngine;
+  windowObj.QuickCastEditor = StubEditor;
+
+  vm.runInNewContext(readRenderer('app.js'), {
+    window: windowObj,
+    document,
+    RecorderEngine: StubRecorderEngine,
+    QuickCastEditor: StubEditor,
+    navigator: { mediaDevices: { enumerateDevices: async () => [] } },
+    setTimeout,
+    clearTimeout,
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame: () => {},
+    console
+  });
+
+  await windowObj.dispatchEvent('DOMContentLoaded');
+
+  // Req 9: Never auto-checks for updates on startup
+  assert.equal(updateCheckCalls, 0);
+  await getEl('setCheckUpdatesBtn').click();
+  assert.equal(updateCheckCalls, 1);
+
+  // Req 8: Empty search shows #librarySearchEmpty, not #libraryEmpty
+  getEl('librarySearchInput').value = 'nonexistent-query';
+  await getEl('librarySearchInput').dispatchEvent('input');
+  assert.equal(getEl('librarySearchEmpty').classList.contains('hidden'), false);
+  assert.equal(getEl('libraryEmpty').classList.contains('hidden'), true);
+
+  // Req 4: Re-entrancy guard during async permission check before start
+  blockPerms = true;
+  const p1 = getEl('bigRecordBtn').click();
+  const p2 = getEl('bigRecordBtn').click();
+  triggerPerms({ screen: { granted: true, needsRelaunch: false }, camera: { granted: true }, microphone: { granted: true } });
+  await Promise.all([p1, p2]);
+  assert.equal(startCount, 1, 'Overlapping start triggers must be guarded');
+
+  // Req 5: Explicit audio fallback warning banner visible
+  assert.equal(getEl('audioWarningBanner').classList.contains('hidden'), false);
+  assert.match(getEl('audioWarningText').textContent, /microphone only/i);
+
+  // Req 4: Auto-stop triggers progress card & finalizes into editor
+  await fakeRecorderInstance.onAutoStop();
+  assert.equal(getEl('recordingProgressFill').style.width, '55%');
+  assert.equal(getEl('recordingProgressPct').textContent, '55%');
+
+  // Req 6: Leaving Editor pauses playback
+  editorPausedCalls = 0;
+  await getEl('navHomeBtn').click();
+  assert.equal(editorPausedCalls, 1);
+
+  await getEl('btnOpenSettings').click();
+  assert.equal(editorPausedCalls, 2);
+});
+
+test('Req 7: Editor keyboard controls (Space, Left/Right, Shift+Arrows, Trim handle arrows, Esc) and Cancel Export', async () => {
+  const { document, windowObj, getEl } = createDomSandbox();
+  let cancelCalls = 0;
+  const api = {
+    probeVideo: async () => ({ durationSec: 30, width: 1280, height: 720, chapters: [] }),
+    cancelExport: async () => { cancelCalls += 1; },
+    onProgress: () => () => {}
+  };
+
+  vm.runInNewContext(readRenderer('editor.js'), {
+    window: windowObj,
+    document,
+    getComputedStyle: windowObj.getComputedStyle,
+    console
+  });
+
+  const editor = new windowObj.QuickCastEditor(api, () => {}, () => {});
+  await editor.loadRecording({
+    id: 'rec-k',
+    fileName: 'keys.mp4',
+    filePath: '/tmp/keys.mp4',
+    durationSec: 30,
+    sizeBytes: 1024,
+    width: 1280,
+    height: 720
+  });
+
+  // Make editorView visible
+  getEl('editorView').classList.remove('hidden');
+
+  // Space toggles play/pause
+  await windowObj.dispatchEvent({ type: 'keydown', key: ' ', code: 'Space', target: document.documentElement });
+  assert.equal(editor.video.paused, false);
+  await windowObj.dispatchEvent({ type: 'keydown', key: ' ', code: 'Space', target: document.documentElement });
+  assert.equal(editor.video.paused, true);
+
+  // ArrowRight seeks +1s, Shift+ArrowRight seeks +5s, ArrowLeft seeks -1s
+  editor.video.currentTime = 10;
+  await windowObj.dispatchEvent({ type: 'keydown', key: 'ArrowRight', target: document.documentElement });
+  assert.equal(editor.video.currentTime, 11);
+  await windowObj.dispatchEvent({ type: 'keydown', key: 'ArrowRight', shiftKey: true, target: document.documentElement });
+  assert.equal(editor.video.currentTime, 16);
+  await windowObj.dispatchEvent({ type: 'keydown', key: 'ArrowLeft', target: document.documentElement });
+  assert.equal(editor.video.currentTime, 15);
+
+  // Focused trim handle arrow adjustment
+  document.activeElement = getEl('trimStartHandle');
+  await windowObj.dispatchEvent({ type: 'keydown', key: 'ArrowRight', shiftKey: true, target: getEl('trimStartHandle') });
+  assert.equal(editor.trimStart, 1);
+  document.activeElement = null;
+
+  // Esc exits blur-draw mode
+  await getEl('edToggleDrawBlurBtn').click();
+  assert.equal(editor.isDrawingBlur, true);
+  await windowObj.dispatchEvent({ type: 'keydown', key: 'Escape', target: document.documentElement });
+  assert.equal(editor.isDrawingBlur, false);
+
+  // Cancel export button
+  await getEl('edCancelExportBtn').click();
+  assert.equal(cancelCalls, 1);
+});
+
+
+// --- v1.1.0 Frontend Tests ---
+
+function createMockElement110(tag = 'div', id = '') {
+  const listeners = {};
+  const classSet = new Set();
+  const attrs = {};
+  const el = {
+    tagName: tag.toUpperCase(),
+    id,
+    value: '',
+    textContent: '',
+    innerHTML: '',
+    checked: false,
+    disabled: false,
+    paused: true,
+    currentTime: 0,
+    duration: 20,
+    videoWidth: 1920,
+    videoHeight: 1080,
+    readyState: 4,
+    src: '',
+    srcObject: null,
+    clientWidth: 800,
+    clientHeight: 450,
+    width: 800,
+    height: 450,
+    children: [],
+    dataset: {},
+    style: {},
+    classList: {
+      add: (...cls) => cls.forEach((c) => classSet.add(c)),
+      remove: (...cls) => cls.forEach((c) => classSet.delete(c)),
+      toggle: (c, force) => {
+        if (force === undefined) {
+          if (classSet.has(c)) classSet.delete(c);
+          else classSet.add(c);
+        } else if (force) {
+          classSet.add(c);
+        } else {
+          classSet.delete(c);
+        }
+      },
+      contains: (c) => classSet.has(c)
+    },
+    setAttribute: (k, v) => {
+      attrs[k] = String(v);
+    },
+    getAttribute: (k) => attrs[k] ?? null,
+    addEventListener: (ev, cb) => {
+      listeners[ev] = listeners[ev] || [];
+      listeners[ev].push(cb);
+    },
+    dispatchEvent: async (ev) => {
+      const eventObj = typeof ev === 'string' ? { type: ev } : ev;
+      eventObj.preventDefault = eventObj.preventDefault || (() => {});
+      eventObj.stopPropagation = eventObj.stopPropagation || (() => {});
+      const list = listeners[eventObj.type] || [];
+      for (const cb of list) {
+        await cb(eventObj);
+      }
+    },
+    click: async () => {
+      await el.dispatchEvent({ type: 'click', target: el });
+    },
+    closest: () => null,
+    querySelector: () => createMockElement110('div'),
+    querySelectorAll: (sel) => (sel === 'input' ? [createMockElement110('input'), createMockElement110('input')] : []),
+    appendChild: (child) => {
+      el.children.push(child);
+      return child;
+    },
+    remove: () => {},
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 450 }),
+    getContext: () => ({
+      clearRect: () => {},
+      fillRect: () => {},
+      strokeRect: () => {},
+      drawImage: () => {},
+      save: () => {},
+      restore: () => {},
+      beginPath: () => {},
+      moveTo: () => {},
+      lineTo: () => {},
+      arc: () => {},
+      arcTo: () => {},
+      closePath: () => {},
+      clip: () => {},
+      stroke: () => {},
+      fill: () => {},
+      translate: () => {},
+      scale: () => {},
+      setTransform: () => {},
+      setLineDash: () => {},
+      measureText: () => ({ width: 40 }),
+      fillText: () => {},
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      lineCap: 'round',
+      lineJoin: 'round',
+      globalAlpha: 1
+    }),
+    captureStream: () => ({ getVideoTracks: () => [{ id: 'v1' }] }),
+    play: async () => {},
+    pause: () => {},
+    load: () => {}
+  };
+  return el;
+}
+
+test('v1.1.0 Design & Security: Strict CSP, zero literal hexes outside tokens.css, zero emoji icons', () => {
+  const htmlFiles = fs.readdirSync(RENDERER_DIR).filter((f) => f.endsWith('.html'));
+  assert.ok(htmlFiles.includes('region-selector.html'), 'region-selector.html must exist');
+  assert.ok(htmlFiles.includes('annotator.html'), 'annotator.html must exist');
+
+  for (const file of htmlFiles) {
+    const content = readRenderer(file);
+    assert.match(content, /connect-src\s+'none'/, `${file} must have strict CSP connect-src 'none'`);
+  }
+
+  const styleFiles = fs.readdirSync(RENDERER_DIR).filter((f) => (f.endsWith('.html') || f.endsWith('.css')) && f !== 'tokens.css');
+  for (const file of styleFiles) {
+    const content = readRenderer(file);
+    const hexMatches = content.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
+    assert.equal(hexMatches.length, 0, `${file} must not contain literal hex colors outside tokens.css: ${hexMatches.join(', ')}`);
+  }
+
+  const allFiles = fs.readdirSync(RENDERER_DIR).filter((f) => f.endsWith('.html') || f.endsWith('.js'));
+  const emojiRegex = /[\u{1F300}-\u{1FAFF}]/u;
+  for (const file of allFiles) {
+    const content = readRenderer(file);
+    assert.equal(emojiRegex.test(content), false, `${file} must not contain emoji icons`);
+  }
+});
+
+test('v1.1.0 Feature 1: Custom Region selector overlay & RecorderEngine region cropping', async () => {
+  const indexHtml = readRenderer('index.html');
+  assert.match(indexHtml, /data-mode="region"/, 'index.html must include Region capture mode button');
+
+  const regHtml = readRenderer('region-selector.html');
+  assert.match(regHtml, /Atkinson Hyperlegible Mono|--font-mono/, 'region-selector.html must use Atkinson Hyperlegible Mono for dimensions');
+  assert.match(regHtml, /region-selector\.js/, 'region-selector.html must load region-selector.js');
+
+  const regJs = readRenderer('region-selector.js');
+  let confirmed = null;
+  let cancelled = false;
+  let initCb = null;
+  const elements = new Map();
+  const getEl = (id) => {
+    if (!elements.has(id)) elements.set(id, createMockElement110('div', id));
+    return elements.get(id);
+  };
+  const winListeners = {};
+  const ctx = {
+    document: {
+      getElementById: getEl,
+      addEventListener: (ev, cb) => {
+        winListeners[ev] = winListeners[ev] || [];
+        winListeners[ev].push(cb);
+      }
+    },
+    window: {
+      addEventListener: (ev, cb) => {
+        winListeners[ev] = winListeners[ev] || [];
+        winListeners[ev].push(cb);
+      },
+      regionSelectorApi: {
+        onInit: (cb) => { initCb = cb; },
+        confirm: (rect) => { confirmed = rect; },
+        cancel: () => { cancelled = true; }
+      }
+    }
+  };
+  ctx.window.document = ctx.document;
+  vm.runInNewContext(regJs, ctx);
+  assert.ok(initCb, 'region-selector.js must register onInit');
+  initCb({ displayId: 1, bounds: { x: 100, y: 50, width: 1920, height: 1080 }, scaleFactor: 2 });
+
+  const overlay = getEl('regionOverlay');
+  await overlay.dispatchEvent({ type: 'mousedown', clientX: 120, clientY: 80 });
+  await (winListeners.mousemove?.[0]?.({ clientX: 520, clientY: 380 }) || overlay.dispatchEvent({ type: 'mousemove', clientX: 520, clientY: 380 }));
+  await (winListeners.mouseup?.[0]?.({ clientX: 520, clientY: 380 }) || overlay.dispatchEvent({ type: 'mouseup', clientX: 520, clientY: 380 }));
+
+  assert.ok(confirmed, 'Releasing drag should confirm region');
+  assert.equal(confirmed.width, 400);
+  assert.equal(confirmed.height, 300);
+  assert.equal(confirmed.displayId, 1);
+
+  await winListeners.keydown?.[0]?.({ key: 'Escape', preventDefault: () => {} });
+  assert.equal(cancelled, true, 'Escape should cancel region selection');
+
+  // Verify RecorderEngine supports region cropping & sourceType: 'region'
+  const engineCode = readRenderer('recorder-engine.js');
+  let preparedOpts = null;
+  const drawCalls = [];
+  const engCtx = {
+    window: {},
+    document: {
+      createElement: (tag) => {
+        const el = createMockElement110(tag);
+        if (tag === 'canvas') {
+          el.getContext = () => ({
+            fillRect: () => {},
+            drawImage: (...args) => drawCalls.push(args),
+            save: () => {},
+            restore: () => {},
+            beginPath: () => {},
+            arc: () => {},
+            clip: () => {},
+            stroke: () => {},
+            fillStyle: '',
+            strokeStyle: ''
+          });
+        }
+        return el;
+      }
+    },
+    navigator: {
+      mediaDevices: {
+        getUserMedia: async () => ({
+          getVideoTracks: () => [{ id: 'v', onended: null }],
+          getAudioTracks: () => []
+        })
+      }
+    },
+    MediaStream: function (tracks) {
+      return { getVideoTracks: () => tracks || [], getAudioTracks: () => [] };
+    },
+    AudioContext: function () {
+      return {
+        createMediaStreamDestination: () => ({ stream: { getAudioTracks: () => [] } }),
+        createOscillator: () => ({ connect: () => {}, start: () => {} }),
+        createGain: () => ({ gain: { value: 0 }, connect: () => {} }),
+        close: async () => {}
+      };
+    },
+    MediaRecorder: Object.assign(
+      function () {
+        return { start: () => {}, stop: () => {}, state: 'recording' };
+      },
+      { isTypeSupported: () => true }
+    ),
+    Worker: function () {
+      return { postMessage: () => {}, terminate: () => {} };
+    },
+    performance: { now: () => 1000 },
+    setInterval: () => 1,
+    clearInterval: () => {},
+    Date,
+    Math,
+    Uint8Array
+  };
+  vm.runInNewContext(engineCode, engCtx);
+  const engine = new engCtx.window.RecorderEngine({
+    getDisplays: async () => [{ id: 1, isPrimary: true, bounds: { x: 0, y: 0, width: 1920, height: 1080 } }],
+    prepareRecordingUI: async (o) => { preparedOpts = o; },
+    initTempSession: async () => ({ sessionId: 's1' }),
+    setRecordingState: async () => {},
+    appendTempChunk: async () => {},
+    abortTempSession: async () => {},
+    onInputEvent: () => () => {},
+    onBubbleGeometry: () => () => {}
+  });
+  await engine.start({
+    captureMode: 'region',
+    sourceId: 'screen:1:0',
+    displayId: 1,
+    region: { x: 200, y: 100, width: 640, height: 480, displayId: 1, scaleFactor: 1 },
+    fps: 60,
+    quality: '1080p',
+    cameraEnabled: false,
+    micEnabled: false,
+    countdown: false
+  });
+  assert.equal(preparedOpts.sourceType, 'region');
+  assert.equal(preparedOpts.region.width, 640);
+  assert.equal(engine.fps, 60);
+  assert.ok(drawCalls.some((args) => args.length === 9 && args[3] === 640 && args[4] === 480), 'drawImage must crop to region 640x480');
+});
+
+test('v1.1.0 Feature 2, 3, 4: Live Camera Bubble preview, Customizable Hotkeys UI, 60fps + Encoder toggle', async () => {
+  const indexHtml = readRenderer('index.html');
+  assert.match(indexHtml, /id="fpsSeg"/, 'index.html must have 30/60 fps segmented toggle');
+  assert.match(indexHtml, /data-fps="60"/, 'index.html must have 60 fps option');
+  assert.match(indexHtml, /id="setEncoderMode"/, 'index.html must have encoder mode select in Settings');
+  assert.match(indexHtml, /id="resetHotkeysBtn"/, 'index.html must have Reset Defaults button for hotkeys');
+  assert.match(indexHtml, /data-hotkey-action="startStop"/, 'index.html must have startStop hotkey capture control');
+  assert.match(indexHtml, /data-hotkey-action="pauseResume"/, 'index.html must have pauseResume hotkey capture control');
+  assert.match(indexHtml, /data-hotkey-action="chapterMarker"/, 'index.html must have chapterMarker hotkey capture control');
+
+  const appJs = readRenderer('app.js');
+  assert.match(appJs, /setBubblePreview/, 'app.js must call setBubblePreview for live camera bubble preview');
+  assert.match(appJs, /updateHotkeys/, 'app.js must call updateHotkeys');
+  assert.match(appJs, /resetHotkeys/, 'app.js must call resetHotkeys');
+  assert.match(appJs, /encoderMode/, 'app.js must persist encoderMode');
+});
+
+test('v1.1.0 Feature 5: On-Screen Annotations in controlbar & annotator.html', async () => {
+  const cbHtml = readRenderer('controlbar.html');
+  assert.match(cbHtml, /id="drawBtn"/, 'controlbar.html must have Draw toggle button');
+
+  const cbJs = readRenderer('controlbar.js');
+  const sentActions = [];
+  const cbEls = new Map();
+  const getCbEl = (id) => {
+    if (!cbEls.has(id)) cbEls.set(id, createMockElement110('button', id));
+    return cbEls.get(id);
+  };
+  let cbStateCb = null;
+  const cbCtx = {
+    document: {
+      getElementById: getCbEl,
+      querySelectorAll: () => []
+    },
+    window: {
+      addEventListener: () => {},
+      controlBarApi: {
+        onState: (cb) => { cbStateCb = cb; },
+        sendAction: (a) => sentActions.push(a),
+        dragDelta: () => {}
+      }
+    }
+  };
+  vm.runInNewContext(cbJs, cbCtx);
+  await getCbEl('drawBtn').click();
+  assert.ok(sentActions.includes('toggleDraw'), 'drawBtn click sends toggleDraw');
+  assert.ok(cbStateCb, 'controlbar.js registers onState');
+
+  const annHtml = readRenderer('annotator.html');
+  assert.match(annHtml, /annotator\.js/, 'annotator.html must load annotator.js');
+  assert.match(annHtml, /data-annotator-tool="pen"/, 'annotator.html must have Pen tool');
+  assert.match(annHtml, /data-annotator-tool="arrow"/, 'annotator.html must have Arrow tool');
+  assert.match(annHtml, /data-annotator-tool="box"/, 'annotator.html must have Box tool');
+  assert.match(annHtml, /id="laserBtn"/, 'annotator.html must have Laser Fade toggle');
+  assert.match(annHtml, /id="undoDrawBtn"/, 'annotator.html must have Undo button');
+  assert.match(annHtml, /id="clearDrawBtn"/, 'annotator.html must have Clear button');
+  const annJs = readRenderer('annotator.js');
+  let exitCalled = false;
+  let annCmdCb = null;
+  const annWinListeners = {};
+  const annCanvas = createMockElement110('canvas', 'annotatorCanvas');
+  const annCtx = {
+    document: {
+      getElementById: () => annCanvas,
+      querySelectorAll: () => [],
+      addEventListener: (ev, cb) => {
+        annWinListeners[ev] = annWinListeners[ev] || [];
+        annWinListeners[ev].push(cb);
+      }
+    },
+    window: {
+      innerWidth: 1280,
+      innerHeight: 720,
+      devicePixelRatio: 1,
+      addEventListener: (ev, cb) => {
+        annWinListeners[ev] = annWinListeners[ev] || [];
+        annWinListeners[ev].push(cb);
+      },
+      requestAnimationFrame: () => 1,
+      annotatorApi: {
+        onState: () => {},
+        onCommand: (cb) => { annCmdCb = cb; },
+        exitDraw: () => { exitCalled = true; }
+      }
+    },
+    performance: { now: () => 1000 },
+    getComputedStyle: () => ({ getPropertyValue: () => '#F2B233' })
+  };
+  annCtx.window.document = annCtx.document;
+  vm.runInNewContext(annJs, annCtx);
+  assert.ok(annCmdCb, 'annotator.js must register onCommand');
+  await annWinListeners.keydown?.[0]?.({ key: 'Escape', preventDefault: () => {} });
+  assert.equal(exitCalled, true, 'Escape in annotator must call exitDraw()');
+});
+
+test('v1.1.0 Feature 6: Editor waveform, hover tooltip, unsaved guard, interactive blur move/resize, Import MP4 & Drag-and-Drop', async () => {
+  const indexHtml = readRenderer('index.html');
+  assert.match(indexHtml, /id="timelineWaveformCanvas"/, 'index.html must have timelineWaveformCanvas');
+  assert.match(indexHtml, /id="timelineHoverTooltip"/, 'index.html must have timelineHoverTooltip');
+  assert.match(indexHtml, /id="libraryImportBtn"/, 'index.html must have Import MP4 button');
+
+  const editorJs = readRenderer('editor.js');
+  const els = new Map();
+  const getEl = (id) => {
+    if (!els.has(id)) els.set(id, createMockElement110('div', id));
+    return els.get(id);
+  };
+  let waveformRequested = false;
+  let confirmCalls = 0;
+  const edCtx = {
+    window: {
+      addEventListener: () => {},
+      confirm: () => {
+        confirmCalls += 1;
+        return false;
+      }
+    },
+    document: {
+      getElementById: getEl,
+      documentElement: {},
+      createElement: (tag) => createMockElement110(tag),
+      addEventListener: () => {}
+    },
+    getComputedStyle: () => ({ getPropertyValue: () => '#68B5FA' }),
+    requestAnimationFrame: () => 1
+  };
+  vm.runInNewContext(editorJs, edCtx);
+  const editor = new edCtx.window.QuickCastEditor({
+    getWaveform: async () => {
+      waveformRequested = true;
+      return { peaks: [0.1, 0.5, 0.9, 0.2] };
+    },
+    probeVideo: async () => ({ durationSec: 20, width: 1280, height: 720 }),
+    onProgress: () => () => {}
+  }, () => {}, () => {});
+
+  await editor.loadRecording({
+    id: 'r1',
+    fileName: 'test.mp4',
+    filePath: '/tmp/test.mp4',
+    durationSec: 20,
+    chapters: []
+  });
+  assert.equal(waveformRequested, true, 'loadRecording must request waveform');
+  assert.equal(editor.hasUnsavedEdits(), false, 'freshly loaded recording has no unsaved edits');
+
+  // Add a blur and check unsaved guard
+  editor.blurs.push({ id: 'b1', x: 0.2, y: 0.2, w: 0.3, h: 0.2, start: 0, end: 20 });
+  assert.equal(editor.hasUnsavedEdits(), true, 'adding a blur marks unsaved edits');
+  assert.equal(editor.confirmDiscardUnsaved(), false, 'confirmDiscardUnsaved returns false when user cancels');
+  assert.equal(confirmCalls, 1, 'leaving editor with unsaved edits must prompt confirmation');
+
+  // Interactive move & resize on placed blur region
+  const blurCanvas = getEl('blurOverlayCanvas');
+  // Drag center of blur (0.35 * 800 = 280, 0.3 * 450 = 135) by (+40, +20)
+  await blurCanvas.dispatchEvent({ type: 'mousedown', clientX: 280, clientY: 135 });
+  await blurCanvas.dispatchEvent({ type: 'mousemove', clientX: 320, clientY: 155 });
+  await blurCanvas.dispatchEvent({ type: 'mouseup', clientX: 320, clientY: 155 });
+  assert.ok(editor.blurs[0].x > 0.2, 'dragging placed blur region must move its x position');
+
+  // Hover timestamp tooltip on timelineTrack
+  const track = getEl('timelineTrack');
+  await track.dispatchEvent({ type: 'mousemove', clientX: 400, clientY: 10 });
+  const tooltip = getEl('timelineHoverTooltip');
+  assert.equal(tooltip.classList.contains('hidden'), false, 'hovering timeline must show timestamp tooltip');
+  assert.match(tooltip.textContent, /10\.0s|00:10/, 'tooltip must show hovered timestamp');
+
+  const appJs = readRenderer('app.js');
+  assert.match(appJs, /pickImportFiles/, 'app.js must wire pickImportFiles');
+  assert.match(appJs, /importFiles/, 'app.js must wire importFiles');
+  assert.match(appJs, /syncLibraryFolder/, 'app.js must wire syncLibraryFolder');
+});
+
+
+// --- v1.2.0 Unified Capability Gating & Cross-Platform Tests ---
+
+test('v1.2.0 toFileUrl handles POSIX and Windows paths with spaces, #, and ?', () => {
+  const ctx = { window: {}, globalThis: {} };
+  ctx.window = ctx;
+  vm.runInNewContext(readRenderer('editor.js'), ctx);
+
+  assert.equal(ctx.toFileUrl(''), '');
+  assert.equal(ctx.toFileUrl('/tmp/demo clip.mp4'), 'file:///tmp/demo%20clip.mp4');
+  assert.equal(
+    ctx.toFileUrl('C:\\Users\\demo\\Videos\\clip #1?v=2.mp4'),
+    'file:///C:/Users/demo/Videos/clip%20%231%3Fv=2.mp4'
+  );
+});
+
+async function runAppBootstrapForPlatform(platform, capabilities) {
+  const { document, windowObj, getEl } = createDomSandbox();
+  document.body = { dataset: {} };
+
+  const autoEncOption = createMockElement101('option', 'autoEncOption');
+  const kbdCapEl = createMockElement101('span', 'kbdCap');
+  const legendKbd0 = createMockElement101('kbd', 'lk0');
+  const legendKbd1 = createMockElement101('kbd', 'lk1');
+  const legendKbd2 = createMockElement101('kbd', 'lk2');
+  const legendKbd3 = createMockElement101('kbd', 'lk3');
+  const dispPause = createMockElement101('kbd', 'dpPause');
+  dispPause.setAttribute('data-hotkey-display', 'pauseResume');
+  const dispMarker = createMockElement101('kbd', 'dpMarker');
+  dispMarker.setAttribute('data-hotkey-display', 'chapterMarker');
+  const dispDraw = createMockElement101('kbd', 'dpDraw');
+  dispDraw.setAttribute('data-hotkey-display', 'toggleDraw');
+
+  document.querySelector = (sel) => {
+    if (sel === '#bigRecordBtn .kbd-cap') return kbdCapEl;
+    if (sel === '#setEncoderMode option[value="auto"]') return autoEncOption;
+    return null;
+  };
+  document.querySelectorAll = (sel) => {
+    if (sel === '.hotkey-legend .hotkey-item kbd') return [legendKbd0, legendKbd1, legendKbd2, legendKbd3];
+    if (sel === '[data-hotkey-display]') return [dispPause, dispMarker, dispDraw];
+    return [];
+  };
+
+  // Pre-hide modals as in index.html
+  getEl('permissionsModal').classList.add('hidden');
+  getEl('permWarningBanner').classList.add('hidden');
+
+  const api = {
+    getBootstrap: async () => ({
+      platform,
+      version: '1.2.0',
+      capabilities,
+      settings: {
+        saveFolder: platform === 'win32' ? 'C:\\Users\\demo\\Videos\\QuickCast' : '/Users/demo/Movies/QuickCast',
+        firstRunCompleted: true,
+        bubbleSize: 'M',
+        bubbleCorner: 'bottom-right',
+        bubbleMirrored: true,
+        hotkeys: {
+          startStop: 'CommandOrControl+Shift+R',
+          pauseResume: 'CommandOrControl+Shift+P',
+          chapterMarker: 'CommandOrControl+Shift+M',
+          toggleDraw: 'CommandOrControl+Shift+D'
+        },
+        lastUsed: {
+          captureMode: 'screen',
+          sourceId: 'screen:1',
+          quality: '1080p',
+          cameraEnabled: false,
+          micEnabled: false,
+          computerAudio: true,
+          countdown: false
+        }
+      },
+      presets: [],
+      library: [
+        {
+          id: '1',
+          fileName: 'demo.mp4',
+          filePath: platform === 'win32' ? 'C:\\Users\\demo\\Videos\\demo.mp4' : '/tmp/demo.mp4',
+          thumbnailPath: platform === 'win32' ? 'C:\\Users\\demo\\Videos\\demo.png' : '/tmp/demo.png',
+          createdAt: Date.now(),
+          durationSec: 10,
+          sizeBytes: 1000,
+          width: 1280,
+          height: 720
+        }
+      ],
+      permissions: {
+        screen: { granted: true, needsRelaunch: false },
+        camera: { granted: true },
+        microphone: { granted: true }
+      }
+    }),
+    getPermissionsStatus: async () => ({
+      screen: { granted: true, needsRelaunch: false },
+      camera: { granted: true },
+      microphone: { granted: true }
+    }),
+    checkSystemAudioSupport: async () =>
+      platform === 'win32'
+        ? { nativeLoopbackSupported: true, mode: 'wasapi' }
+        : { nativeLoopbackSupported: true, mode: 'sck' },
+    getDisplays: async () => [{ id: '1', isPrimary: true, bounds: { x: 0, y: 0, width: 1920, height: 1080 } }],
+    getDesktopSources: async () => [{ id: 'screen:1', name: 'Main Display', display_id: '1' }],
+    listLibrary: async () => [],
+    checkRecoverableRecordings: async () => [],
+    setRecordingState: async () => {},
+    probeVideo: async () => ({ durationSec: 10, width: 1280, height: 720, chapters: [] }),
+    onProgress: () => () => {},
+    onControlCommand: () => () => {},
+    onOpenSettings: () => () => {},
+    onOpenPermissions: () => () => {}
+  };
+
+  class StubRecorderEngine {
+    constructor() {
+      this.state = 'idle';
+      this.onStateChange = () => {};
+      this.onElapsed = () => {};
+      this.onNotice = () => {};
+      this.onAudioWarning = () => {};
+    }
+    async start() {}
+    async stop() {}
+    togglePause() {}
+    addChapterMarker() {}
+  }
+
+  class StubEditor {
+    constructor() { this.recording = null; }
+    pause() {}
+    hasUnsavedEdits() { return false; }
+  }
+
+  const ctx = {
+    window: windowObj,
+    document,
+    navigator: { mediaDevices: { enumerateDevices: async () => [] } },
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    Date,
+    Math,
+    URL,
+    Blob,
+    console
+  };
+  windowObj.quickcast = api;
+  ctx.RecorderEngine = StubRecorderEngine;
+  ctx.QuickCastEditor = StubEditor;
+  windowObj.RecorderEngine = StubRecorderEngine;
+  windowObj.QuickCastEditor = StubEditor;
+
+  vm.runInNewContext(readRenderer('app.js'), ctx);
+  await windowObj.dispatchEvent('DOMContentLoaded');
+
+  return {
+    document,
+    getEl,
+    autoEncOption,
+    kbdCapEl,
+    legendKbd0,
+    dispPause,
+    dispMarker,
+    dispDraw
+  };
+}
+
+test('v1.2.0 Capability Gating: win32 hides macOS-only controls and formats Ctrl+Shift+* labels', async () => {
+  const res = await runAppBootstrapForPlatform('win32', {
+    needsPermissionsFlow: false,
+    hasMenuBarToggle: false,
+    fileManagerLabel: 'Open folder',
+    hardwareEncoderLabel: 'Auto (GPU if available)',
+    systemAudioHint: 'Uses native Windows WASAPI loopback audio (no extra drivers needed).'
+  });
+
+  assert.equal(res.document.body.dataset.platform, 'win32');
+  assert.equal(res.getEl('btnOpenPermissions').classList.contains('hidden'), true);
+  assert.equal(res.getEl('setOpenPermissionsBtn').classList.contains('hidden'), true);
+  assert.equal(res.getEl('permWarningBanner').classList.contains('hidden'), true);
+  assert.equal(res.getEl('permissionsModal').classList.contains('hidden'), true);
+  assert.equal(res.getEl('menuBarFieldGroup').classList.contains('hidden'), true);
+
+  assert.equal(res.getEl('postRevealBtn').textContent, 'Open folder');
+  assert.equal(res.getEl('edRevealBtn').textContent, 'Open folder');
+  assert.equal(res.getEl('edExportRevealBtn').textContent, 'Open folder');
+  assert.equal(res.autoEncOption.textContent, 'Auto (GPU if available)');
+  assert.equal(res.getEl('settingsVersionLabel').textContent, 'QuickCast v1.2.0');
+
+  assert.equal(res.kbdCapEl.textContent, 'Ctrl+Shift+R');
+  assert.equal(res.legendKbd0.textContent, 'Ctrl+Shift+R');
+  assert.equal(res.dispPause.textContent, 'Ctrl+Shift+P');
+  assert.equal(res.dispMarker.textContent, 'Ctrl+Shift+M');
+  assert.equal(res.dispDraw.textContent, 'Ctrl+Shift+D');
+  assert.equal(res.getEl('homePauseBtn').textContent, 'Pause (Ctrl+Shift+P)');
+  assert.equal(res.getEl('homeMarkerBtn').textContent, '+ Marker (Ctrl+Shift+M)');
+  assert.equal(
+    res.getEl('sysAudioHint').textContent,
+    'Uses native Windows WASAPI loopback audio (no extra drivers needed).'
+  );
+
+  const libHtml = res.getEl('libraryGrid').children[0].innerHTML;
+  assert.match(libHtml, /file:\/\/\/C:\/Users\/demo\/Videos\/demo\.png/);
+  assert.match(libHtml, />Folder</);
+});
+
+test('v1.2.0 Capability Gating: darwin shows macOS controls and formats ⌘⇧* labels', async () => {
+  const res = await runAppBootstrapForPlatform('darwin', {
+    needsPermissionsFlow: true,
+    hasMenuBarToggle: true,
+    fileManagerLabel: 'Reveal in Finder',
+    hardwareEncoderLabel: 'Auto (VideoToolbox)',
+    systemAudioHint: 'Uses native macOS system audio capture (or BlackHole if installed).'
+  });
+
+  assert.equal(res.document.body.dataset.platform, 'darwin');
+  assert.equal(res.getEl('btnOpenPermissions').classList.contains('hidden'), false);
+  assert.equal(res.getEl('setOpenPermissionsBtn').classList.contains('hidden'), false);
+  assert.equal(res.getEl('menuBarFieldGroup').classList.contains('hidden'), false);
+
+  assert.equal(res.getEl('postRevealBtn').textContent, 'Reveal in Finder');
+  assert.equal(res.autoEncOption.textContent, 'Auto (VideoToolbox)');
+  assert.equal(res.kbdCapEl.textContent, '⌘⇧R');
+  assert.equal(res.dispPause.textContent, '⌘⇧P');
+  assert.equal(res.getEl('homePauseBtn').textContent, 'Pause (⌘⇧P)');
+});
+
+test('v1.2.0 RecorderEngine: supports normalized click coords, key combo fallback, and WASAPI warning', async () => {
+  let inputCb = null;
+  let preparedPayload = null;
+  const api = {
+    getDisplays: async () => [{ id: '1', isPrimary: true, bounds: { x: 0, y: 0, width: 1920, height: 1080 } }],
+    getWindowInfo: async () => ({ exists: false }),
+    prepareRecordingUI: async (p) => { preparedPayload = p; },
+    checkSystemAudioSupport: async () => ({ nativeLoopbackSupported: false, mode: 'wasapi' }),
+    onBubbleGeometry: () => () => {},
+    onInputEvent: (cb) => { inputCb = cb; return () => {}; }
+  };
+  const ctx = {
+    window: {},
+    navigator: { mediaDevices: { enumerateDevices: async () => [] } },
+    performance: { now: () => 1000 },
+    console
+  };
+  ctx.window = ctx;
+  vm.runInNewContext(readRenderer('recorder-engine.js'), ctx);
+
+  const engine = new ctx.RecorderEngine(api);
+  engine.state = 'recording';
+  engine.clickHighlight = true;
+  engine.keystrokeOverlay = true;
+
+  inputCb({ type: 'click', nx: 0.25, ny: 0.75, button: 'left' });
+  inputCb({ type: 'key', combo: 'Ctrl+S' });
+
+  assert.equal(engine.clickEffects.length, 1);
+  assert.equal(engine.clickEffects[0].nx, 0.25);
+  assert.equal(engine.keyEffects.length, 1);
+  assert.equal(engine.keyEffects[0].label, 'Ctrl+S');
+
+  const sysRes = await engine.acquireSystemAudio('screen:1');
+  assert.equal(sysRes.mode, 'unavailable');
+  assert.match(sysRes.notice, /WASAPI loopback/);
+  assert.equal(preparedPayload, null);
+});
