@@ -1,196 +1,88 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="description" content="QuickCast screen region selection overlay." />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; font-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'none';" />
-  <title>QuickCast Region Selector</title>
-  <link rel="stylesheet" href="styles/tokens.css" />
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'none';">
+  <title>Select Capture Region</title>
   <style>
-    *, *::before, *::after { box-sizing: border-box; }
+    @import url("./tokens.css");
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
     html, body {
       margin: 0;
       padding: 0;
       width: 100%;
       height: 100%;
-      overflow-x: clip;
-      overflow-y: clip;
-      background-color: var(--color-backdrop);
+      overflow: hidden;
+      background: transparent;
       font-family: var(--font-body);
       color: var(--color-ink);
       user-select: none;
+    }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: var(--color-backdrop);
       cursor: crosshair;
     }
-    .banner {
+
+    .hint-pill {
       position: fixed;
-      top: var(--space-5);
+      top: var(--space-4);
       left: 50%;
       transform: translateX(-50%);
-      background-color: var(--color-paper-2);
-      border: 1px solid var(--color-rule-2);
+      background: var(--color-paper-2);
+      border: var(--rule-hair) solid var(--color-rule-2);
       border-radius: var(--radius-round);
       padding: var(--space-2) var(--space-4);
-      font-size: 13px;
-      font-weight: 500;
-      display: flex;
-      align-items: center;
-      gap: var(--space-3);
-      z-index: 20;
-      cursor: default;
-    }
-    .selection-box {
-      position: fixed;
-      border: 2px solid var(--color-cool);
-      background-color: var(--color-range-tint);
-      display: none;
+      font-size: var(--text-sm);
+      color: var(--color-ink);
+      box-shadow: var(--shadow-float);
       pointer-events: none;
-    }
-    .dims-badge {
-      position: absolute;
-      top: -28px;
-      left: 0;
-      background-color: var(--color-paper-2);
-      border: 1px solid var(--color-cool);
-      border-radius: var(--radius-chip);
-      padding: var(--space-1) var(--space-2);
-      font-family: var(--font-outlier);
-      font-variant-numeric: tabular-nums;
-      font-size: 12px;
-      color: var(--color-cool);
       white-space: nowrap;
     }
-    .actions {
+
+    .region-box {
       position: fixed;
-      bottom: var(--space-6);
-      left: 50%;
-      transform: translateX(-50%);
+      border: 2px solid var(--color-accent);
+      background: var(--color-blur-fill);
+      box-shadow: 0 0 0 9999px var(--color-backdrop);
+      pointer-events: none;
       display: none;
-      align-items: center;
-      gap: var(--space-2);
-      background-color: var(--color-paper-2);
-      border: 1px solid var(--color-rule-2);
-      border-radius: var(--radius-round);
-      padding: var(--space-2) var(--space-3);
-      z-index: 20;
-      cursor: default;
     }
-    button {
-      font-family: var(--font-body);
-      font-size: 13px;
+
+    .region-box.active {
+      display: block;
+    }
+
+    .region-dims {
+      position: absolute;
+      left: 0;
+      top: -28px;
+      background: var(--color-paper-3);
+      border: var(--rule-hair) solid var(--color-accent);
+      border-radius: var(--radius-chip);
+      padding: 2px 8px;
+      font-family: var(--font-mono);
+      font-size: var(--text-xs);
       font-weight: 600;
-      border-radius: var(--radius-round);
-      border: 1px solid var(--color-rule-2);
-      padding: var(--space-2) var(--space-4);
-      cursor: pointer;
-    }
-    button:focus-visible {
-      outline: 2px solid var(--color-focus);
-      outline-offset: 2px;
-    }
-    button:active {
-      transform: translateY(1px);
-    }
-    .btn-confirm {
-      background-color: var(--color-accent);
-      border-color: var(--color-accent);
-      color: var(--color-accent-ink);
-    }
-    .btn-cancel {
-      background-color: var(--color-paper-3);
-      color: var(--color-ink);
+      font-variant-numeric: tabular-nums;
+      color: var(--color-accent);
+      white-space: nowrap;
     }
   </style>
 </head>
 <body>
-  <div class="banner">
-    <span>Drag to select recording area</span>
-    <button id="btnCancelTop" class="btn-cancel" type="button">Cancel (Esc)</button>
+  <div id="regionOverlay" class="overlay">
+    <div class="hint-pill">Drag to select capture area &middot; Release or press Enter to confirm &middot; Esc to cancel</div>
+    <div id="regionBox" class="region-box">
+      <div id="regionDims" class="region-dims">0 &times; 0</div>
+    </div>
   </div>
-  <div id="selBox" class="selection-box">
-    <div id="dimsBadge" class="dims-badge">0 x 0</div>
-  </div>
-  <div id="actionsBar" class="actions">
-    <button id="btnConfirm" class="btn-confirm" type="button">Use this area</button>
-    <button id="btnRedraw" class="btn-cancel" type="button">Redraw</button>
-    <button id="btnCancel" class="btn-cancel" type="button">Cancel</button>
-  </div>
-  <script>
-    (() => {
-      const selBox = document.getElementById('selBox');
-      const dimsBadge = document.getElementById('dimsBadge');
-      const actionsBar = document.getElementById('actionsBar');
-      const btnConfirm = document.getElementById('btnConfirm');
-      const btnRedraw = document.getElementById('btnRedraw');
-      const btnCancel = document.getElementById('btnCancel');
-      const btnCancelTop = document.getElementById('btnCancelTop');
-
-      let startPt = null;
-      let rect = null;
-
-      function updateBox(r) {
-        rect = r;
-        selBox.style.display = 'block';
-        selBox.style.left = `${r.x}px`;
-        selBox.style.top = `${r.y}px`;
-        selBox.style.width = `${r.w}px`;
-        selBox.style.height = `${r.h}px`;
-        dimsBadge.textContent = `${Math.round(r.w)} x ${Math.round(r.h)}`;
-      }
-
-      window.addEventListener('mousedown', (e) => {
-        if (e.target.closest('button, .banner, .actions')) return;
-        startPt = { x: e.clientX, y: e.clientY };
-        actionsBar.style.display = 'none';
-        updateBox({ x: startPt.x, y: startPt.y, w: 0, h: 0 });
-      });
-
-      window.addEventListener('mousemove', (e) => {
-        if (!startPt) return;
-        const x = Math.min(startPt.x, e.clientX);
-        const y = Math.min(startPt.y, e.clientY);
-        const w = Math.abs(e.clientX - startPt.x);
-        const h = Math.abs(e.clientY - startPt.y);
-        updateBox({ x, y, w, h });
-      });
-
-      window.addEventListener('mouseup', () => {
-        if (!startPt) return;
-        startPt = null;
-        if (rect && rect.w >= 48 && rect.h >= 48) {
-          actionsBar.style.display = 'flex';
-        } else {
-          selBox.style.display = 'none';
-          rect = null;
-        }
-      });
-
-      function submit() {
-        if (!rect || rect.w < 48 || rect.h < 48) return;
-        const vw = Math.max(1, window.innerWidth);
-        const vh = Math.max(1, window.innerHeight);
-        window.regionPicker.confirm({
-          nx: Number((rect.x / vw).toFixed(5)),
-          ny: Number((rect.y / vh).toFixed(5)),
-          nw: Number((rect.w / vw).toFixed(5)),
-          nh: Number((rect.h / vh).toFixed(5)),
-          width: Math.round(rect.w),
-          height: Math.round(rect.h),
-        });
-      }
-
-      btnConfirm.addEventListener('click', submit);
-      btnRedraw.addEventListener('click', () => {
-        selBox.style.display = 'none';
-        actionsBar.style.display = 'none';
-        rect = null;
-      });
-      btnCancel.addEventListener('click', () => window.regionPicker.cancel());
-      btnCancelTop.addEventListener('click', () => window.regionPicker.cancel());
-      window.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') window.regionPicker.cancel();
-        if (e.key === 'Enter' && rect && rect.w >= 48 && rect.h >= 48) submit();
-      });
-    })();
-  </script>
+  <script src="region-selector.js"></script>
 </body>
 </html>
