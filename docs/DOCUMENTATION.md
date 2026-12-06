@@ -4,9 +4,9 @@
 
 **QuickCast** is a free, open-source, 100% offline desktop screen and webcam recorder for **Windows 10 and 11 (x64)**. It captures full displays, single application windows, microphones, computer audio, and a draggable webcam bubble straight to standard **H.264 + AAC MP4** files with a built-in non-destructive editor — with zero cloud uploads, zero accounts, zero telemetry, and bundled FFmpeg.
 
-### [⬇ Download QuickCast v1.1.0 Installer for Windows 10 & 11 (.exe)](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.0.exe)
+### [⬇ Download QuickCast v1.1.1 Installer for Windows 10 & 11 (.exe)](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.1.exe)
 
-Bundled FFmpeg, per-user setup with no admin rights required · **[Portable No-Install `.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.1.0.exe)** · **[Release Notes & `SHA256SUMS.txt`](https://github.com/smedikon/QuickCast/releases/latest)**
+Bundled FFmpeg, per-user setup with no admin rights required · **[Portable No-Install `.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.1.1.exe)** · **[Release Notes & `SHA256SUMS.txt`](https://github.com/smedikon/QuickCast/releases/latest)**
 
 > [!TIP]
 > Prefer browsing in a full web layout with live search and interactive use-case tabs? Visit the **[Live QuickCast Docs](https://smedikon.github.io/QuickCast/)** or open [`docs/index.html`](index.html) locally in any browser.
@@ -40,6 +40,11 @@ QuickCast features a clean dark interface with tabular timecodes, a clear **Reco
 
 ![QuickCast Floating Control Bar](screenshots/control-bar-recording.png)
 
+**Non-Destructive Editor & Settings**
+![QuickCast Editor View](screenshots/editor-view.png)
+
+![QuickCast Settings View](screenshots/settings-modal.png)
+
 ---
 
 ## Table of Contents
@@ -64,7 +69,7 @@ QuickCast features a clean dark interface with tabular timecodes, a clear **Reco
 
 **System Requirements**: Windows 10 or 11 (64-bit). No admin privileges, Python, Node.js, or separate FFmpeg install are required.
 
-1. Download **[`QuickCast-Setup-1.1.0.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.0.exe)** (or **[`QuickCast-Portable-1.1.0.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.1.0.exe)** to run directly without installing).
+1. Download **[`QuickCast-Setup-1.1.1.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.1.exe)** (or **[`QuickCast-Portable-1.1.1.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.1.1.exe)** to run directly without installing).
 2. Double-click the `.exe`.
 3. **If Windows Defender SmartScreen appears** (*"Windows protected your PC"* because this open-source binary is unsigned):
    - Click **"More info"**.
@@ -75,7 +80,7 @@ QuickCast features a clean dark interface with tabular timecodes, a clear **Reco
 Or download and run directly from PowerShell:
 
 ```powershell
-curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.0.exe; .\QuickCast-Setup-1.1.0.exe
+curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.1.exe; .\QuickCast-Setup-1.1.1.exe
 ```
 
 ### Local Storage & Clean Uninstall
@@ -223,4 +228,4 @@ npm run test:verify
 npm run dist
 ```
 
-`npm run dist` stages the Windows x64 `ffmpeg.exe` binary via `scripts/ensure-win-ffmpeg.js`, keeps only `en-US` Chromium locales, excludes `node_modules/` from `app.asar`, and builds `dist/QuickCast-Setup-1.1.0.exe` and `dist/QuickCast-Portable-1.1.0.exe`.
+`npm run dist` stages the Windows x64 `ffmpeg.exe` binary via `scripts/ensure-win-ffmpeg.js`, keeps only `en-US` Chromium locales, excludes `node_modules/` from `app.asar`, and builds `dist/QuickCast-Setup-1.1.1.exe` and `dist/QuickCast-Portable-1.1.1.exe`.

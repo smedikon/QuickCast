@@ -4,17 +4,36 @@
 
 QuickCast is a free, open-source, 100% offline desktop screen and camera recorder with a built-in non-destructive MP4/GIF editor for **Windows 10 and 11 (x64)**. Record bug reproductions, product demos, code walkthroughs, and how-to clips directly to standard **H.264 + AAC MP4** files that play anywhere — with zero accounts, zero cloud uploads, zero telemetry, and bundled FFmpeg.
 
-### [⬇ Download QuickCast for Windows 10 & 11 (v1.1.0 Installer)](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.0.exe)
+### [⬇ Download QuickCast for Windows 10 & 11 (v1.1.1 Installer)](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.1.exe)
 
-- **Portable (no-install `.exe`)**: **[QuickCast-Portable-1.1.0.exe](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.1.0.exe)** (great for locked-down PCs or USB drives)
-- **Checksums & Release Notes**: **[v1.1.0 Release (`SHA256SUMS.txt`)](https://github.com/smedikon/QuickCast/releases/latest)**
+- **Portable (no-install `.exe`)**: **[QuickCast-Portable-1.1.1.exe](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.1.1.exe)** (great for locked-down PCs or USB drives)
+- **Checksums & Release Notes**: **[v1.1.1 Release (`SHA256SUMS.txt`)](https://github.com/smedikon/QuickCast/releases/latest)**
 - **Docs & License**: **[Live Docs Website](https://smedikon.github.io/QuickCast/)** · **[Full Markdown Guide](docs/DOCUMENTATION.md)** · **[Design System](DESIGN.md)** · **[MIT License](LICENSE)**
 
 ---
 
 ## Interface Preview
 
+**Main Capture Workbench**
+
 ![QuickCast Main Window](docs/screenshots/main-window-idle.png)
+
+<details>
+<summary>View more screenshots (Live Recording, Editor, Floating Control Bar, Settings)</summary>
+
+**Live Recording State**
+![QuickCast Recording State](docs/screenshots/main-window-recording.png)
+
+**Non-Destructive Editor (Waveform, Trim, Cuts &amp; Blur)**
+![QuickCast Editor View](docs/screenshots/editor-view.png)
+
+**Capture-Excluded Floating Control Bar**
+![QuickCast Floating Control Bar](docs/screenshots/control-bar-recording.png)
+
+**Settings &amp; Global Hotkeys**
+![QuickCast Settings View](docs/screenshots/settings-modal.png)
+
+</details>
 
 ### Highlights
 - **Zero Setup & 3-Second Self-Test**: Opens to a single **Record** button with your last-used settings applied. Run **Test my setup (3s check)** anytime to record and play back a short mic + camera clip before a long session.
@@ -31,7 +50,7 @@ QuickCast is a free, open-source, 100% offline desktop screen and camera recorde
 
 **Requirements**: Windows 10 or 11 (64-bit).
 
-1. Download **[`QuickCast-Setup-1.1.0.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.0.exe)** (or **[`QuickCast-Portable-1.1.0.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.1.0.exe)** for zero-install use).
+1. Download **[`QuickCast-Setup-1.1.1.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.1.exe)** (or **[`QuickCast-Portable-1.1.1.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.1.1.exe)** for zero-install use).
 2. Double-click the `.exe`. If Windows Defender SmartScreen shows *"Windows protected your PC"* (standard for unsigned open-source software):
    - Click **More info**
    - Click **Run anyway**
@@ -42,7 +61,7 @@ QuickCast is a free, open-source, 100% offline desktop screen and camera recorde
 Or download and launch via PowerShell:
 
 ```powershell
-curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.0.exe; .\QuickCast-Setup-1.1.0.exe
+curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.1.exe; .\QuickCast-Setup-1.1.1.exe
 ```
 
 ---
@@ -89,4 +108,4 @@ npm run test:verify
 npm run dist
 ```
 
-`npm run dist` stages the Windows `win32-x64` `ffmpeg.exe` binary via `scripts/ensure-win-ffmpeg.js` into `resources/bin/ffmpeg.exe`, prunes unused Electron locales, excludes dev-only dependencies from `app.asar`, and outputs `dist/QuickCast-Setup-1.1.0.exe` and `dist/QuickCast-Portable-1.1.0.exe`.
+`npm run dist` stages the Windows `win32-x64` `ffmpeg.exe` binary via `scripts/ensure-win-ffmpeg.js` into `resources/bin/ffmpeg.exe`, prunes unused Electron locales, excludes dev-only dependencies from `app.asar`, and outputs `dist/QuickCast-Setup-1.1.1.exe` and `dist/QuickCast-Portable-1.1.1.exe`.
