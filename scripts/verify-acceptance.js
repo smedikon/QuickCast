@@ -122,12 +122,16 @@ async function main() {
     for (const arch of ['x64', 'arm64']) {
       const ff = path.join(rootDir, 'build/bin', arch, 'ffmpeg');
       const hl = path.join(rootDir, 'build/bin', arch, 'quickcast-mac-helper');
+      const tcc = path.join(rootDir, 'build/bin', arch, 'quickcast-tcc.node');
       assert(fs.existsSync(ff), `Missing ${ff}`);
       assert(fs.existsSync(hl), `Missing ${hl}`);
+      assert(fs.existsSync(tcc), `Missing ${tcc}`);
     }
+    const tccAddon = platform.getPlatformAdapter('darwin').loadTccAddon();
+    assert(tccAddon && typeof tccAddon.preflightScreenCapture === 'function', 'quickcast-tcc.node failed to load');
     const perms = await platform.checkPermissions({});
     assert(typeof perms.screen.preflightOk === 'boolean', 'checkPermissions().screen.preflightOk should return boolean');
-    console.log('[PASS] 1. Universal x64/arm64 binaries & macOS platform adapter check');
+    console.log('[PASS] 1. Universal x64/arm64 binaries, native TCC addon & macOS platform adapter check');
   } else if (process.platform === 'win32') {
     const winFfmpeg = path.join(rootDir, 'node_modules/ffmpeg-static/ffmpeg.exe');
     assert(fs.existsSync(winFfmpeg), `Missing ${winFfmpeg}`);

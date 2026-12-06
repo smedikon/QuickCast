@@ -116,3 +116,37 @@ test('darwin: checkPermissions derives preflightOk from systemPreferences withou
   assert.equal(report.screen.needsRelaunch, true);
   assert.equal(report.screen.granted, false);
 });
+
+test('darwin: native quickcast-tcc.node addon resolves and exports in-process TCC APIs', (t) => {
+  if (process.platform !== 'darwin') {
+    t.skip('macOS native TCC addon test runs on darwin');
+    return;
+  }
+  const addonPath = darwin.resolveTccAddonPath();
+  assert.ok(addonPath, 'quickcast-tcc.node must resolve on macOS');
+  const addon = darwin.loadTccAddon();
+  assert.ok(addon, 'quickcast-tcc.node must load cleanly');
+  assert.equal(typeof addon.preflightScreenCapture, 'function');
+  assert.equal(typeof addon.requestScreenCapture, 'function');
+  assert.equal(typeof addon.preflightScreenCapture(), 'boolean');
+});
+
+test('darwin: requestPermission("screen") invokes in-process native TCC request before desktopCapturer.getSources', async () => {
+  const order = [];
+  const res = await darwin.requestPermission('screen', {
+    requestScreenCapture: () => {
+      order.push('native-tcc');
+      return false;
+    },
+    desktopCapturer: {
+      async getSources(opts) {
+        order.push(['desktopCapturer', opts.types]);
+        return [{ id: 'screen:0', name: 'Display 1' }];
+      }
+    },
+    settleMs: 0
+  });
+  assert.deepEqual(res, { ok: true });
+  assert.equal(order[0], 'native-tcc');
+  assert.deepEqual(order[1], ['desktopCapturer', ['screen', 'window']]);
+});

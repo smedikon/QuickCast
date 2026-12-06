@@ -713,6 +713,24 @@
         </div>
       </div>
 
+      <div id="updateBanner" class="update-banner hidden" role="status">
+        <div class="update-banner-head">
+          <div>
+            <strong id="updateBannerTitle">Update available</strong>
+            <div id="updateBannerDetail" class="helper-text"></div>
+          </div>
+          <div class="row-inline">
+            <button id="setInstallUpdateBtn" class="btn-sm btn-primary" type="button">Download &amp; Update</button>
+            <button id="setCancelUpdateBtn" class="btn-sm hidden" type="button">Cancel</button>
+            <button id="setOpenReleasePageBtn" class="btn-sm" type="button">Release notes</button>
+          </div>
+        </div>
+        <div id="updateProgressWrap" class="update-progress-wrap hidden">
+          <div class="progress-track"><div id="updateProgressFill" class="progress-fill"></div></div>
+          <div id="updateProgressText" class="helper-text mono-readout"></div>
+        </div>
+      </div>
+
       <div class="modal-footer">
         <div class="row-inline">
           <button id="setOpenPermissionsBtn">Check macOS permissions…</button>
@@ -721,7 +739,7 @@
           <span id="setUpdateStatus" class="helper-text"></span>
         </div>
         <div class="row-inline modal-footer-end">
-          <span id="settingsVersionLabel" class="helper-text mono-readout">QuickCast v1.2.1</span>
+          <span id="settingsVersionLabel" class="helper-text mono-readout">QuickCast v1.2.2</span>
           <button id="setCloseBtn" class="btn-primary">Done</button>
         </div>
       </div>

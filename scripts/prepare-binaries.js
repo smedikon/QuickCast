@@ -104,6 +104,47 @@ function compileMacHelper() {
   }
 }
 
+function compileMacTccAddon() {
+  const addonSrc = path.join(nativeMacDir, 'quickcast-tcc.m');
+  const targets = [
+    { arch: 'x64', triple: 'x86_64-apple-macosx13.0' },
+    { arch: 'arm64', triple: 'arm64-apple-macosx13.0' }
+  ];
+
+  for (const { arch, triple } of targets) {
+    const outDir = path.join(binDir, arch);
+    ensureDir(outDir);
+    const outFile = path.join(outDir, 'quickcast-tcc.node');
+    console.log(`[prepare:mac] Compiling quickcast-tcc.node (${triple})...`);
+    execFileSync(
+      '/usr/bin/clang',
+      [
+        '-ObjC',
+        '-fobjc-arc',
+        '-O2',
+        '-Wall',
+        '-Wextra',
+        '-shared',
+        '-undefined',
+        'dynamic_lookup',
+        '-target',
+        triple,
+        '-framework',
+        'Foundation',
+        '-framework',
+        'CoreGraphics',
+        '-framework',
+        'ScreenCaptureKit',
+        addonSrc,
+        '-o',
+        outFile
+      ],
+      { stdio: 'inherit' }
+    );
+    fs.chmodSync(outFile, 0o755);
+  }
+}
+
 async function prepareMacFFmpeg() {
   let releaseTag = 'b6.1.1';
   try {
@@ -202,6 +243,7 @@ async function main() {
   if (process.platform === 'darwin') {
     generateMacIcons();
     compileMacHelper();
+    compileMacTccAddon();
     await prepareMacFFmpeg();
     return;
   }

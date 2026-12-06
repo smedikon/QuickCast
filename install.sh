@@ -37,7 +37,7 @@ cleanup() {
 trap cleanup EXIT
 
 log "Fetching latest release metadata from GitHub..."
-curl -fsSL -H "Accept: application/vnd.github+json" "$API_URL" -o "$RELEASE_JSON"
+curl -fsSL --retry 3 --retry-delay 2 -H "Accept: application/vnd.github+json" "$API_URL" -o "$RELEASE_JSON"
 
 META_OUT="$(/usr/bin/osascript -l JavaScript - "$RELEASE_JSON" <<'JXA'
 function run(argv) {
@@ -80,7 +80,7 @@ fi
 
 DMG_PATH="$TMP_DIR/$ASSET_NAME"
 log "Downloading $ASSET_NAME ($TAG_NAME)..."
-curl -fL --progress-bar "$DMG_URL" -o "$DMG_PATH"
+curl -fL --retry 3 --retry-delay 2 --progress-bar "$DMG_URL" -o "$DMG_PATH"
 
 if [[ -n "$EXPECTED_SHA" ]]; then
   ACTUAL_SHA="$(shasum -a 256 "$DMG_PATH" | awk '{print $1}')"

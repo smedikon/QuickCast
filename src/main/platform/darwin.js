@@ -20,6 +20,77 @@ function resolveHelperPath() {
   return null;
 }
 
+function resolveTccAddonPath() {
+  if (process.resourcesPath) {
+    const prodPath = path.join(process.resourcesPath, 'bin', 'quickcast-tcc.node');
+    if (fs.existsSync(prodPath)) {
+      return prodPath;
+    }
+  }
+  const archPath = path.resolve(__dirname, '..', '..', '..', 'build', 'bin', process.arch, 'quickcast-tcc.node');
+  if (fs.existsSync(archPath)) {
+    return archPath;
+  }
+  return null;
+}
+
+let cachedTccAddon = undefined;
+function loadTccAddon() {
+  if (cachedTccAddon !== undefined) {
+    return cachedTccAddon;
+  }
+  if (process.platform !== 'darwin') {
+    cachedTccAddon = null;
+    return null;
+  }
+  const addonPath = resolveTccAddonPath();
+  if (!addonPath) {
+    cachedTccAddon = null;
+    return null;
+  }
+  try {
+    const mod = require(addonPath);
+    if (
+      mod &&
+      typeof mod.preflightScreenCapture === 'function' &&
+      typeof mod.requestScreenCapture === 'function'
+    ) {
+      cachedTccAddon = mod;
+      return mod;
+    }
+  } catch {
+    // Fall back gracefully if native addon cannot be loaded
+  }
+  cachedTccAddon = null;
+  return null;
+}
+
+function isElectronRuntime() {
+  return Boolean(process.versions && process.versions.electron);
+}
+
+function checkNativeScreenPreflight() {
+  if (!isElectronRuntime()) return null;
+  const addon = loadTccAddon();
+  if (!addon) return null;
+  try {
+    return Boolean(addon.preflightScreenCapture());
+  } catch {
+    return null;
+  }
+}
+
+function requestNativeScreenCapture() {
+  if (!isElectronRuntime()) return null;
+  const addon = loadTccAddon();
+  if (!addon) return null;
+  try {
+    return Boolean(addon.requestScreenCapture());
+  } catch {
+    return null;
+  }
+}
+
 function runHelper(args, timeoutMs = 4000) {
   return new Promise((resolve, reject) => {
     const bin = resolveHelperPath();
@@ -139,7 +210,7 @@ async function checkPermissions(ctx = {}) {
   const preflightOk =
     typeof ctx.checkScreenPreflight === 'function'
       ? await ctx.checkScreenPreflight()
-      : screenStatus === 'granted';
+      : screenStatus === 'granted' || checkNativeScreenPreflight() === true;
 
   let testCaptureOk = false;
   if (desktopCapturer && typeof desktopCapturer.getSources === 'function') {
@@ -182,6 +253,16 @@ async function requestPermission(kind, ctx = {}) {
   } else if (kind === 'accessibility' && sysPrefs) {
     sysPrefs.isTrustedAccessibilityClient(true);
   } else if (kind === 'screen') {
+    let nativeGranted = null;
+    if (typeof ctx.requestScreenCapture === 'function') {
+      try {
+        nativeGranted = Boolean(await ctx.requestScreenCapture());
+      } catch {
+        nativeGranted = null;
+      }
+    } else {
+      nativeGranted = requestNativeScreenCapture();
+    }
     if (desktopCapturer && typeof desktopCapturer.getSources === 'function') {
       try {
         await desktopCapturer.getSources({
@@ -191,6 +272,10 @@ async function requestPermission(kind, ctx = {}) {
       } catch {
         // triggers macOS TCC registration for QuickCast.app
       }
+    }
+    const settleMs = typeof ctx.settleMs === 'number' ? ctx.settleMs : nativeGranted === false ? 350 : 0;
+    if (settleMs > 0) {
+      await new Promise((r) => setTimeout(r, settleMs));
     }
   }
   return { ok: true };
@@ -281,6 +366,8 @@ function checkSystemAudioSupport() {
 
 module.exports = {
   resolveHelperPath,
+  resolveTccAddonPath,
+  loadTccAddon,
   getCapabilities,
   getDefaultSaveFolder,
   copyFileToClipboard,

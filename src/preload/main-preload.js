@@ -8,6 +8,9 @@ contextBridge.exposeInMainWorld('quickcast', {
   openPermissionSettings: (kind) => ipcRenderer.invoke('permissions:openSettings', kind),
   markFirstRunComplete: () => ipcRenderer.invoke('app:markFirstRunComplete'),
   checkForUpdates: () => ipcRenderer.invoke('app:checkForUpdates'),
+  downloadAndInstallUpdate: (updateInfo) => ipcRenderer.invoke('app:downloadAndInstallUpdate', updateInfo),
+  cancelUpdateDownload: () => ipcRenderer.invoke('app:cancelUpdateDownload'),
+  openExternalUrl: (url) => ipcRenderer.invoke('app:openExternalUrl', url),
 
   updateSettings: (patch) => ipcRenderer.invoke('settings:update', patch),
   updateHotkeys: (hotkeys) => ipcRenderer.invoke('settings:updateHotkeys', hotkeys),
@@ -86,5 +89,10 @@ contextBridge.exposeInMainWorld('quickcast', {
     const handler = () => cb();
     ipcRenderer.on('ui:openPermissions', handler);
     return () => ipcRenderer.removeListener('ui:openPermissions', handler);
+  },
+  onUpdateProgress: (cb) => {
+    const handler = (_, data) => cb(data);
+    ipcRenderer.on('update:progress', handler);
+    return () => ipcRenderer.removeListener('update:progress', handler);
   }
 });

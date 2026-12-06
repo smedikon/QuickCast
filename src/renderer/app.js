@@ -3,7 +3,7 @@
 
   let state = {
     platform: 'darwin',
-    version: '1.2.1',
+    version: '1.2.2',
     capabilities: {
       needsPermissionsFlow: true,
       hasMenuBarToggle: true,
@@ -1304,7 +1304,7 @@
       if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') return;
       let stream = null;
       try {
-        const sources = await api.getDesktopSources(['screen']);
+        const sources = await api.getDesktopSources({ types: ['screen'] });
         const src = Array.isArray(sources) && sources[0];
         if (!src || !src.id) return;
         stream = await navigator.mediaDevices.getUserMedia({
@@ -1649,7 +1649,66 @@
       document.getElementById('permissionsModal').classList.remove('hidden');
       resetModalScroll('permissionsModal');
     });
+    let pendingUpdate = null;
+    let updateInstalling = false;
+
+    function formatBytesMb(bytes) {
+      const n = Number(bytes) || 0;
+      if (n <= 0) return '';
+      return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+    }
+
+    function renderUpdateBanner(info) {
+      const banner = document.getElementById('updateBanner');
+      const titleEl = document.getElementById('updateBannerTitle');
+      const detailEl = document.getElementById('updateBannerDetail');
+      const installBtn = document.getElementById('setInstallUpdateBtn');
+      const cancelBtn = document.getElementById('setCancelUpdateBtn');
+      const releaseBtn = document.getElementById('setOpenReleasePageBtn');
+      const progressWrap = document.getElementById('updateProgressWrap');
+      if (!banner) return;
+
+      if (!info || !info.updateAvailable) {
+        banner.classList.add('hidden');
+        if (progressWrap) progressWrap.classList.add('hidden');
+        return;
+      }
+
+      if (titleEl) {
+        titleEl.textContent = `QuickCast v${info.latestVersion} is available`;
+      }
+      if (detailEl) {
+        const asset = info.asset;
+        if (asset && asset.name) {
+          const sizeTxt = formatBytesMb(asset.size);
+          detailEl.textContent = sizeTxt
+            ? `${asset.name} (${sizeTxt}) — verified with SHA-256 before install.`
+            : `${asset.name} — verified with SHA-256 before install.`;
+        } else {
+          detailEl.textContent = 'Open the GitHub release page to download the latest installer.';
+        }
+      }
+      const canInstall =
+        Boolean(info.asset && info.asset.downloadUrl) &&
+        info.canDirectInstall !== false &&
+        typeof api.downloadAndInstallUpdate === 'function';
+      if (installBtn) {
+        installBtn.classList.toggle('hidden', !canInstall);
+        installBtn.disabled = updateInstalling;
+        installBtn.textContent = updateInstalling ? 'Updating...' : 'Download & Update';
+      }
+      if (cancelBtn) {
+        cancelBtn.classList.toggle('hidden', !updateInstalling);
+        cancelBtn.disabled = false;
+      }
+      if (releaseBtn) {
+        releaseBtn.classList.toggle('hidden', !info.releaseUrl || typeof api.openExternalUrl !== 'function');
+      }
+      banner.classList.remove('hidden');
+    }
+
     document.getElementById('setCheckUpdatesBtn').addEventListener('click', async () => {
+      if (updateInstalling) return;
       const btn = document.getElementById('setCheckUpdatesBtn');
       const status = document.getElementById('setUpdateStatus');
       btn.disabled = true;
@@ -1657,22 +1716,133 @@
       try {
         const res = await api.checkForUpdates();
         if (res && res.updateAvailable) {
+          pendingUpdate = res;
           status.textContent = `Update available: v${res.latestVersion}`;
+          renderUpdateBanner(res);
           showToast(`QuickCast v${res.latestVersion} is available.`);
         } else if (res && res.error) {
+          pendingUpdate = null;
+          renderUpdateBanner(null);
           status.textContent = res.error;
           showToast(res.error);
         } else {
-          status.textContent = `Up to date (v${(res && res.currentVersion) || state.version || '1.2.1'})`;
+          pendingUpdate = null;
+          renderUpdateBanner(null);
+          status.textContent = `Up to date (v${(res && res.currentVersion) || state.version || '1.2.2'})`;
           showToast('You are running the latest version.');
         }
       } catch (err) {
+        pendingUpdate = null;
+        renderUpdateBanner(null);
         status.textContent = `Update check failed: ${err.message}`;
         showToast(status.textContent);
       } finally {
         btn.disabled = false;
       }
     });
+
+    const setInstallUpdateBtn = document.getElementById('setInstallUpdateBtn');
+    if (setInstallUpdateBtn) {
+      setInstallUpdateBtn.addEventListener('click', async () => {
+        if (updateInstalling || !pendingUpdate || typeof api.downloadAndInstallUpdate !== 'function') return;
+        const checkBtn = document.getElementById('setCheckUpdatesBtn');
+        const cancelBtn = document.getElementById('setCancelUpdateBtn');
+        const progressWrap = document.getElementById('updateProgressWrap');
+        const progressFill = document.getElementById('updateProgressFill');
+        const progressText = document.getElementById('updateProgressText');
+        const status = document.getElementById('setUpdateStatus');
+
+        updateInstalling = true;
+        setInstallUpdateBtn.disabled = true;
+        setInstallUpdateBtn.textContent = 'Updating...';
+        if (checkBtn) checkBtn.disabled = true;
+        if (cancelBtn) cancelBtn.classList.remove('hidden');
+        if (progressWrap) progressWrap.classList.remove('hidden');
+        if (progressFill) progressFill.style.width = '0%';
+        if (progressText) progressText.textContent = `Downloading v${pendingUpdate.latestVersion}...`;
+        if (status) status.textContent = `Downloading v${pendingUpdate.latestVersion}...`;
+
+        try {
+          const res = await api.downloadAndInstallUpdate(pendingUpdate);
+          if (res && res.ok) {
+            if (progressFill) progressFill.style.width = '100%';
+            const msg = `Installing v${res.version || pendingUpdate.latestVersion} and relaunching...`;
+            if (progressText) progressText.textContent = msg;
+            if (status) status.textContent = msg;
+            showToast(msg);
+          } else if (res && res.cancelled) {
+            updateInstalling = false;
+            if (progressWrap) progressWrap.classList.add('hidden');
+            if (cancelBtn) cancelBtn.classList.add('hidden');
+            setInstallUpdateBtn.disabled = false;
+            setInstallUpdateBtn.textContent = 'Download & Update';
+            if (checkBtn) checkBtn.disabled = false;
+            if (status) status.textContent = 'Update download cancelled.';
+            showToast('Update download cancelled.');
+          } else {
+            updateInstalling = false;
+            if (progressWrap) progressWrap.classList.add('hidden');
+            if (cancelBtn) cancelBtn.classList.add('hidden');
+            setInstallUpdateBtn.disabled = false;
+            setInstallUpdateBtn.textContent = 'Retry update';
+            if (checkBtn) checkBtn.disabled = false;
+            const errMsg = (res && res.error) || 'Update failed.';
+            if (status) status.textContent = errMsg;
+            showToast(errMsg);
+          }
+        } catch (err) {
+          updateInstalling = false;
+          if (progressWrap) progressWrap.classList.add('hidden');
+          if (cancelBtn) cancelBtn.classList.add('hidden');
+          setInstallUpdateBtn.disabled = false;
+          setInstallUpdateBtn.textContent = 'Retry update';
+          if (checkBtn) checkBtn.disabled = false;
+          const errMsg = `Update failed: ${err.message}`;
+          if (status) status.textContent = errMsg;
+          showToast(errMsg);
+        }
+      });
+    }
+
+    const setCancelUpdateBtn = document.getElementById('setCancelUpdateBtn');
+    if (setCancelUpdateBtn) {
+      setCancelUpdateBtn.addEventListener('click', async () => {
+        if (typeof api.cancelUpdateDownload === 'function') {
+          setCancelUpdateBtn.disabled = true;
+          await api.cancelUpdateDownload();
+        }
+      });
+    }
+
+    const setOpenReleasePageBtn = document.getElementById('setOpenReleasePageBtn');
+    if (setOpenReleasePageBtn) {
+      setOpenReleasePageBtn.addEventListener('click', async () => {
+        if (pendingUpdate && pendingUpdate.releaseUrl && typeof api.openExternalUrl === 'function') {
+          await api.openExternalUrl(pendingUpdate.releaseUrl);
+        }
+      });
+    }
+
+    if (typeof api.onUpdateProgress === 'function') {
+      api.onUpdateProgress((payload = {}) => {
+        const progressWrap = document.getElementById('updateProgressWrap');
+        const progressFill = document.getElementById('updateProgressFill');
+        const progressText = document.getElementById('updateProgressText');
+        const cancelBtn = document.getElementById('setCancelUpdateBtn');
+        const status = document.getElementById('setUpdateStatus');
+        if (progressWrap) progressWrap.classList.remove('hidden');
+        if (progressFill && typeof payload.pct === 'number') {
+          progressFill.style.width = `${Math.max(0, Math.min(100, payload.pct))}%`;
+        }
+        if (payload.message) {
+          if (progressText) progressText.textContent = payload.message;
+          if (status) status.textContent = payload.message;
+        }
+        if (cancelBtn && payload.stage && payload.stage !== 'downloading') {
+          cancelBtn.classList.add('hidden');
+        }
+      });
+    }
     document.getElementById('setCloseBtn').addEventListener('click', () => {
       cancelHotkeyCapture();
       document.getElementById('settingsModal').classList.add('hidden');
@@ -1716,7 +1886,7 @@
   async function init() {
     const boot = await api.getBootstrap();
     state.platform = boot.platform || 'darwin';
-    state.version = boot.version || '1.2.1';
+    state.version = boot.version || '1.2.2';
     state.capabilities = Object.assign(
       {
         needsPermissionsFlow: state.platform === 'darwin',

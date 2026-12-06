@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { selectUpdateAsset } = require('./updater');
 
 const PERMISSION_SETTINGS_URLS = {
   screen: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
@@ -303,6 +304,8 @@ function isNewerVersion(latest, current) {
 
 async function checkForUpdates({
   currentVersion,
+  platform = process.platform,
+  isPortable = false,
   fetchImpl = globalThis.fetch,
   openExternal = null,
   repo = 'smedikon/QuickCast',
@@ -315,7 +318,7 @@ async function checkForUpdates({
     const resp = await fetchImpl(apiUrl, {
       headers: {
         Accept: 'application/vnd.github+json',
-        'User-Agent': `QuickCast/${currentVersion || '1.2.1'}`
+        'User-Agent': `QuickCast/${currentVersion || '1.2.2'}`
       },
       signal: controller.signal
     });
@@ -331,6 +334,7 @@ async function checkForUpdates({
     const latestVersion = String(data.tag_name || '').replace(/^v/i, '');
     const releaseUrl = typeof data.html_url === 'string' && data.html_url.startsWith('https://') ? data.html_url : '';
     const updateAvailable = Boolean(latestVersion) && isNewerVersion(latestVersion, currentVersion);
+    const asset = selectUpdateAsset(data.assets, { platform, isPortable });
     if (updateAvailable && releaseUrl && typeof openExternal === 'function') {
       await openExternal(releaseUrl);
     }
@@ -340,7 +344,9 @@ async function checkForUpdates({
       currentVersion,
       latestVersion,
       releaseName: data.name || '',
-      releaseUrl
+      releaseUrl,
+      asset,
+      canDirectInstall: Boolean(updateAvailable && asset && asset.downloadUrl)
     };
   } catch (err) {
     return {

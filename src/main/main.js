@@ -37,6 +37,7 @@ const {
   importMp4Files,
   checkForUpdates
 } = require('./backend-helpers');
+const { downloadAndInstallUpdate, isTrustedRepoPageUrl } = require('./updater');
 
 // Single-instance lock (prevents duplicate instances on Windows/macOS)
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
@@ -74,6 +75,7 @@ const tempSessionManager = new TempSessionManager();
 const lifecycleGuard = new RecordingLifecycleGuard();
 let countdownPromise = null;
 let activeExportController = null;
+let activeUpdateController = null;
 let activeTargetDisplay = null;
 
 let annotatorState = {
@@ -823,8 +825,80 @@ function setupIPC() {
   ipcMain.handle('app:checkForUpdates', () => {
     return checkForUpdates({
       currentVersion: app.getVersion(),
-      openExternal: (url) => shell.openExternal(url)
+      platform: process.platform,
+      isPortable: Boolean(process.env.PORTABLE_EXECUTABLE_FILE)
     });
+  });
+
+  ipcMain.handle('app:downloadAndInstallUpdate', async (_, updateInfo) => {
+    if (activeUpdateController) {
+      return { ok: false, error: 'An update download is already in progress.' };
+    }
+    if (lifecycleGuard.getStatus() !== 'idle' || activeExportController) {
+      return { ok: false, error: 'Finish or stop your active recording or export before updating.' };
+    }
+    const controller = new AbortController();
+    activeUpdateController = controller;
+    try {
+      let info = updateInfo;
+      if (!info || !info.asset || !info.asset.downloadUrl) {
+        const checked = await checkForUpdates({
+          currentVersion: app.getVersion(),
+          platform: process.platform,
+          isPortable: Boolean(process.env.PORTABLE_EXECUTABLE_FILE)
+        });
+        if (!checked.ok) {
+          return { ok: false, error: checked.error || 'Could not resolve latest release.' };
+        }
+        if (!checked.updateAvailable) {
+          return { ok: false, error: 'QuickCast is already up to date.' };
+        }
+        info = checked;
+      }
+
+      return await downloadAndInstallUpdate({
+        updateInfo: info,
+        currentVersion: app.getVersion(),
+        platform: process.platform,
+        isPackaged: app.isPackaged,
+        execPath: app.getPath('exe'),
+        portableExecutableFile: process.env.PORTABLE_EXECUTABLE_FILE || '',
+        pid: process.pid,
+        signal: controller.signal,
+        onProgress: (payload) => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('update:progress', payload);
+          }
+        },
+        onReadyToQuit: () => {
+          setTimeout(() => {
+            isQuitting = true;
+            app.quit();
+          }, 180);
+        }
+      });
+    } finally {
+      if (activeUpdateController === controller) {
+        activeUpdateController = null;
+      }
+    }
+  });
+
+  ipcMain.handle('app:cancelUpdateDownload', () => {
+    if (activeUpdateController) {
+      activeUpdateController.abort();
+      activeUpdateController = null;
+      return { cancelled: true };
+    }
+    return { cancelled: false };
+  });
+
+  ipcMain.handle('app:openExternalUrl', async (_, url) => {
+    if (!isTrustedRepoPageUrl(url)) {
+      return { ok: false, error: 'Blocked untrusted external URL.' };
+    }
+    await shell.openExternal(url);
+    return { ok: true };
   });
 
   ipcMain.handle('permissions:check', () => checkAllPermissions());
@@ -888,7 +962,7 @@ function setupIPC() {
   });
 
   ipcMain.handle('capture:getSources', async (_, opts = {}) => {
-    const types = opts.types || ['screen', 'window'];
+    const types = Array.isArray(opts) ? opts : (opts && opts.types) || ['screen', 'window'];
     const sources = await desktopCapturer.getSources({
       types,
       thumbnailSize: { width: 320, height: 180 },

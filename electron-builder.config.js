@@ -17,19 +17,26 @@ function findDeveloperIdIdentity() {
   }
 }
 
+const hasCscLink = isMac && Boolean(process.env.CSC_LINK);
 const devId = isMac ? (process.env.CSC_NAME || findDeveloperIdIdentity()) : null;
-const hasNotaryCreds =
-  isMac &&
-  Boolean(devId) &&
+const hasSigningIdentity = isMac && (Boolean(devId) || hasCscLink);
+const hasAppleIdNotary =
   Boolean(process.env.APPLE_ID) &&
   Boolean(process.env.APPLE_APP_SPECIFIC_PASSWORD) &&
   Boolean(process.env.APPLE_TEAM_ID);
+const hasApiKeyNotary =
+  Boolean(process.env.APPLE_API_KEY) &&
+  Boolean(process.env.APPLE_API_KEY_ID) &&
+  Boolean(process.env.APPLE_API_ISSUER);
+const hasNotaryCreds = isMac && hasSigningIdentity && (hasAppleIdNotary || hasApiKeyNotary);
 
 if (isMac) {
   console.log(
-    devId
-      ? `[electron-builder] Using signing identity: ${devId}`
-      : '[electron-builder] No Developer ID certificate found — building ad-hoc signed universal app ("-").'
+    hasCscLink
+      ? '[electron-builder] Using CSC_LINK signing certificate from environment.'
+      : devId
+        ? `[electron-builder] Using signing identity: ${devId}`
+        : '[electron-builder] No Developer ID certificate found — building ad-hoc signed universal app ("-").'
   );
 }
 
@@ -70,6 +77,10 @@ module.exports = {
         {
           from: 'build/bin/${arch}/quickcast-mac-helper',
           to: 'bin/quickcast-mac-helper'
+        },
+        {
+          from: 'build/bin/${arch}/quickcast-tcc.node',
+          to: 'bin/quickcast-tcc.node'
         }
       ]
     : [
@@ -93,8 +104,8 @@ module.exports = {
         arch: ['universal']
       }
     ],
-    identity: devId || '-',
-    hardenedRuntime: Boolean(devId),
+    identity: hasCscLink ? undefined : (devId || '-'),
+    hardenedRuntime: hasSigningIdentity,
     gatekeeperAssess: false,
     entitlements: 'build/entitlements.mac.plist',
     entitlementsInherit: 'build/entitlements.mac.plist',
@@ -164,7 +175,7 @@ module.exports = {
     const fs = require('fs');
     const appPath = path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`);
     const binDir = path.join(appPath, 'Contents', 'Resources', 'bin');
-    for (const name of ['ffmpeg', 'quickcast-mac-helper']) {
+    for (const name of ['ffmpeg', 'quickcast-mac-helper', 'quickcast-tcc.node']) {
       const p = path.join(binDir, name);
       if (fs.existsSync(p)) {
         fs.chmodSync(p, 0o755);

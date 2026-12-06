@@ -1,4 +1,4 @@
-# QuickCast — User & Architecture Guide (`v1.2.1`)
+# QuickCast — User & Architecture Guide (`v1.2.2`)
 
 > **100% Local, Zero-Network Screen & Camera Recorder for macOS 13+ & Windows 10/11**  
 > Universal macOS (`Apple silicon` + `Intel`) & Windows `x64` · 30 fps & 60 fps · Hardware Encoding (`VideoToolbox` / `NVENC·QSV·AMF`) · Non-destructive MP4 & GIF Editor  
@@ -10,7 +10,7 @@
 1. [Visual Interface Tour](#1-visual-interface-tour)
 2. [Local Capture & Editing Pipeline](#2-local-capture--editing-pipeline)
 3. [Installation & Platform Setup](#3-installation--platform-setup)
-4. [v1.2.1 Feature Reference](#4-v121-feature-reference)
+4. [v1.2.2 Feature Reference](#4-v122-feature-reference)
 5. [5 Practical Workflows](#5-5-practical-workflows)
 6. [Quick Reference & Output Specs](#6-quick-reference--output-specs)
 7. [Keyboard Shortcuts & Troubleshooting](#7-keyboard-shortcuts--troubleshooting)
@@ -74,17 +74,17 @@ Everything runs locally on your machine—no external cloud servers, no telemetr
 
 ## 3. Installation & Platform Setup
 
-### 1-Click Direct Downloads (`v1.2.1`)
+### 1-Click Direct Downloads (`v1.2.2`)
 
-- **macOS Universal `.dmg`**: [`QuickCast-1.2.1-universal.dmg`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.1-universal.dmg)
-- **macOS Universal `.zip`**: [`QuickCast-1.2.1-universal.zip`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.1-universal.zip)
-- **Windows Setup `.exe` (NSIS per-user)**: [`QuickCast-Setup-1.2.1.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.1.exe)
-- **Windows Portable `.exe`**: [`QuickCast-Portable-1.2.1.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.2.1.exe)
+- **macOS Universal `.dmg`**: [`QuickCast-1.2.2-universal.dmg`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.2-universal.dmg)
+- **macOS Universal `.zip`**: [`QuickCast-1.2.2-universal.zip`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.2-universal.zip)
+- **Windows Setup `.exe` (NSIS per-user)**: [`QuickCast-Setup-1.2.2.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.2.exe)
+- **Windows Portable `.exe`**: [`QuickCast-Portable-1.2.2.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.2.2.exe)
 
 ### macOS: Homebrew, Shell Script & Permissions
 
 ```bash
-brew tap smedikon/tap && brew trust smedikon/tap && brew install --cask smedikon/tap/quickcast
+brew tap smedikon/tap && (brew trust smedikon/tap 2>/dev/null || true) && brew reinstall --cask --force smedikon/tap/quickcast
 ```
 
 Or via verified shell script:
@@ -92,6 +92,8 @@ Or via verified shell script:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/smedikon/QuickCast/main/install.sh | bash
 ```
+
+> **macOS 15+ Gatekeeper note for browser `.dmg`/`.zip` downloads**: Installing via Homebrew, `install.sh`, or QuickCast's in-app **Download & Update** clears `com.apple.quarantine` automatically. If you downloaded `.dmg`/`.zip` via a web browser and macOS shows **Move to Trash / Done**, click **Done** → open **System Settings → Privacy & Security → Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/QuickCast.app`.
 
 | Permission | macOS System Settings Path | Required? | Fallback Behavior if Missing |
 | :--- | :--- | :--- | :--- |
@@ -103,7 +105,7 @@ curl -fsSL https://raw.githubusercontent.com/smedikon/QuickCast/main/install.sh 
 ### Windows: PowerShell, SmartScreen & WASAPI Audio
 
 ```powershell
-curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.1.exe; .\QuickCast-Setup-1.2.1.exe
+curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.2.exe; .\QuickCast-Setup-1.2.2.exe
 ```
 
 - **SmartScreen**: Unsigned open-source builds may trigger Windows SmartScreen on first launch; click **More info → Run anyway** or verify checksums against `SHA256SUMS.txt`.
@@ -111,7 +113,10 @@ curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/Quic
 
 ---
 
-## 4. v1.2.1 Feature Reference
+## 4. v1.2.2 Feature Reference
+
+- **Direct In-App Updates (macOS & Windows)**: Open **Settings → Check for updates** and click **Download & Update** to download, verify SHA-256 checksums, install, and relaunch directly.
+- **Native In-Process macOS TCC Registration**: Clicking **Request** for Screen Recording invokes `CGRequestScreenCaptureAccess()` and `ScreenCaptureKit` directly inside `QuickCast.app` (`quickcast-tcc.node`) so QuickCast appears automatically in **System Settings → Privacy & Security → Screen & System Audio Recording**.
 
 - **Unified Cross-Platform Architecture**: Shared Electron capture, compositor, editor, and FFmpeg pipeline with OS-native bridges (`quickcast-mac-helper` / `NSPasteboard` / `VideoToolbox` on macOS; `WASAPI` / `FileDropList` / `NVENC·QSV·AMF` on Windows).
 - **Custom Region Capture**: Select **Region** in the capture source picker to drag-select any screen area with live `W x H` dimensions (`Esc` to cancel, `Enter` or mouse release to confirm).
@@ -155,7 +160,7 @@ curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/Quic
 
 ## 6. Quick Reference & Output Specs
 
-| Capability | QuickCast v1.2.1 Specification |
+| Capability | QuickCast v1.2.2 Specification |
 | :--- | :--- |
 | **Supported OS** | macOS 13+ (Universal Apple silicon + Intel) · Windows 10 / 11 (x64) |
 | **Output Format** | MP4 (H.264 + AAC 48 kHz, `30 fps` or `60 fps`, fast-start web playback) |

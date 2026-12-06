@@ -1,7 +1,7 @@
 {
   "name": "quickcast",
   "productName": "QuickCast",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Free, 100% local macOS & Windows screen, window, and camera recorder with built-in non-destructive MP4 and GIF editor",
   "main": "src/main/main.js",
   "author": "QuickCast Contributors",
