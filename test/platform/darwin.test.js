@@ -1,0 +1,80 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const os = require('node:os');
+
+const darwin = require('../../src/main/platform/darwin');
+
+test('darwin: getDefaultSaveFolder points to ~/Movies/QuickCast', () => {
+  assert.equal(darwin.getDefaultSaveFolder(), path.join(os.homedir(), 'Movies', 'QuickCast'));
+});
+
+test('darwin: hardware encoder candidates and encoder args', () => {
+  assert.deepEqual(darwin.getHardwareEncoderCandidates(), ['h264_videotoolbox']);
+
+  const vtArgs = darwin.getEncoderArgs('h264_videotoolbox', '20', { maxH: 720, fps: 60 });
+  assert.ok(vtArgs.includes('h264_videotoolbox'));
+  assert.equal(vtArgs[vtArgs.indexOf('-b:v') + 1], '3200k');
+  assert.equal(vtArgs[vtArgs.indexOf('-r') + 1], '60');
+  assert.ok(vtArgs.includes('-allow_sw'));
+  assert.equal(vtArgs[vtArgs.indexOf('-tag:v') + 1], 'avc1');
+
+  const swArgs = darwin.getEncoderArgs('libx264', '22', { maxH: 1080, fps: 30 });
+  assert.ok(swArgs.includes('libx264'));
+  assert.equal(swArgs[swArgs.indexOf('-crf') + 1], '22');
+  assert.equal(swArgs[swArgs.indexOf('-r') + 1], '30');
+});
+
+test('darwin: revealInFileManager calls shell.showItemInFolder', () => {
+  let revealed = null;
+  const ok = darwin.revealInFileManager('/tmp/demo.mp4', {
+    showItemInFolder(p) { revealed = p; }
+  });
+  assert.equal(ok, true);
+  assert.equal(revealed, '/tmp/demo.mp4');
+});
+
+test('darwin: checkPermissions computes needsRelaunch when granted mid-session', async () => {
+  const report = await darwin.checkPermissions({
+    systemPreferences: {
+      getMediaAccessStatus(kind) {
+        return kind === 'microphone' ? 'denied' : 'granted';
+      },
+      isTrustedAccessibilityClient() {
+        return true;
+      }
+    },
+    desktopCapturer: {
+      async getSources() {
+        return [{ thumbnail: { isEmpty: () => true } }];
+      }
+    },
+    checkScreenPreflight: async () => true,
+    screenGrantedAtLaunch: false
+  });
+
+  assert.equal(report.screen.needsRelaunch, true);
+  assert.equal(report.screen.granted, false);
+  assert.equal(report.camera.granted, true);
+  assert.equal(report.microphone.granted, false);
+  assert.equal(report.accessibility.granted, true);
+});
+
+test('darwin: openPermissionSettings opens macOS Privacy deep links', async () => {
+  let openedUrl = null;
+  const res = await darwin.openPermissionSettings('accessibility', {
+    shell: {
+      async openExternal(url) { openedUrl = url; }
+    }
+  });
+  assert.equal(res.ok, true);
+  assert.ok(openedUrl.includes('Privacy_Accessibility'));
+});
+
+test('darwin: checkSystemAudioSupport returns darwinMajor and sck/blackhole mode', () => {
+  const info = darwin.checkSystemAudioSupport();
+  assert.equal(info.platform, 'darwin');
+  assert.equal(typeof info.darwinMajor, 'number');
+  assert.equal(info.mode, info.darwinMajor >= 23 ? 'sck' : 'blackhole');
+  assert.equal(info.supported, info.darwinMajor >= 23);
+});

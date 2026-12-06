@@ -1,0 +1,94 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const os = require('node:os');
+
+const win32 = require('../../src/main/platform/win32');
+
+test('win32: getDefaultSaveFolder points to ~/Videos/QuickCast', () => {
+  assert.equal(win32.getDefaultSaveFolder(), path.join(os.homedir(), 'Videos', 'QuickCast'));
+});
+
+test('win32: hardware encoder candidates and encoder args for nvenc, qsv, amf, libx264', () => {
+  assert.deepEqual(win32.getHardwareEncoderCandidates(), ['h264_nvenc', 'h264_qsv', 'h264_amf']);
+
+  const nvenc = win32.getEncoderArgs('h264_nvenc', '19', { fps: 60 });
+  assert.ok(nvenc.includes('h264_nvenc'));
+  assert.equal(nvenc[nvenc.indexOf('-preset') + 1], 'p4');
+  assert.equal(nvenc[nvenc.indexOf('-cq') + 1], '19');
+  assert.equal(nvenc[nvenc.indexOf('-r') + 1], '60');
+  assert.equal(nvenc[nvenc.indexOf('-tag:v') + 1], 'avc1');
+
+  const qsv = win32.getEncoderArgs('h264_qsv', '21', { fps: 30 });
+  assert.ok(qsv.includes('h264_qsv'));
+  assert.equal(qsv[qsv.indexOf('-global_quality') + 1], '21');
+
+  const amf = win32.getEncoderArgs('h264_amf', '22', { fps: 30 });
+  assert.ok(amf.includes('h264_amf'));
+  assert.equal(amf[amf.indexOf('-qp_i') + 1], '22');
+  assert.equal(amf[amf.indexOf('-qp_p') + 1], '22');
+
+  const x264 = win32.getEncoderArgs('libx264', '20', { fps: 30 });
+  assert.ok(x264.includes('libx264'));
+  assert.equal(x264[x264.indexOf('-crf') + 1], '20');
+});
+
+test('win32: checkPermissions, requestPermission, openPermissionSettings, checkSystemAudioSupport', async () => {
+  const perms = await win32.checkPermissions({});
+  for (const k of ['screen', 'camera', 'microphone', 'accessibility']) {
+    assert.deepEqual(perms[k], { status: 'granted', granted: true, needsRelaunch: false });
+  }
+  assert.deepEqual(await win32.requestPermission('screen', {}), { ok: true });
+  assert.deepEqual(await win32.openPermissionSettings('screen', {}), { ok: true });
+
+  const audio = win32.checkSystemAudioSupport();
+  assert.deepEqual(audio, {
+    supported: true,
+    native: true,
+    nativeLoopbackSupported: true,
+    mode: 'wasapi',
+    platform: 'win32'
+  });
+});
+
+test('win32: getWindowInfo checks desktopCapturer window sources when provided', async () => {
+  const found = await win32.getWindowInfo('window:123:0', {
+    desktopCapturer: {
+      async getSources() {
+        return [{ id: 'window:123:0', name: 'Notepad' }];
+      }
+    }
+  });
+  assert.deepEqual(found, { exists: true, title: 'Notepad' });
+
+  const missing = await win32.getWindowInfo('window:999:0', {});
+  assert.deepEqual(missing, { exists: false });
+});
+
+test('win32: copyFileToClipboard falls back to FileNameW buffer when PowerShell fails', async () => {
+  let writtenFormat = null;
+  let writtenBuf = null;
+  const mockClipboard = {
+    writeBuffer(fmt, buf) {
+      writtenFormat = fmt;
+      writtenBuf = buf;
+    }
+  };
+  await win32.copyFileToClipboard('C:\\Videos\\demo.mp4', mockClipboard, {
+    runPowershell: async () => { throw new Error('ps unavailable'); }
+  });
+  assert.equal(writtenFormat, 'FileNameW');
+  assert.equal(writtenBuf.toString('ucs2'), 'C:\\Videos\\demo.mp4\0');
+});
+
+test('win32: C# InputOverlayHelper normalizes key combos, includes screen x/y coords, and never logs plain text', () => {
+  assert.ok(win32.CSHARP_HELPER_SOURCE.includes('pt.X'));
+  assert.ok(win32.CSHARP_HELPER_SOURCE.includes('pt.Y'));
+  assert.ok(win32.CSHARP_HELPER_SOURCE.includes('if (ctrl || alt || win || isSpecial)'));
+
+  const click = win32.normalizeWin32InputEvent({ type: 'click', button: 'left', x: 400, y: 300, nx: 0.5, ny: 0.5 });
+  assert.deepEqual(click, { type: 'click', button: 'left', x: 400, y: 300, nx: 0.5, ny: 0.5 });
+
+  const key = win32.normalizeWin32InputEvent({ type: 'key', combo: 'Ctrl+Shift+R' });
+  assert.deepEqual(key, { type: 'key', label: 'Ctrl+Shift+R' });
+});
