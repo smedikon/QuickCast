@@ -46,11 +46,13 @@ test('updater: isTrustedReleaseUrl and isTrustedRepoPageUrl enforce strict HTTPS
     true
   );
 
-  // Reject insecure or untrusted URLs
-  assert.equal(updater.isTrustedReleaseUrl('http://github.com/smedikon/QuickCast/releases'), false);
+  // Reject insecure, wrong-repo, or untrusted URLs
+  assert.equal(updater.isTrustedReleaseUrl('https://github.com/other/repo/releases/download/v1.0.0/QuickCast.zip'), false);
+  assert.equal(updater.isTrustedReleaseUrl('https://github.com/smedikon/QuickCast/archive/refs/heads/main.zip'), false);
+  assert.equal(updater.isTrustedReleaseUrl('http://github.com/smedikon/QuickCast/releases/download/v1.2.3/QuickCast.zip'), false);
   assert.equal(updater.isTrustedReleaseUrl('https://evil.example.com/QuickCast.zip'), false);
   assert.equal(updater.isTrustedReleaseUrl('https://github.com.evil.com/QuickCast.zip'), false);
-  assert.equal(updater.isTrustedReleaseUrl('https://user:pass@github.com/QuickCast.zip'), false);
+  assert.equal(updater.isTrustedReleaseUrl('https://user:pass@github.com/smedikon/QuickCast/releases/download/v1/a.zip'), false);
   assert.equal(updater.isTrustedReleaseUrl('file:///Applications/QuickCast.app'), false);
   assert.equal(updater.isTrustedReleaseUrl(''), false);
 
@@ -245,7 +247,7 @@ test('updater: downloadFileWithProgress streams chunks, rejects untrusted redire
   }
 });
 
-test('updater: resolveMacTargetAppPath handles /Applications, custom paths, and /Volumes DMG mounts', () => {
+test('updater: resolveMacTargetAppPath handles /Applications, custom paths, /Volumes DMG mounts, and AppTranslocation', () => {
   assert.equal(
     updater.resolveMacTargetAppPath('/Applications/QuickCast.app/Contents/MacOS/QuickCast'),
     '/Applications/QuickCast.app'
@@ -258,10 +260,16 @@ test('updater: resolveMacTargetAppPath handles /Applications, custom paths, and 
     updater.resolveMacTargetAppPath('/Volumes/QuickCast/QuickCast.app/Contents/MacOS/QuickCast'),
     '/Applications/QuickCast.app'
   );
+  assert.equal(
+    updater.resolveMacTargetAppPath(
+      '/private/var/folders/ab/cd/T/AppTranslocation/1111-2222/d/QuickCast.app/Contents/MacOS/QuickCast'
+    ),
+    '/Applications/QuickCast.app'
+  );
   assert.equal(updater.resolveMacTargetAppPath('/usr/local/bin/electron'), '/Applications/QuickCast.app');
 });
 
-test('updater: downloadAndInstallUpdate blocks unpackaged dev app and SHA-256 mismatch', async () => {
+test('updater: downloadAndInstallUpdate blocks unpackaged dev app, SHA-256 mismatch, missing checksum, and cancel during checksum fetch', async () => {
   const unpackagedRes = await updater.downloadAndInstallUpdate({
     isPackaged: false,
     updateInfo: {
@@ -300,6 +308,81 @@ test('updater: downloadAndInstallUpdate blocks unpackaged dev app and SHA-256 mi
     assert.equal(badRes.ok, false);
     assert.match(badRes.error, /SHA-256/i);
     assert.equal(fs.readdirSync(tmpBase).length, 0, 'Temp update directory must be cleaned up after SHA mismatch');
+
+    // Missing checksum must fail closed instead of installing unverified binary
+    let spawnedOnMissingSha = false;
+    const noShaRes = await updater.downloadAndInstallUpdate({
+      isPackaged: true,
+      platform: 'win32',
+      tmpBaseDir: tmpBase,
+      updateInfo: {
+        latestVersion: '1.2.3',
+        asset: {
+          name: 'QuickCast-Setup-1.2.3.exe',
+          downloadUrl: 'https://github.com/smedikon/QuickCast/releases/download/v1.2.3/QuickCast-Setup-1.2.3.exe',
+          kind: 'win-nsis',
+          checksumsUrl: 'https://github.com/smedikon/QuickCast/releases/download/v1.2.3/SHA256SUMS.txt'
+        }
+      },
+      fetchImpl: async (url) => {
+        if (url.endsWith('SHA256SUMS.txt')) {
+          return { ok: false, status: 503, url };
+        }
+        return {
+          ok: true,
+          url: 'https://objects.githubusercontent.com/QuickCast-Setup-1.2.3.exe',
+          arrayBuffer: async () => Buffer.from('payload')
+        };
+      },
+      spawnImpl: () => {
+        spawnedOnMissingSha = true;
+        return { unref() {} };
+      }
+    });
+    assert.equal(noShaRes.ok, false);
+    assert.match(noShaRes.error, /checksum/i);
+    assert.equal(spawnedOnMissingSha, false, 'Must not install when checksum cannot be fetched');
+    assert.equal(fs.readdirSync(tmpBase).length, 0, 'Temp update directory must be cleaned up on missing checksum');
+
+    // Cancel during SHA256SUMS.txt fetch must abort cleanly and not install
+    const cancelCtrl = new AbortController();
+    let spawnedOnCancel = false;
+    const cancelRes = await updater.downloadAndInstallUpdate({
+      isPackaged: true,
+      platform: 'win32',
+      tmpBaseDir: tmpBase,
+      signal: cancelCtrl.signal,
+      updateInfo: {
+        latestVersion: '1.2.3',
+        asset: {
+          name: 'QuickCast-Setup-1.2.3.exe',
+          downloadUrl: 'https://github.com/smedikon/QuickCast/releases/download/v1.2.3/QuickCast-Setup-1.2.3.exe',
+          kind: 'win-nsis',
+          checksumsUrl: 'https://github.com/smedikon/QuickCast/releases/download/v1.2.3/SHA256SUMS.txt'
+        }
+      },
+      fetchImpl: async (url) => {
+        if (url.endsWith('SHA256SUMS.txt')) {
+          cancelCtrl.abort();
+          const abortErr = new Error('aborted');
+          abortErr.name = 'AbortError';
+          throw abortErr;
+        }
+        return {
+          ok: true,
+          url: 'https://objects.githubusercontent.com/QuickCast-Setup-1.2.3.exe',
+          arrayBuffer: async () => Buffer.from('payload')
+        };
+      },
+      spawnImpl: () => {
+        spawnedOnCancel = true;
+        return { unref() {} };
+      }
+    });
+    assert.equal(cancelRes.ok, false);
+    assert.equal(cancelRes.cancelled, true);
+    assert.equal(spawnedOnCancel, false, 'Cancelled update during checksum fetch must not spawn installer');
+    assert.equal(fs.readdirSync(tmpBase).length, 0, 'Temp update directory must be cleaned up on checksum cancel');
   } finally {
     fs.rmSync(tmpBase, { recursive: true, force: true });
   }
@@ -367,9 +450,10 @@ test('updater: Windows NSIS and Portable direct updates verify SHA-256 and launc
       assert.ok(stages.includes('verifying'));
       assert.ok(stages.includes('installing'));
       assert.equal(spawns.length, 1);
-      assert.equal(spawns[0].cmd, 'powershell.exe');
+      assert.match(spawns[0].cmd, /powershell\.exe$/i);
       assert.equal(spawns[0].opts.detached, true);
       assert.equal(spawns[0].opts.windowsHide, true);
+      assert.equal(spawns[0].opts.cwd, os.tmpdir(), 'Detached PowerShell must use temp cwd so $INSTDIR is never locked');
       assert.equal(spawns[0].opts.env.QC_PID, '4242');
       assert.ok(spawns[0].opts.env.QC_INSTALLER.endsWith(assetName));
       if (isPortable) {
@@ -381,11 +465,13 @@ test('updater: Windows NSIS and Portable direct updates verify SHA-256 and launc
       const scriptPath = spawns[0].args[spawns[0].args.indexOf('-File') + 1];
       const psScript = fs.readFileSync(scriptPath, 'utf8');
       if (isPortable) {
-        assert.match(psScript, /Move-Item/);
+        assert.match(psScript, /\$backedUp/);
+        assert.match(psScript, /Copy-Item/);
         assert.match(psScript, /\$backupExe/);
       } else {
         assert.match(psScript, /ArgumentList '\/S'/);
         assert.match(psScript, /ExitCode -ne 0/);
+        assert.match(psScript, /Get-Process -Name 'QuickCast'/);
       }
     }
   } finally {
@@ -456,6 +542,7 @@ test('updater: macOS zip extraction, SHA-256 verification, and swap script gener
     assert.equal(spawns.length, 1);
     assert.equal(spawns[0].cmd, '/bin/bash');
     assert.equal(spawns[0].opts.detached, true);
+    assert.equal(spawns[0].opts.cwd, os.tmpdir(), 'Detached bash updater must use temp cwd');
 
     const [scriptPath, pidArg, stagedAppArg, targetAppArg, workDirArg] = spawns[0].args;
     assert.equal(pidArg, '999999');
@@ -478,6 +565,45 @@ test('updater: macOS zip extraction, SHA-256 verification, and swap script gener
     const updatedExeContent = fs.readFileSync(path.join(targetApp, 'Contents', 'MacOS', 'QuickCast'), 'utf8');
     assert.match(updatedExeContent, /v1\.2\.3/, 'Target QuickCast.app must be atomically replaced with v1.2.3');
     assert.equal(fs.existsSync(workDirArg), false, 'Temporary update workDir must be cleaned up after swap');
+
+    // Read-only targetApp inside writable parentDir must trigger elevated mode
+    const roTargetApp = path.join(targetDir, 'ReadOnlyQuickCast.app');
+    fs.mkdirSync(roTargetApp, { recursive: true });
+    fs.chmodSync(roTargetApp, 0o555);
+    const elevWorkDir = fs.mkdtempSync(path.join(tmpBase, 'elev-'));
+    try {
+      const elevSpawns = [];
+      const elevRes = updater.launchMacSwapAndRelaunch({
+        pid: 999999,
+        stagedAppPath: path.join(srcDir, 'QuickCast.app'),
+        targetAppPath: roTargetApp,
+        workDir: elevWorkDir,
+        spawnImpl: (cmd, args, opts) => {
+          elevSpawns.push({ cmd, args, opts });
+          return { unref() {} };
+        }
+      });
+      assert.equal(elevRes.elevated, true, 'Non-writable target .app bundle must trigger elevated swap');
+      assert.equal(elevSpawns[0].args.length, 6, 'Elevated swap must pass helper script path');
+      assert.equal(fs.existsSync(elevSpawns[0].args[5]), true);
+    } finally {
+      fs.chmodSync(roTargetApp, 0o755);
+    }
+
+    // Rollback test: if ditto fails because staged app is missing, original targetApp is restored intact
+    const rbWorkDir = fs.mkdtempSync(path.join(tmpBase, 'rb-'));
+    const rbScript = path.join(rbWorkDir, 'apply-update.sh');
+    fs.writeFileSync(rbScript, updater.buildMacSwapScript({ elevated: false }), { mode: 0o700 });
+    assert.throws(() => {
+      execFileSync(
+        '/bin/bash',
+        [rbScript, '999999', path.join(rbWorkDir, 'nonexistent.app'), targetApp, rbWorkDir],
+        { env: { ...process.env, QC_SKIP_OPEN: '1' }, stdio: 'pipe' }
+      );
+    });
+    const restoredExe = fs.readFileSync(path.join(targetApp, 'Contents', 'MacOS', 'QuickCast'), 'utf8');
+    assert.match(restoredExe, /v1\.2\.3/, 'Rollback must restore original QuickCast.app when ditto fails');
+    assert.equal(fs.existsSync(rbWorkDir), false, 'Work dir must be cleaned up after rollback');
   } finally {
     fs.rmSync(tmpBase, { recursive: true, force: true });
   }

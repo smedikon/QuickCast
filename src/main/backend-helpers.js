@@ -318,7 +318,7 @@ async function checkForUpdates({
     const resp = await fetchImpl(apiUrl, {
       headers: {
         Accept: 'application/vnd.github+json',
-        'User-Agent': `QuickCast/${currentVersion || '1.2.2'}`
+        'User-Agent': `QuickCast/${currentVersion || '1.2.3'}`
       },
       signal: controller.signal
     });
@@ -334,7 +334,7 @@ async function checkForUpdates({
     const latestVersion = String(data.tag_name || '').replace(/^v/i, '');
     const releaseUrl = typeof data.html_url === 'string' && data.html_url.startsWith('https://') ? data.html_url : '';
     const updateAvailable = Boolean(latestVersion) && isNewerVersion(latestVersion, currentVersion);
-    const asset = selectUpdateAsset(data.assets, { platform, isPortable });
+    const asset = selectUpdateAsset(data.assets, { platform, isPortable, repo });
     if (updateAvailable && releaseUrl && typeof openExternal === 'function') {
       await openExternal(releaseUrl);
     }

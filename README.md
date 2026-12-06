@@ -1,6 +1,6 @@
 # QuickCast — Free, Local Screen & Camera Recorder
 
-**QuickCast** (`v1.2.2`) is a free, open-source, 100% local desktop screen and camera recorder for **macOS 13+** (Universal Apple silicon + Intel) and **Windows 10 / 11 (x64)**. Record bug reports, product demos, and walkthroughs with a custom region selector, live camera bubble preview, on-screen drawing annotations (4 colors + Laser Fade), customizable global hotkeys, 60 fps hardware-accelerated capture, direct SHA-256-verified in-app updates, and a built-in non-destructive MP4 and GIF editor.
+**QuickCast** (`v1.2.3`) is a free, open-source, 100% local desktop screen and camera recorder for **macOS 13+** (Universal Apple silicon + Intel) and **Windows 10 / 11 (x64)**. Record bug reports, product demos, and walkthroughs with a custom region selector, live camera bubble preview, on-screen drawing annotations (4 colors + Laser Fade), customizable global hotkeys, 60 fps hardware-accelerated capture, direct SHA-256-verified in-app updates, and a built-in non-destructive MP4 and GIF editor.
 
 No accounts, no cloud uploads, no telemetry, and zero network calls — everything stays on your machine.
 
@@ -8,14 +8,14 @@ No accounts, no cloud uploads, no telemetry, and zero network calls — everythi
 
 ## Downloads & Documentation
 
-### 1-Click Direct Downloads (`v1.2.2`)
+### 1-Click Direct Downloads (`v1.2.3`)
 
 | Platform | Installer / Archive | Notes |
 | :--- | :--- | :--- |
-| **macOS 13+ (Universal)** | **[`QuickCast-1.2.2-universal.dmg`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.2-universal.dmg)** | Apple silicon + Intel disk image |
-| **macOS 13+ (Universal)** | **[`QuickCast-1.2.2-universal.zip`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.2-universal.zip)** | Universal `.app` zip archive |
-| **Windows 10 / 11 (x64)** | **[`QuickCast-Setup-1.2.2.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.2.exe)** | Per-user NSIS installer (no admin required) |
-| **Windows 10 / 11 (x64)** | **[`QuickCast-Portable-1.2.2.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.2.2.exe)** | Single-file portable executable |
+| **macOS 13+ (Universal)** | **[`QuickCast-1.2.3-universal.dmg`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.3-universal.dmg)** | Apple silicon + Intel disk image |
+| **macOS 13+ (Universal)** | **[`QuickCast-1.2.3-universal.zip`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.3-universal.zip)** | Universal `.app` zip archive |
+| **Windows 10 / 11 (x64)** | **[`QuickCast-Setup-1.2.3.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.3.exe)** | Per-user NSIS installer (no admin required) |
+| **Windows 10 / 11 (x64)** | **[`QuickCast-Portable-1.2.3.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.2.3.exe)** | Single-file portable executable |
 
 - **[Live Website & Interactive Docs](https://smedikon.github.io/QuickCast/)** — auto-detects macOS/Windows, 1-click downloads, install commands, interactive workbench preview, and workflows
 - **[Full User Guide (`docs/DOCUMENTATION.md`)](docs/DOCUMENTATION.md)** — macOS & Windows screenshots, architecture and workflow diagrams, permissions & SmartScreen setup, and usage playbooks
@@ -23,7 +23,7 @@ No accounts, no cloud uploads, no telemetry, and zero network calls — everythi
 
 ---
 
-## What's New in v1.2.2
+## What's New in v1.2.3
 
 1. **Direct In-App Updates (macOS & Windows)**: Click **Check for updates** in **Settings** to download, verify SHA-256 checksums, install, and relaunch QuickCast directly (macOS `.app` swap with quarantine cleared; Windows NSIS & Portable updater) without visiting a browser.
 2. **Native In-Process macOS Screen Recording Registration**: Clicking **Request** invokes `CGRequestScreenCaptureAccess()` and `ScreenCaptureKit` directly inside `QuickCast.app` (`quickcast-tcc.node`) so macOS registers QuickCast in **System Settings → Privacy & Security → Screen & System Audio Recording** automatically.
@@ -77,17 +77,17 @@ No accounts, no cloud uploads, no telemetry, and zero network calls — everythi
   ```bash
   curl -fsSL https://raw.githubusercontent.com/smedikon/QuickCast/main/install.sh | bash
   ```
-- **Direct Download**: Download [`QuickCast-1.2.2-universal.dmg`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.2-universal.dmg) or [`QuickCast-1.2.2-universal.zip`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.2-universal.zip) and move **QuickCast.app** into **Applications**.
+- **Direct Download**: Download [`QuickCast-1.2.3-universal.dmg`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.3-universal.dmg) or [`QuickCast-1.2.3-universal.zip`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.3-universal.zip) and move **QuickCast.app** into **Applications**.
 - **First-Open Gatekeeper Note (Browser DMG/ZIP downloads)**: Ad-hoc signed open-source builds downloaded via a web browser carry macOS `com.apple.quarantine`. On **macOS 15 Sequoia & macOS 26+**, if macOS shows *"Apple could not verify QuickCast"* with **Move to Trash / Done**: click **Done** (not Move to Trash), then open **System Settings → Privacy & Security → Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/QuickCast.app` in Terminal. Installing via Homebrew, `install.sh`, or QuickCast's in-app updater avoids this prompt automatically.
 - **In-App Updates**: Open **Settings → Check for updates → Download & Update** to install future releases directly.
 
 ### Windows 10 / 11 (x64)
 
-- **NSIS Installer (Recommended)**: Download [`QuickCast-Setup-1.2.2.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.2.exe) — installs per-user without admin rights.
-- **Portable**: Download [`QuickCast-Portable-1.2.2.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.2.2.exe) — runs directly with no installation.
+- **NSIS Installer (Recommended)**: Download [`QuickCast-Setup-1.2.3.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.3.exe) — installs per-user without admin rights.
+- **Portable**: Download [`QuickCast-Portable-1.2.3.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.2.3.exe) — runs directly with no installation.
 - **PowerShell**:
   ```powershell
-  curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.2.exe; .\QuickCast-Setup-1.2.2.exe
+  curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.3.exe; .\QuickCast-Setup-1.2.3.exe
   ```
 - **SmartScreen Note**: Unsigned open-source builds may show Windows SmartScreen on first launch; click **More info → Run anyway** or verify with `SHA256SUMS.txt`. System audio uses native **WASAPI loopback** with no extra drivers required.
 

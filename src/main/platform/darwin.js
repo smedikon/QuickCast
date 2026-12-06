@@ -80,11 +80,15 @@ function checkNativeScreenPreflight() {
   }
 }
 
-function requestNativeScreenCapture() {
+async function requestNativeScreenCapture() {
   if (!isElectronRuntime()) return null;
   const addon = loadTccAddon();
   if (!addon) return null;
   try {
+    if (typeof addon.requestScreenCaptureAsync === 'function') {
+      const res = await addon.requestScreenCaptureAsync();
+      return Boolean(res && res.granted);
+    }
     return Boolean(addon.requestScreenCapture());
   } catch {
     return null;
@@ -182,24 +186,6 @@ function getEncoderArgs(encoderName, crf = '20', opts = {}) {
   ];
 }
 
-async function checkScreenPermissionPreflight() {
-  try {
-    const res = await runHelper(['check-screen'], 3000);
-    return Boolean(res.preflight);
-  } catch {
-    return null;
-  }
-}
-
-async function requestScreenPermissionPreflight() {
-  try {
-    const res = await runHelper(['request-screen'], 3000);
-    return Boolean(res.preflight);
-  } catch {
-    return null;
-  }
-}
-
 async function checkPermissions(ctx = {}) {
   const sysPrefs = ctx.systemPreferences;
   const desktopCapturer = ctx.desktopCapturer;
@@ -261,7 +247,7 @@ async function requestPermission(kind, ctx = {}) {
         nativeGranted = null;
       }
     } else {
-      nativeGranted = requestNativeScreenCapture();
+      nativeGranted = await requestNativeScreenCapture();
     }
     if (desktopCapturer && typeof desktopCapturer.getSources === 'function') {
       try {

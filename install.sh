@@ -29,7 +29,7 @@ MOUNT_DIR="$TMP_DIR/mnt"
 RELEASE_JSON="$TMP_DIR/release.json"
 
 cleanup() {
-  if [[ -d "$MOUNT_DIR" ]] && mount | grep -q "$MOUNT_DIR"; then
+  if [[ -d "$MOUNT_DIR" ]] && mount | grep -qF "$MOUNT_DIR"; then
     hdiutil detach "$MOUNT_DIR" -quiet >/dev/null 2>&1 || true
   fi
   rm -rf "$TMP_DIR"
@@ -70,7 +70,7 @@ EXPECTED_SHA="$(printf '%s\n' "$META_OUT" | sed -n '4p')"
 SUMS_URL="$(printf '%s\n' "$META_OUT" | sed -n '5p')"
 
 if [[ -z "$EXPECTED_SHA" && -n "$SUMS_URL" ]]; then
-  EXPECTED_SHA="$(curl -fsSL "$SUMS_URL" | awk -v f="$ASSET_NAME" '$2 == f || $2 == ("*" f) {print $1; exit}')"
+  EXPECTED_SHA="$(curl -fsSL --retry 3 --retry-delay 2 "$SUMS_URL" | awk -v f="$ASSET_NAME" '$2 == f || $2 == ("*" f) {print $1; exit}')"
 fi
 
 if [[ "${QUICKCAST_DRY_RUN:-0}" == "1" ]]; then
@@ -94,8 +94,11 @@ fi
 
 if pgrep -x "QuickCast" >/dev/null 2>&1; then
   log "Stopping running QuickCast instance before updating..."
-  osascript -e 'tell application "QuickCast" to quit' >/dev/null 2>&1 || true
-  sleep 1
+  pkill -TERM -x "QuickCast" >/dev/null 2>&1 || true
+  for _ in $(seq 1 25); do
+    pgrep -x "QuickCast" >/dev/null 2>&1 || break
+    sleep 0.2
+  done
 fi
 
 log "Mounting $ASSET_NAME..."
@@ -107,15 +110,33 @@ if [[ ! -d "$MOUNT_DIR/$APP_NAME" ]]; then
 fi
 
 log "Installing $APP_NAME to /Applications..."
-if [[ -w "/Applications" ]]; then
-  rm -rf "$DEST_APP"
-  ditto "$MOUNT_DIR/$APP_NAME" "$DEST_APP"
-  xattr -dr com.apple.quarantine "$DEST_APP" >/dev/null 2>&1 || true
+BACKUP_APP="${DEST_APP}.backup.$$"
+install_app() {
+  local use_sudo="$1"
+  local prefix=()
+  if [[ "$use_sudo" == "1" ]]; then
+    prefix=(sudo)
+  fi
+  if [[ -d "$DEST_APP" ]]; then
+    "${prefix[@]}" mv "$DEST_APP" "$BACKUP_APP"
+  fi
+  if "${prefix[@]}" ditto "$MOUNT_DIR/$APP_NAME" "$DEST_APP"; then
+    "${prefix[@]}" xattr -dr com.apple.quarantine "$DEST_APP" >/dev/null 2>&1 || true
+    "${prefix[@]}" rm -rf "$BACKUP_APP" >/dev/null 2>&1 || true
+  else
+    if [[ -d "$BACKUP_APP" ]]; then
+      "${prefix[@]}" rm -rf "$DEST_APP" >/dev/null 2>&1 || true
+      "${prefix[@]}" mv "$BACKUP_APP" "$DEST_APP" >/dev/null 2>&1 || true
+    fi
+    fail "Failed to copy $APP_NAME into /Applications."
+  fi
+}
+
+if [[ -w "/Applications" && ( ! -e "$DEST_APP" || -w "$DEST_APP" ) ]]; then
+  install_app 0
 else
   log "Administrator privileges required to write to /Applications..."
-  sudo rm -rf "$DEST_APP"
-  sudo ditto "$MOUNT_DIR/$APP_NAME" "$DEST_APP"
-  sudo xattr -dr com.apple.quarantine "$DEST_APP" >/dev/null 2>&1 || true
+  install_app 1
 fi
 
 hdiutil detach "$MOUNT_DIR" -quiet >/dev/null 2>&1 || true

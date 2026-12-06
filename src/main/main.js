@@ -76,6 +76,7 @@ const lifecycleGuard = new RecordingLifecycleGuard();
 let countdownPromise = null;
 let activeExportController = null;
 let activeUpdateController = null;
+let lastCheckedUpdate = null;
 let activeTargetDisplay = null;
 
 let annotatorState = {
@@ -822,15 +823,21 @@ function setupIPC() {
     return store.updateSettings({ firstRunCompleted: true });
   });
 
-  ipcMain.handle('app:checkForUpdates', () => {
-    return checkForUpdates({
+  ipcMain.handle('app:checkForUpdates', async () => {
+    const res = await checkForUpdates({
       currentVersion: app.getVersion(),
       platform: process.platform,
       isPortable: Boolean(process.env.PORTABLE_EXECUTABLE_FILE)
     });
+    if (res && res.ok && res.updateAvailable && res.asset && res.asset.downloadUrl) {
+      lastCheckedUpdate = res;
+    } else if (res && res.ok && !res.updateAvailable) {
+      lastCheckedUpdate = null;
+    }
+    return res;
   });
 
-  ipcMain.handle('app:downloadAndInstallUpdate', async (_, updateInfo) => {
+  ipcMain.handle('app:downloadAndInstallUpdate', async () => {
     if (activeUpdateController) {
       return { ok: false, error: 'An update download is already in progress.' };
     }
@@ -840,7 +847,7 @@ function setupIPC() {
     const controller = new AbortController();
     activeUpdateController = controller;
     try {
-      let info = updateInfo;
+      let info = lastCheckedUpdate;
       if (!info || !info.asset || !info.asset.downloadUrl) {
         const checked = await checkForUpdates({
           currentVersion: app.getVersion(),
@@ -851,8 +858,10 @@ function setupIPC() {
           return { ok: false, error: checked.error || 'Could not resolve latest release.' };
         }
         if (!checked.updateAvailable) {
+          lastCheckedUpdate = null;
           return { ok: false, error: 'QuickCast is already up to date.' };
         }
+        lastCheckedUpdate = checked;
         info = checked;
       }
 

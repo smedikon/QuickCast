@@ -127,6 +127,8 @@ function compileMacTccAddon() {
         '-shared',
         '-undefined',
         'dynamic_lookup',
+        '-install_name',
+        '@loader_path/quickcast-tcc.node',
         '-target',
         triple,
         '-framework',

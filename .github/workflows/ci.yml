@@ -62,10 +62,26 @@ jobs:
             unset APPLE_APP_SPECIFIC_PASSWORD
             unset APPLE_TEAM_ID
           fi
+          API_KEY_TMP=""
+          cleanup_key() {
+            if [ -n "$API_KEY_TMP" ] && [ -f "$API_KEY_TMP" ]; then
+              rm -f "$API_KEY_TMP"
+            fi
+          }
+          trap cleanup_key EXIT
           if [ -z "${APPLE_API_KEY:-}" ]; then
             unset APPLE_API_KEY
             unset APPLE_API_KEY_ID
             unset APPLE_API_ISSUER
+          elif [ ! -f "${APPLE_API_KEY}" ]; then
+            API_KEY_TMP="${RUNNER_TEMP:-/tmp}/AuthKey_${APPLE_API_KEY_ID:-notary}.p8"
+            if printf '%s' "${APPLE_API_KEY}" | grep -q "BEGIN PRIVATE KEY"; then
+              printf '%s\n' "${APPLE_API_KEY}" > "$API_KEY_TMP"
+            else
+              printf '%s' "${APPLE_API_KEY}" | base64 --decode > "$API_KEY_TMP"
+            fi
+            chmod 600 "$API_KEY_TMP"
+            export APPLE_API_KEY="$API_KEY_TMP"
           fi
           npm run dist
 
@@ -80,6 +96,7 @@ jobs:
           test -f dist/QuickCast-*-universal.dmg
           test -f dist/QuickCast-*-universal.zip
           test -f dist/mac-universal/QuickCast.app/Contents/Resources/bin/quickcast-tcc.node
+          otool -L dist/mac-universal/QuickCast.app/Contents/Resources/bin/quickcast-tcc.node | grep -q "@loader_path/quickcast-tcc.node"
           codesign --verify --deep --strict --verbose=2 dist/mac-universal/QuickCast.app
 
       - name: Verify Windows artifacts

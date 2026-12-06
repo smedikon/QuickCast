@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const os = require('node:os');
+const { execFileSync } = require('node:child_process');
 
 const darwin = require('../../src/main/platform/darwin');
 
@@ -117,24 +118,28 @@ test('darwin: checkPermissions derives preflightOk from systemPreferences withou
   assert.equal(report.screen.granted, false);
 });
 
-test('darwin: native quickcast-tcc.node addon resolves and exports in-process TCC APIs', (t) => {
+test('darwin: native quickcast-tcc.node addon resolves and exports in-process TCC APIs with clean install_name', (t) => {
   if (process.platform !== 'darwin') {
     t.skip('macOS native TCC addon test runs on darwin');
     return;
   }
   const addonPath = darwin.resolveTccAddonPath();
   assert.ok(addonPath, 'quickcast-tcc.node must resolve on macOS');
+  const otoolOut = execFileSync('/usr/bin/otool', ['-L', addonPath], { encoding: 'utf8' });
+  assert.match(otoolOut, /@loader_path\/quickcast-tcc\.node/, 'quickcast-tcc.node must use @loader_path install_name');
   const addon = darwin.loadTccAddon();
   assert.ok(addon, 'quickcast-tcc.node must load cleanly');
   assert.equal(typeof addon.preflightScreenCapture, 'function');
   assert.equal(typeof addon.requestScreenCapture, 'function');
+  assert.equal(typeof addon.requestScreenCaptureAsync, 'function');
   assert.equal(typeof addon.preflightScreenCapture(), 'boolean');
 });
 
-test('darwin: requestPermission("screen") invokes in-process native TCC request before desktopCapturer.getSources', async () => {
+test('darwin: requestPermission("screen") awaits async native TCC request before desktopCapturer.getSources', async () => {
   const order = [];
   const res = await darwin.requestPermission('screen', {
-    requestScreenCapture: () => {
+    requestScreenCapture: async () => {
+      await new Promise((r) => setTimeout(r, 10));
       order.push('native-tcc');
       return false;
     },

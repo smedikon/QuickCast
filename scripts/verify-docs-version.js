@@ -20,7 +20,7 @@ const expectedInstallers = [
   `QuickCast-Portable-${version}.exe`
 ];
 
-const staleVersionRegex = /\bv?1\.(0|1)\.\d+\b/g;
+const staleVersionRegex = /\bv?1\.(0|1|2)\.\d+\b/g;
 const staleRepoRegex = /smedikon\/QuickCast_Mac\/releases/g;
 
 const errors = [];
@@ -37,8 +37,10 @@ for (const relPath of docFiles) {
 
   lines.forEach((line, idx) => {
     const lineNum = idx + 1;
-    const staleMatches = line.match(staleVersionRegex);
-    if (staleMatches) {
+    const staleMatches = (line.match(staleVersionRegex) || []).filter(
+      (m) => m.replace(/^v/i, '') !== version
+    );
+    if (staleMatches.length > 0) {
       errors.push(`${relPath}:${lineNum} contains stale version (${staleMatches.join(', ')}) — expected ${version}`);
     }
     if (staleRepoRegex.test(line)) {

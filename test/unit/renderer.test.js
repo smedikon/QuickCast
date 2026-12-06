@@ -1709,6 +1709,10 @@ test('v1.2.2 Direct In-App Update UI: Check for updates reveals Download & Updat
       if (onProgressCb) {
         onProgressCb({ stage: 'downloading', pct: 42, message: 'Downloading v1.2.3 (42%)...' });
       }
+      if (installMode === 'cancel') {
+        await getEl('setCancelUpdateBtn').dispatchEvent('click');
+        return { ok: false, cancelled: true, error: 'Update download cancelled.' };
+      }
       if (installMode === 'error') {
         return { ok: false, error: 'Network interrupted.' };
       }
@@ -1774,22 +1778,33 @@ test('v1.2.2 Direct In-App Update UI: Check for updates reveals Download & Updat
   await getEl('setOpenReleasePageBtn').dispatchEvent('click');
   assert.deepEqual(externalUrls, ['https://github.com/smedikon/QuickCast/releases/tag/v1.2.3']);
 
-  // Step 3: Failed download re-enables button as Retry update and surfaces error
+  // Step 3: Mid-download cancel resets cancel button disabled state and ignores stale progress events
+  installMode = 'cancel';
   await getEl('setInstallUpdateBtn').dispatchEvent('click');
-  assert.equal(installCalls.length, 1);
+  assert.equal(cancelCalls, 1);
+  assert.equal(getEl('setUpdateStatus').textContent, 'Update download cancelled.');
+  assert.equal(getEl('setCancelUpdateBtn').disabled, false, 'Cancel button must re-enable after cancel');
+  assert.equal(getEl('setCancelUpdateBtn').classList.contains('hidden'), true);
+  assert.equal(getEl('updateProgressWrap').classList.contains('hidden'), true);
+  // Stale progress event after cancel must be ignored
+  onProgressCb({ stage: 'downloading', pct: 80, message: 'Stale progress' });
+  assert.equal(getEl('setUpdateStatus').textContent, 'Update download cancelled.');
+  assert.equal(getEl('updateProgressWrap').classList.contains('hidden'), true);
+
+  // Step 4: Failed download re-enables button as Retry update and surfaces error
+  installMode = 'error';
+  await getEl('setInstallUpdateBtn').dispatchEvent('click');
+  assert.equal(installCalls.length, 2);
   assert.equal(getEl('updateProgressFill').style.width, '42%');
   assert.equal(getEl('setInstallUpdateBtn').disabled, false);
   assert.equal(getEl('setInstallUpdateBtn').textContent, 'Retry update');
   assert.equal(getEl('setUpdateStatus').textContent, 'Network interrupted.');
 
-  // Step 4: Retry succeeds and enters installing/relaunching state
+  // Step 5: Retry succeeds, hides Cancel button, and enters installing/relaunching state
   installMode = 'ok';
   await getEl('setInstallUpdateBtn').dispatchEvent('click');
-  assert.equal(installCalls.length, 2);
+  assert.equal(installCalls.length, 3);
   assert.equal(getEl('updateProgressFill').style.width, '100%');
+  assert.equal(getEl('setCancelUpdateBtn').classList.contains('hidden'), true);
   assert.match(getEl('setUpdateStatus').textContent, /Installing v1\.2\.3 and relaunching/);
-
-  // Step 5: Cancel button invokes cancelUpdateDownload
-  await getEl('setCancelUpdateBtn').dispatchEvent('click');
-  assert.equal(cancelCalls, 1);
 });

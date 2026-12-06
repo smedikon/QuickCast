@@ -3,7 +3,7 @@
 
   let state = {
     platform: 'darwin',
-    version: '1.2.2',
+    version: '1.2.3',
     capabilities: {
       needsPermissionsFlow: true,
       hasMenuBarToggle: true,
@@ -1705,6 +1705,9 @@
         releaseBtn.classList.toggle('hidden', !info.releaseUrl || typeof api.openExternalUrl !== 'function');
       }
       banner.classList.remove('hidden');
+      if (typeof banner.scrollIntoView === 'function') {
+        banner.scrollIntoView({ block: 'nearest' });
+      }
     }
 
     document.getElementById('setCheckUpdatesBtn').addEventListener('click', async () => {
@@ -1728,7 +1731,7 @@
         } else {
           pendingUpdate = null;
           renderUpdateBanner(null);
-          status.textContent = `Up to date (v${(res && res.currentVersion) || state.version || '1.2.2'})`;
+          status.textContent = `Up to date (v${(res && res.currentVersion) || state.version || '1.2.3'})`;
           showToast('You are running the latest version.');
         }
       } catch (err) {
@@ -1756,7 +1759,10 @@
         setInstallUpdateBtn.disabled = true;
         setInstallUpdateBtn.textContent = 'Updating...';
         if (checkBtn) checkBtn.disabled = true;
-        if (cancelBtn) cancelBtn.classList.remove('hidden');
+        if (cancelBtn) {
+          cancelBtn.disabled = false;
+          cancelBtn.classList.remove('hidden');
+        }
         if (progressWrap) progressWrap.classList.remove('hidden');
         if (progressFill) progressFill.style.width = '0%';
         if (progressText) progressText.textContent = `Downloading v${pendingUpdate.latestVersion}...`;
@@ -1765,6 +1771,7 @@
         try {
           const res = await api.downloadAndInstallUpdate(pendingUpdate);
           if (res && res.ok) {
+            if (cancelBtn) cancelBtn.classList.add('hidden');
             if (progressFill) progressFill.style.width = '100%';
             const msg = `Installing v${res.version || pendingUpdate.latestVersion} and relaunching...`;
             if (progressText) progressText.textContent = msg;
@@ -1773,7 +1780,10 @@
           } else if (res && res.cancelled) {
             updateInstalling = false;
             if (progressWrap) progressWrap.classList.add('hidden');
-            if (cancelBtn) cancelBtn.classList.add('hidden');
+            if (cancelBtn) {
+              cancelBtn.disabled = false;
+              cancelBtn.classList.add('hidden');
+            }
             setInstallUpdateBtn.disabled = false;
             setInstallUpdateBtn.textContent = 'Download & Update';
             if (checkBtn) checkBtn.disabled = false;
@@ -1782,7 +1792,10 @@
           } else {
             updateInstalling = false;
             if (progressWrap) progressWrap.classList.add('hidden');
-            if (cancelBtn) cancelBtn.classList.add('hidden');
+            if (cancelBtn) {
+              cancelBtn.disabled = false;
+              cancelBtn.classList.add('hidden');
+            }
             setInstallUpdateBtn.disabled = false;
             setInstallUpdateBtn.textContent = 'Retry update';
             if (checkBtn) checkBtn.disabled = false;
@@ -1793,7 +1806,10 @@
         } catch (err) {
           updateInstalling = false;
           if (progressWrap) progressWrap.classList.add('hidden');
-          if (cancelBtn) cancelBtn.classList.add('hidden');
+          if (cancelBtn) {
+            cancelBtn.disabled = false;
+            cancelBtn.classList.add('hidden');
+          }
           setInstallUpdateBtn.disabled = false;
           setInstallUpdateBtn.textContent = 'Retry update';
           if (checkBtn) checkBtn.disabled = false;
@@ -1825,6 +1841,7 @@
 
     if (typeof api.onUpdateProgress === 'function') {
       api.onUpdateProgress((payload = {}) => {
+        if (!updateInstalling) return;
         const progressWrap = document.getElementById('updateProgressWrap');
         const progressFill = document.getElementById('updateProgressFill');
         const progressText = document.getElementById('updateProgressText');
@@ -1886,7 +1903,7 @@
   async function init() {
     const boot = await api.getBootstrap();
     state.platform = boot.platform || 'darwin';
-    state.version = boot.version || '1.2.2';
+    state.version = boot.version || '1.2.3';
     state.capabilities = Object.assign(
       {
         needsPermissionsFlow: state.platform === 'darwin',

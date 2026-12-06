@@ -6,21 +6,30 @@ const os = require('os');
 const path = require('path');
 const { execFile, spawn } = require('child_process');
 
-const TRUSTED_RELEASE_HOSTS = new Set([
-  'github.com',
-  'api.github.com',
+const TRUSTED_CDN_HOSTS = new Set([
   'objects.githubusercontent.com',
   'release-assets.githubusercontent.com',
   'github-releases.githubusercontent.com'
 ]);
 
-function isTrustedReleaseUrl(rawUrl) {
+const TRUSTED_RELEASE_HOSTS = new Set(['github.com', 'api.github.com', ...TRUSTED_CDN_HOSTS]);
+
+function isTrustedReleaseUrl(rawUrl, { repo = 'smedikon/QuickCast', allowRedirectCdn = true } = {}) {
   if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false;
   try {
     const parsed = new URL(rawUrl);
     if (parsed.protocol !== 'https:') return false;
     if (parsed.username || parsed.password) return false;
-    return TRUSTED_RELEASE_HOSTS.has(parsed.hostname.toLowerCase());
+    const host = parsed.hostname.toLowerCase();
+    const normRepo = String(repo || 'smedikon/QuickCast').toLowerCase();
+    const normPath = parsed.pathname.toLowerCase();
+    if (host === 'github.com') {
+      return normPath.startsWith(`/${normRepo}/releases/download/`);
+    }
+    if (host === 'api.github.com') {
+      return normPath.startsWith(`/repos/${normRepo}/releases/`);
+    }
+    return allowRedirectCdn && TRUSTED_CDN_HOSTS.has(host);
   } catch {
     return false;
   }
@@ -60,11 +69,14 @@ function parseSha256Sums(text, fileName) {
   return '';
 }
 
-function selectUpdateAsset(assets, { platform = process.platform, isPortable = false } = {}) {
+function selectUpdateAsset(
+  assets,
+  { platform = process.platform, isPortable = false, repo = 'smedikon/QuickCast' } = {}
+) {
   if (!Array.isArray(assets) || assets.length === 0) return null;
 
   const validAssets = assets.filter(
-    (a) => a && typeof a.name === 'string' && isTrustedReleaseUrl(a.browser_download_url)
+    (a) => a && typeof a.name === 'string' && isTrustedReleaseUrl(a.browser_download_url, { repo })
   );
   if (validAssets.length === 0) return null;
 
@@ -117,27 +129,46 @@ function selectUpdateAsset(assets, { platform = process.platform, isPortable = f
   };
 }
 
-async function fetchExpectedSha256({ asset, fetchImpl = globalThis.fetch, userAgent = 'QuickCast', signal }) {
+async function fetchExpectedSha256({
+  asset,
+  fetchImpl = globalThis.fetch,
+  userAgent = 'QuickCast',
+  repo = 'smedikon/QuickCast',
+  signal
+}) {
+  if (signal && signal.aborted) {
+    const abortErr = new Error('Update download cancelled.');
+    abortErr.name = 'AbortError';
+    throw abortErr;
+  }
   if (!asset) return '';
   if (asset.expectedSha256 && /^[a-f0-9]{64}$/i.test(asset.expectedSha256)) {
     return asset.expectedSha256.toLowerCase();
   }
-  if (!asset.checksumsUrl || !isTrustedReleaseUrl(asset.checksumsUrl)) {
+  if (!asset.checksumsUrl) {
     return '';
   }
-  try {
-    const resp = await fetchImpl(asset.checksumsUrl, {
-      headers: { 'User-Agent': userAgent },
-      redirect: 'follow',
-      signal
-    });
-    if (!resp.ok) return '';
-    if (resp.url && !isTrustedReleaseUrl(resp.url)) return '';
-    const text = await resp.text();
-    return parseSha256Sums(text, asset.name);
-  } catch {
-    return '';
+  if (!isTrustedReleaseUrl(asset.checksumsUrl, { repo })) {
+    throw new Error('Refusing to fetch checksums from untrusted URL.');
   }
+  const resp = await fetchImpl(asset.checksumsUrl, {
+    headers: { 'User-Agent': userAgent },
+    redirect: 'follow',
+    signal
+  });
+  if (signal && signal.aborted) {
+    const abortErr = new Error('Update download cancelled.');
+    abortErr.name = 'AbortError';
+    throw abortErr;
+  }
+  if (resp.url && !isTrustedReleaseUrl(resp.url, { repo })) {
+    throw new Error('Checksum download redirected to an untrusted host.');
+  }
+  if (!resp.ok) {
+    throw new Error(`Could not fetch SHA-256 checksums (HTTP ${resp.status}).`);
+  }
+  const text = await resp.text();
+  return parseSha256Sums(text, asset.name);
 }
 
 async function downloadFileWithProgress({
@@ -145,11 +176,12 @@ async function downloadFileWithProgress({
   destPath,
   fetchImpl = globalThis.fetch,
   userAgent = 'QuickCast',
+  repo = 'smedikon/QuickCast',
   signal,
   expectedBytes = 0,
   onProgress = null
 }) {
-  if (!isTrustedReleaseUrl(url)) {
+  if (!isTrustedReleaseUrl(url, { repo })) {
     throw new Error('Refusing to download update from untrusted URL.');
   }
 
@@ -158,7 +190,7 @@ async function downloadFileWithProgress({
     redirect: 'follow',
     signal
   });
-  if (resp.url && !isTrustedReleaseUrl(resp.url)) {
+  if (resp.url && !isTrustedReleaseUrl(resp.url, { repo })) {
     throw new Error('Update download redirected to an untrusted host.');
   }
   if (!resp.ok) {
@@ -298,7 +330,12 @@ function resolveMacTargetAppPath(execPath) {
   if (typeof execPath === 'string' && execPath.trim()) {
     const resolved = path.posix.resolve(execPath);
     const match = resolved.match(/^(.*?\.app)(?:\/|$)/);
-    if (match && match[1] && !match[1].startsWith('/Volumes/')) {
+    if (
+      match &&
+      match[1] &&
+      !match[1].startsWith('/Volumes/') &&
+      !match[1].includes('/AppTranslocation/')
+    ) {
       return match[1];
     }
   }
@@ -387,6 +424,11 @@ for _ in $(seq 1 150); do
   sleep 0.2
 done
 
+if kill -0 "$PID" 2>/dev/null; then
+  rm -rf "$WORK_DIR" 2>/dev/null || true
+  exit 1
+fi
+
 if [ -d "$TARGET_APP" ]; then
   mv "$TARGET_APP" "$BACKUP_APP" || exit 1
 fi
@@ -399,6 +441,7 @@ else
     rm -rf "$TARGET_APP" 2>/dev/null || true
     mv "$BACKUP_APP" "$TARGET_APP" 2>/dev/null || true
   fi
+  rm -rf "$WORK_DIR" 2>/dev/null || true
   exit 1
 fi
 
@@ -422,6 +465,11 @@ for _ in $(seq 1 150); do
   sleep 0.2
 done
 
+if kill -0 "$PID" 2>/dev/null; then
+  rm -rf "$WORK_DIR" 2>/dev/null || true
+  exit 1
+fi
+
 /usr/bin/osascript - "$HELPER_SH" "$STAGED_APP" "$TARGET_APP" <<'APPLESCRIPT'
 on run argv
   set helperSh to item 1 of argv
@@ -433,9 +481,10 @@ APPLESCRIPT
 
 STATUS=$?
 rm -rf "$WORK_DIR" 2>/dev/null || true
-if [ "$STATUS" -eq 0 ]; then
+if [ "\${QC_SKIP_OPEN:-0}" != "1" ] && [ -d "$TARGET_APP" ]; then
   /usr/bin/open -n "$TARGET_APP"
 fi
+exit "$STATUS"
 `;
 }
 
@@ -482,7 +531,10 @@ function launchMacSwapAndRelaunch({
   writableOverride = null
 }) {
   const parentDir = path.dirname(targetAppPath);
-  const writable = typeof writableOverride === 'boolean' ? writableOverride : isDirWritable(parentDir);
+  const writable =
+    typeof writableOverride === 'boolean'
+      ? writableOverride
+      : isDirWritable(parentDir) && (!fs.existsSync(targetAppPath) || isDirWritable(targetAppPath));
   const scriptPath = path.join(workDir, 'apply-update.sh');
   fs.writeFileSync(scriptPath, buildMacSwapScript({ elevated: !writable }), { mode: 0o700 });
 
@@ -495,12 +547,20 @@ function launchMacSwapAndRelaunch({
 
   const child = spawnImpl('/bin/bash', args, {
     detached: true,
-    stdio: 'ignore'
+    stdio: 'ignore',
+    cwd: os.tmpdir()
   });
   if (child && typeof child.unref === 'function') {
     child.unref();
   }
   return { scriptPath, elevated: !writable };
+}
+
+function resolveWindowsPowerShellPath() {
+  if (process.env.SystemRoot) {
+    return path.win32.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  }
+  return 'powershell.exe';
 }
 
 function buildWindowsUpdateScript({ isPortable = false } = {}) {
@@ -517,12 +577,16 @@ for ($i = 0; $i -lt 150; $i++) {
   Start-Sleep -Milliseconds 200
 }
 
+$backedUp = $false
 $swapped = $false
-for ($try = 0; $try -lt 15; $try++) {
+for ($try = 0; $try -lt 25; $try++) {
   try {
-    if (Test-Path -LiteralPath $backupExe) { Remove-Item -LiteralPath $backupExe -Force -ErrorAction SilentlyContinue }
-    if (Test-Path -LiteralPath $targetExe) { Move-Item -LiteralPath $targetExe -Destination $backupExe -Force }
-    Move-Item -LiteralPath $installer -Destination $targetExe -Force
+    if (-not $backedUp -and (Test-Path -LiteralPath $targetExe)) {
+      if (Test-Path -LiteralPath $backupExe) { Remove-Item -LiteralPath $backupExe -Force -ErrorAction SilentlyContinue }
+      Move-Item -LiteralPath $targetExe -Destination $backupExe -Force
+      $backedUp = $true
+    }
+    Copy-Item -LiteralPath $installer -Destination $targetExe -Force
     $swapped = $true
     break
   } catch {
@@ -531,8 +595,12 @@ for ($try = 0; $try -lt 15; $try++) {
 }
 
 if (-not $swapped) {
-  if ((Test-Path -LiteralPath $backupExe) -and -not (Test-Path -LiteralPath $targetExe)) {
+  if ($backedUp -and (Test-Path -LiteralPath $backupExe) -and -not (Test-Path -LiteralPath $targetExe)) {
     Move-Item -LiteralPath $backupExe -Destination $targetExe -Force -ErrorAction SilentlyContinue
+  }
+  Remove-Item -LiteralPath $workDir -Recurse -Force -ErrorAction SilentlyContinue
+  if ($targetExe -and (Test-Path -LiteralPath $targetExe)) {
+    Start-Process -FilePath $targetExe
   }
   exit 1
 }
@@ -559,7 +627,7 @@ if (-not $proc -or $proc.ExitCode -ne 0) {
   Start-Process -FilePath $installer -Wait
 }
 
-if ($targetExe -and (Test-Path -LiteralPath $targetExe)) {
+if ($targetExe -and (Test-Path -LiteralPath $targetExe) -and -not (Get-Process -Name 'QuickCast' -ErrorAction SilentlyContinue)) {
   Start-Process -FilePath $targetExe
 }
 
@@ -579,12 +647,13 @@ function launchWindowsUpdateAndRelaunch({
   fs.writeFileSync(scriptPath, buildWindowsUpdateScript({ isPortable }), 'utf8');
 
   const child = spawnImpl(
-    'powershell.exe',
+    resolveWindowsPowerShellPath(),
     ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath],
     {
       detached: true,
       windowsHide: true,
       stdio: 'ignore',
+      cwd: os.tmpdir(),
       env: {
         ...process.env,
         QC_PID: String(pid),
@@ -602,7 +671,9 @@ function launchWindowsUpdateAndRelaunch({
 
 async function downloadAndInstallUpdate({
   updateInfo,
-  currentVersion = '1.2.2',
+  currentVersion = '1.2.3',
+  repo = 'smedikon/QuickCast',
+  requireChecksum = true,
   platform = process.platform,
   isPackaged = true,
   allowUnpackaged = false,
@@ -632,7 +703,7 @@ async function downloadAndInstallUpdate({
   }
 
   const asset = updateInfo && updateInfo.asset;
-  if (!asset || !asset.downloadUrl || !isTrustedReleaseUrl(asset.downloadUrl)) {
+  if (!asset || !asset.downloadUrl || !isTrustedReleaseUrl(asset.downloadUrl, { repo })) {
     return {
       ok: false,
       error: 'No trusted installer asset found for this platform.'
@@ -659,6 +730,7 @@ async function downloadAndInstallUpdate({
       destPath: downloadPath,
       fetchImpl,
       userAgent,
+      repo,
       signal,
       expectedBytes: asset.size,
       onProgress: (p) => {
@@ -679,7 +751,15 @@ async function downloadAndInstallUpdate({
     }
 
     emit({ stage: 'verifying', pct: 100, message: 'Verifying SHA-256 checksum...' });
-    const expectedSha = await fetchExpectedSha256({ asset, fetchImpl, userAgent, signal });
+    const expectedSha = await fetchExpectedSha256({ asset, fetchImpl, userAgent, repo, signal });
+    if (signal && signal.aborted) {
+      const abortErr = new Error('Update cancelled.');
+      abortErr.name = 'AbortError';
+      throw abortErr;
+    }
+    if (requireChecksum && !expectedSha) {
+      throw new Error('Could not verify SHA-256 checksum for this release.');
+    }
     if (expectedSha && dl.sha256 !== expectedSha) {
       throw new Error('Downloaded update failed SHA-256 integrity verification.');
     }
@@ -741,6 +821,7 @@ async function downloadAndInstallUpdate({
 }
 
 module.exports = {
+  TRUSTED_CDN_HOSTS,
   TRUSTED_RELEASE_HOSTS,
   isTrustedReleaseUrl,
   isTrustedRepoPageUrl,
@@ -754,6 +835,7 @@ module.exports = {
   buildMacSwapScript,
   buildMacElevatedHelperScript,
   launchMacSwapAndRelaunch,
+  resolveWindowsPowerShellPath,
   buildWindowsUpdateScript,
   launchWindowsUpdateAndRelaunch,
   downloadAndInstallUpdate

@@ -10,7 +10,7 @@ const ROOT = path.resolve(__dirname, '../..');
 const store = require(path.join(ROOT, 'src', 'main', 'store.js'));
 const backendHelpersPath = path.join(ROOT, 'src', 'main', 'backend-helpers.js');
 
-test('v1.2.2 Parity 1: store & backend hotkeys include toggleDraw and settings defaults', () => {
+test('v1.2.3 Parity 1: store & backend hotkeys include toggleDraw and settings defaults', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qc-v120-'));
   try {
     const ls = new store.LocalStore(tmpDir, tmpDir);
@@ -19,7 +19,7 @@ test('v1.2.2 Parity 1: store & backend hotkeys include toggleDraw and settings d
 
     if (fs.existsSync(backendHelpersPath)) {
       const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-      assert.equal(pkg.version, '1.2.2');
+      assert.equal(pkg.version, '1.2.3');
       assert.equal(store.DEFAULT_HOTKEYS.toggleDraw, 'CommandOrControl+Shift+D');
       assert.equal(def.hotkeys.toggleDraw, 'CommandOrControl+Shift+D');
       assert.equal(def.silenceThresholdSec, 1.5);
@@ -87,7 +87,7 @@ test('v1.2.1 Parity 3: Home welcome banner, live filename preview, Editor Set In
   for (const id of requiredIds) {
     assert.match(indexHtml, new RegExp(`id="${id}"`), `index.html must contain #${id}`);
   }
-  assert.match(indexHtml, /QuickCast v1\.2\.2/);
+  assert.match(indexHtml, /QuickCast v1\.2\.3/);
   assert.match(indexHtml, /connect-src 'none'/);
   assert.match(indexHtml, /data-hotkey-display="pauseResume"/);
   assert.match(indexHtml, /data-hotkey-display="chapterMarker"/);
