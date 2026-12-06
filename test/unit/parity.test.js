@@ -10,7 +10,7 @@ const ROOT = path.resolve(__dirname, '../..');
 const store = require(path.join(ROOT, 'src', 'main', 'store.js'));
 const backendHelpersPath = path.join(ROOT, 'src', 'main', 'backend-helpers.js');
 
-test('v1.2.0 Parity 1: store & backend hotkeys include toggleDraw and settings defaults', () => {
+test('v1.2.1 Parity 1: store & backend hotkeys include toggleDraw and settings defaults', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qc-v120-'));
   try {
     const ls = new store.LocalStore(tmpDir, tmpDir);
@@ -19,7 +19,7 @@ test('v1.2.0 Parity 1: store & backend hotkeys include toggleDraw and settings d
 
     if (fs.existsSync(backendHelpersPath)) {
       const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-      assert.equal(pkg.version, '1.2.0');
+      assert.equal(pkg.version, '1.2.1');
       assert.equal(store.DEFAULT_HOTKEYS.toggleDraw, 'CommandOrControl+Shift+D');
       assert.equal(def.hotkeys.toggleDraw, 'CommandOrControl+Shift+D');
       assert.equal(def.silenceThresholdSec, 1.5);
@@ -46,7 +46,7 @@ test('v1.2.0 Parity 1: store & backend hotkeys include toggleDraw and settings d
   }
 });
 
-test('v1.2.0 Parity 2: Compact controlbar & dedicated annotator.html bottom toolbar with 4 color swatches', () => {
+test('v1.2.1 Parity 2: Compact controlbar & dedicated annotator.html bottom toolbar with 4 color swatches', () => {
   const cbHtml = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'controlbar.html'), 'utf8');
   assert.match(cbHtml, /id="drawBtn"/);
   assert.match(cbHtml, /title="Draw on screen"/);
@@ -62,7 +62,7 @@ test('v1.2.0 Parity 2: Compact controlbar & dedicated annotator.html bottom tool
   assert.match(annHtml, /id="doneDrawBtn"/);
 });
 
-test('v1.2.0 Parity 3: Home welcome banner, live filename preview, Editor Set In/Out & Copy path, Library Sync & Refresh, Settings & Capability IDs', () => {
+test('v1.2.1 Parity 3: Home welcome banner, live filename preview, Editor Set In/Out & Copy path, Library Sync & Refresh, Settings & Capability IDs', () => {
   const indexHtml = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'index.html'), 'utf8');
   const requiredIds = [
     'welcomeBanner',
@@ -83,14 +83,14 @@ test('v1.2.0 Parity 3: Home welcome banner, live filename preview, Editor Set In
   for (const id of requiredIds) {
     assert.match(indexHtml, new RegExp(`id="${id}"`), `index.html must contain #${id}`);
   }
-  assert.match(indexHtml, /QuickCast v1\.2\.0/);
+  assert.match(indexHtml, /QuickCast v1\.2\.1/);
   assert.match(indexHtml, /connect-src 'none'/);
   assert.match(indexHtml, /data-hotkey-display="pauseResume"/);
   assert.match(indexHtml, /data-hotkey-display="chapterMarker"/);
   assert.match(indexHtml, /data-hotkey-display="toggleDraw"/);
 });
 
-test('v1.2.0 Parity 4: DESIGN.md present and zero literal hex colors outside tokens.css', () => {
+test('v1.2.1 Parity 4: DESIGN.md present and zero literal hex colors outside tokens.css', () => {
   assert.ok(fs.existsSync(path.join(ROOT, 'DESIGN.md')), 'DESIGN.md must exist');
   const filesToCheck = ['styles.css', 'index.html', 'controlbar.html'];
   for (const f of filesToCheck) {
@@ -100,4 +100,6 @@ test('v1.2.0 Parity 4: DESIGN.md present and zero literal hex colors outside tok
   }
   const stylesCss = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'styles.css'), 'utf8');
   assert.match(stylesCss, /body\[data-platform="darwin"\]\s+\.app-header\s*\{[^}]*padding-left:\s*88px/);
+  assert.match(stylesCss, /\.modal-card\s*>\s*\*\s*\{[^}]*flex-shrink:\s*0/);
+  assert.match(stylesCss, /\.ruled-list\s*\{[^}]*flex-shrink:\s*0/);
 });

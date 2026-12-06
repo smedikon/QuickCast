@@ -491,8 +491,8 @@
           <div>
             <div style="font-weight:600;">Screen Recording <span id="permScreenBadge" class="perm-badge missing">Checking...</span></div>
             <div class="helper-text" style="margin-top:3px;">
-              Granted in <strong>System Settings / Privacy &amp; Security / Screen Recording</strong>.
-              macOS may require quitting and reopening QuickCast after enabling this toggle.
+              Granted in <strong>System Settings / Privacy &amp; Security / Screen &amp; System Audio Recording</strong>.
+              If QuickCast isn't listed automatically, click <strong>+</strong> to add <strong>QuickCast.app</strong> from Applications, then quit and reopen QuickCast.
             </div>
           </div>
           <div class="row-inline">
@@ -526,6 +526,12 @@
             <button id="permMicOpenBtn" class="btn-sm btn-primary">Open Settings</button>
           </div>
         </div>
+      </div>
+
+      <div id="permScreenHelpBanner" class="info-banner hidden">
+        <span>
+          In <strong>System Settings → Privacy &amp; Security → Screen &amp; System Audio Recording</strong>, toggle <strong>QuickCast</strong> on. If it isn't in the list, click <strong>+</strong> and select <strong>QuickCast.app</strong> from Applications, then return here.
+        </span>
       </div>
 
       <div id="relaunchBanner" class="info-banner amber hidden">
@@ -707,15 +713,15 @@
         </div>
       </div>
 
-      <div class="row-inline" style="justify-content:space-between;">
+      <div class="modal-footer">
         <div class="row-inline">
           <button id="setOpenPermissionsBtn">Check macOS permissions…</button>
           <button id="setShowWelcomeBtn" type="button">Show welcome guide</button>
           <button id="setCheckUpdatesBtn" type="button">Check for updates</button>
           <span id="setUpdateStatus" class="helper-text"></span>
         </div>
-        <div class="row-inline">
-          <span id="settingsVersionLabel" class="helper-text mono-readout">QuickCast v1.2.0</span>
+        <div class="row-inline modal-footer-end">
+          <span id="settingsVersionLabel" class="helper-text mono-readout">QuickCast v1.2.1</span>
           <button id="setCloseBtn" class="btn-primary">Done</button>
         </div>
       </div>

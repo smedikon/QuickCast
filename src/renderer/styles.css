@@ -1389,6 +1389,9 @@ body[data-platform="darwin"] .app-header {
   max-width: 620px;
   max-height: 88vh;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-rule-2) transparent;
   background: var(--color-paper-2);
   border: var(--rule-hair) solid var(--color-rule-2);
   border-radius: var(--radius-panel);
@@ -1397,6 +1400,42 @@ body[data-platform="darwin"] .app-header {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+
+.modal-card > * {
+  flex-shrink: 0;
+}
+
+.modal-card::-webkit-scrollbar,
+.app-shell::-webkit-scrollbar,
+.sources-well::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.modal-card::-webkit-scrollbar-track,
+.app-shell::-webkit-scrollbar-track,
+.sources-well::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.modal-card::-webkit-scrollbar-thumb,
+.app-shell::-webkit-scrollbar-thumb,
+.sources-well::-webkit-scrollbar-thumb {
+  background: var(--color-rule-2);
+  border-radius: var(--radius-round);
+}
+
+.modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.modal-footer-end {
+  margin-left: auto;
 }
 
 .modal-title {
@@ -1419,6 +1458,7 @@ body[data-platform="darwin"] .app-header {
   border: var(--rule-hair) solid var(--color-rule);
   border-radius: var(--radius-control);
   overflow: hidden;
+  flex-shrink: 0;
 }
 
 .perm-row {

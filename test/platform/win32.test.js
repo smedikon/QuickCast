@@ -92,3 +92,17 @@ test('win32: C# InputOverlayHelper normalizes key combos, includes screen x/y co
   const key = win32.normalizeWin32InputEvent({ type: 'key', combo: 'Ctrl+Shift+R' });
   assert.deepEqual(key, { type: 'key', label: 'Ctrl+Shift+R' });
 });
+
+test('win32: openPermissionSettings opens ms-settings privacy URLs for camera and microphone', async () => {
+  const opened = [];
+  const mockShell = {
+    async openExternal(url) {
+      opened.push(url);
+    }
+  };
+  assert.deepEqual(await win32.openPermissionSettings('camera', { shell: mockShell }), { ok: true });
+  assert.deepEqual(await win32.openPermissionSettings('microphone', { shell: mockShell }), { ok: true });
+  assert.deepEqual(await win32.openPermissionSettings('screen', { shell: mockShell }), { ok: true });
+  assert.deepEqual(await win32.openPermissionSettings('camera', {}), { ok: true });
+  assert.deepEqual(opened, ['ms-settings:privacy-webcam', 'ms-settings:privacy-microphone']);
+});

@@ -139,7 +139,7 @@ async function checkPermissions(ctx = {}) {
   const preflightOk =
     typeof ctx.checkScreenPreflight === 'function'
       ? await ctx.checkScreenPreflight()
-      : await checkScreenPermissionPreflight();
+      : screenStatus === 'granted';
 
   let testCaptureOk = false;
   if (desktopCapturer && typeof desktopCapturer.getSources === 'function') {
@@ -182,12 +182,14 @@ async function requestPermission(kind, ctx = {}) {
   } else if (kind === 'accessibility' && sysPrefs) {
     sysPrefs.isTrustedAccessibilityClient(true);
   } else if (kind === 'screen') {
-    await requestScreenPermissionPreflight();
     if (desktopCapturer && typeof desktopCapturer.getSources === 'function') {
       try {
-        await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 16, height: 16 } });
+        await desktopCapturer.getSources({
+          types: ['screen', 'window'],
+          thumbnailSize: { width: 160, height: 90 }
+        });
       } catch {
-        // triggers macOS TCC prompt
+        // triggers macOS TCC registration for QuickCast.app
       }
     }
   }

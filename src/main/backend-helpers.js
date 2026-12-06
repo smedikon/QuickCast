@@ -315,7 +315,7 @@ async function checkForUpdates({
     const resp = await fetchImpl(apiUrl, {
       headers: {
         Accept: 'application/vnd.github+json',
-        'User-Agent': `QuickCast/${currentVersion || '1.2.0'}`
+        'User-Agent': `QuickCast/${currentVersion || '1.2.1'}`
       },
       signal: controller.signal
     });
@@ -437,6 +437,31 @@ function registerHotkeysWithRegistry(hotkeys, registry, onAction) {
     chapterMarker: String((hotkeys && hotkeys.chapterMarker) || '').trim(),
     toggleDraw: String((hotkeys && hotkeys.toggleDraw) || '').trim()
   };
+
+  // Reject duplicate accelerators assigned to two different QuickCast actions
+  const seen = new Map();
+  const dupAccels = [];
+  for (const [key] of HOTKEY_ACTIONS) {
+    const accel = normalized[key];
+    if (!accel) continue;
+    const normKey = accel.toLowerCase();
+    if (seen.has(normKey)) {
+      const firstKey = seen.get(normKey);
+      if (!conflicts.includes(firstKey)) conflicts.push(firstKey);
+      if (!conflicts.includes(key)) conflicts.push(key);
+      if (!dupAccels.includes(accel)) dupAccels.push(accel);
+    } else {
+      seen.set(normKey, key);
+    }
+  }
+  if (conflicts.length > 0) {
+    return {
+      ok: false,
+      hotkeys: normalized,
+      conflicts,
+      error: `Shortcut already assigned to another QuickCast action: ${dupAccels.join(', ')}`
+    };
+  }
 
   for (const [key, action] of HOTKEY_ACTIONS) {
     const accel = normalized[key];

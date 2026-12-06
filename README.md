@@ -1,6 +1,6 @@
 # QuickCast — Free, Local Screen & Camera Recorder
 
-**QuickCast** (`v1.2.0`) is a free, open-source, 100% local desktop screen and camera recorder for **macOS 13+** (Universal Apple silicon + Intel) and **Windows 10 / 11 (x64)**. Record bug reports, product demos, and walkthroughs with a custom region selector, live camera bubble preview, on-screen drawing annotations (4 colors + Laser Fade), customizable global hotkeys, 60 fps hardware-accelerated capture, and a built-in non-destructive MP4 and GIF editor.
+**QuickCast** (`v1.2.1`) is a free, open-source, 100% local desktop screen and camera recorder for **macOS 13+** (Universal Apple silicon + Intel) and **Windows 10 / 11 (x64)**. Record bug reports, product demos, and walkthroughs with a custom region selector, live camera bubble preview, on-screen drawing annotations (4 colors + Laser Fade), customizable global hotkeys, 60 fps hardware-accelerated capture, and a built-in non-destructive MP4 and GIF editor.
 
 No accounts, no cloud uploads, no telemetry, and zero network calls — everything stays on your machine.
 
@@ -8,14 +8,14 @@ No accounts, no cloud uploads, no telemetry, and zero network calls — everythi
 
 ## Downloads & Documentation
 
-### 1-Click Direct Downloads (`v1.2.0`)
+### 1-Click Direct Downloads (`v1.2.1`)
 
 | Platform | Installer / Archive | Notes |
 | :--- | :--- | :--- |
-| **macOS 13+ (Universal)** | **[`QuickCast-1.2.0-universal.dmg`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.0-universal.dmg)** | Apple silicon + Intel disk image |
-| **macOS 13+ (Universal)** | **[`QuickCast-1.2.0-universal.zip`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.0-universal.zip)** | Universal `.app` zip archive |
-| **Windows 10 / 11 (x64)** | **[`QuickCast-Setup-1.2.0.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.0.exe)** | Per-user NSIS installer (no admin required) |
-| **Windows 10 / 11 (x64)** | **[`QuickCast-Portable-1.2.0.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.2.0.exe)** | Single-file portable executable |
+| **macOS 13+ (Universal)** | **[`QuickCast-1.2.1-universal.dmg`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.1-universal.dmg)** | Apple silicon + Intel disk image |
+| **macOS 13+ (Universal)** | **[`QuickCast-1.2.1-universal.zip`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.1-universal.zip)** | Universal `.app` zip archive |
+| **Windows 10 / 11 (x64)** | **[`QuickCast-Setup-1.2.1.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.1.exe)** | Per-user NSIS installer (no admin required) |
+| **Windows 10 / 11 (x64)** | **[`QuickCast-Portable-1.2.1.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.2.1.exe)** | Single-file portable executable |
 
 - **[Live Website & Interactive Docs](https://smedikon.github.io/QuickCast/)** — auto-detects macOS/Windows, 1-click downloads, install commands, interactive workbench preview, and workflows
 - **[Full User Guide (`docs/DOCUMENTATION.md`)](docs/DOCUMENTATION.md)** — macOS & Windows screenshots, architecture and workflow diagrams, permissions & SmartScreen setup, and usage playbooks
@@ -23,7 +23,7 @@ No accounts, no cloud uploads, no telemetry, and zero network calls — everythi
 
 ---
 
-## What's New in v1.2.0
+## What's New in v1.2.1
 
 1. **Unified macOS & Windows Codebase**: One cross-platform Electron architecture with OS-native capture, audio, hardware encoding, and clipboard bridges.
 2. **Custom Region Capture**: Choose **Full Display**, **App Window**, or **Region** on the capture deck to drag-select any area of your screen with live width and height dimensions (`Esc` to cancel, Enter or mouse release to confirm).
@@ -71,7 +71,7 @@ No accounts, no cloud uploads, no telemetry, and zero network calls — everythi
 
 ### macOS 13+ (Apple silicon & Intel)
 
-- **Direct Download**: Download [`QuickCast-1.2.0-universal.dmg`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.0-universal.dmg) or [`QuickCast-1.2.0-universal.zip`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.0-universal.zip) and move **QuickCast.app** into **Applications**.
+- **Direct Download**: Download [`QuickCast-1.2.1-universal.dmg`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.1-universal.dmg) or [`QuickCast-1.2.1-universal.zip`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.1-universal.zip) and move **QuickCast.app** into **Applications**.
 - **Homebrew Cask**:
   ```bash
   brew tap smedikon/tap
@@ -86,11 +86,11 @@ No accounts, no cloud uploads, no telemetry, and zero network calls — everythi
 
 ### Windows 10 / 11 (x64)
 
-- **NSIS Installer (Recommended)**: Download [`QuickCast-Setup-1.2.0.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.0.exe) — installs per-user without admin rights.
-- **Portable**: Download [`QuickCast-Portable-1.2.0.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.2.0.exe) — runs directly with no installation.
+- **NSIS Installer (Recommended)**: Download [`QuickCast-Setup-1.2.1.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.1.exe) — installs per-user without admin rights.
+- **Portable**: Download [`QuickCast-Portable-1.2.1.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.2.1.exe) — runs directly with no installation.
 - **PowerShell**:
   ```powershell
-  curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.0.exe; .\QuickCast-Setup-1.2.0.exe
+  curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.1.exe; .\QuickCast-Setup-1.2.1.exe
   ```
 - **SmartScreen Note**: Unsigned open-source builds may show Windows SmartScreen on first launch; click **More info → Run anyway** or verify with `SHA256SUMS.txt`. System audio uses native **WASAPI loopback** with no extra drivers required.
 

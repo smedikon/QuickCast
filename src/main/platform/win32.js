@@ -287,7 +287,16 @@ async function requestPermission() {
   return { ok: true };
 }
 
-async function openPermissionSettings() {
+const WIN32_PERMISSION_SETTINGS_URLS = {
+  camera: 'ms-settings:privacy-webcam',
+  microphone: 'ms-settings:privacy-microphone'
+};
+
+async function openPermissionSettings(kind, ctx = {}) {
+  const url = WIN32_PERMISSION_SETTINGS_URLS[kind];
+  if (url && ctx.shell && typeof ctx.shell.openExternal === 'function') {
+    await ctx.shell.openExternal(url);
+  }
   return { ok: true };
 }
 

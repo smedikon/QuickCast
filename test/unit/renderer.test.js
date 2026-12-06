@@ -173,6 +173,10 @@ function createDomSandbox() {
       windowListeners[ev] = windowListeners[ev] || [];
       windowListeners[ev].push(cb);
     },
+    removeEventListener: (ev, cb) => {
+      if (!windowListeners[ev]) return;
+      windowListeners[ev] = windowListeners[ev].filter((fn) => fn !== cb);
+    },
     dispatchEvent: async (ev) => {
       const eventObj = typeof ev === 'string' ? { type: ev } : ev;
       eventObj.preventDefault = eventObj.preventDefault || (() => {});
@@ -1351,4 +1355,286 @@ test('v1.2.0 RecorderEngine: supports normalized click coords, key combo fallbac
   assert.equal(sysRes.mode, 'unavailable');
   assert.match(sysRes.notice, /WASAPI loopback/);
   assert.equal(preparedPayload, null);
+});
+
+test('v1.2.1 Permissions UI: granted rows disable Request button, missing screen Request probes desktop stream and shows help', async () => {
+  const { windowObj, document, getEl } = createDomSandbox();
+  document.body = { dataset: {} };
+  getEl('permScreenHelpBanner').classList.add('hidden');
+  const calls = [];
+  let stoppedTracks = 0;
+  let currentPerms = {
+    screen: { status: 'denied', granted: false, needsRelaunch: false },
+    camera: { status: 'granted', granted: true },
+    microphone: { status: 'granted', granted: true }
+  };
+
+  const api = {
+    getBootstrap: async () => ({
+      platform: 'darwin',
+      version: '1.2.0',
+      capabilities: {
+        needsPermissionsFlow: true,
+        hasMenuBarToggle: true,
+        fileManagerLabel: 'Reveal in Finder',
+        hardwareEncoderLabel: 'Auto (VideoToolbox)',
+        systemAudioHint: 'Uses native macOS system audio capture (or BlackHole if installed).'
+      },
+      settings: {
+        saveFolder: '/tmp/QC',
+        defaultQuality: '1080p',
+        fps: 30,
+        encoderMode: 'auto',
+        silenceThresholdSec: 1.5,
+        bubbleSize: 'M',
+        bubbleCorner: 'bottom-right',
+        menuBarIcon: false,
+        countdown: false,
+        computerAudioDefault: false,
+        firstRunCompleted: true,
+        hotkeys: {
+          startStop: 'CommandOrControl+Shift+R',
+          pauseResume: 'CommandOrControl+Shift+P',
+          chapterMarker: 'CommandOrControl+Shift+M',
+          toggleDraw: 'CommandOrControl+Shift+D'
+        },
+        lastUsed: { captureMode: 'screen', sourceId: 'screen:1', quality: '1080p' }
+      },
+      presets: [],
+      library: [],
+      permissions: currentPerms
+    }),
+    getPermissionsStatus: async () => currentPerms,
+    requestPermission: async (kind) => {
+      calls.push(['requestPermission', kind]);
+      return currentPerms;
+    },
+    openPermissionSettings: async (kind) => {
+      calls.push(['openPermissionSettings', kind]);
+      return true;
+    },
+    checkSystemAudioSupport: async () => ({ nativeLoopbackSupported: true, mode: 'sck' }),
+    getDisplays: async () => [{ id: '1', isPrimary: true, bounds: { x: 0, y: 0, width: 1920, height: 1080 } }],
+    getDesktopSources: async (types) => {
+      calls.push(['getDesktopSources', types]);
+      return [{ id: 'screen:1:0', name: 'Main Display', display_id: '1' }];
+    },
+    updateSettings: async (patch) => ({
+      saveFolder: '/tmp/QC',
+      defaultQuality: '1080p',
+      fps: 30,
+      encoderMode: 'auto',
+      silenceThresholdSec: 1.5,
+      bubbleSize: 'M',
+      bubbleCorner: 'bottom-right',
+      menuBarIcon: false,
+      countdown: false,
+      computerAudioDefault: false,
+      firstRunCompleted: true,
+      hotkeys: {
+        startStop: 'CommandOrControl+Shift+R',
+        pauseResume: 'CommandOrControl+Shift+P',
+        chapterMarker: 'CommandOrControl+Shift+M',
+        toggleDraw: 'CommandOrControl+Shift+D'
+      },
+      lastUsed: { captureMode: 'screen', sourceId: 'screen:1', quality: '1080p' },
+      ...patch
+    }),
+    listLibrary: async () => [],
+    checkRecoverableRecordings: async () => [],
+    setRecordingState: async () => {},
+    onProgress: () => () => {},
+    onControlCommand: () => () => {},
+    onOpenSettings: () => () => {},
+    onOpenPermissions: () => () => {}
+  };
+
+  class StubRecorderEngine {
+    constructor() { this.state = 'idle'; this.onStateChange = () => {}; this.onElapsed = () => {}; this.onNotice = () => {}; this.onAudioWarning = () => {}; }
+  }
+  class StubEditor {
+    pause() {}
+    hasUnsavedEdits() { return false; }
+  }
+
+  const ctx = {
+    window: windowObj,
+    document,
+    navigator: {
+      mediaDevices: {
+        enumerateDevices: async () => [],
+        getUserMedia: async (constraints) => {
+          calls.push(['getUserMedia', constraints]);
+          return {
+            getTracks: () => [{ stop: () => { stoppedTracks += 1; } }]
+          };
+        }
+      }
+    },
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    Date,
+    Math,
+    URL,
+    Blob,
+    console
+  };
+  windowObj.quickcast = api;
+  ctx.RecorderEngine = StubRecorderEngine;
+  ctx.QuickCastEditor = StubEditor;
+  windowObj.RecorderEngine = StubRecorderEngine;
+  windowObj.QuickCastEditor = StubEditor;
+
+  vm.runInNewContext(readRenderer('app.js'), ctx);
+  await windowObj.dispatchEvent('DOMContentLoaded');
+
+  // Granted camera/mic rows should show disabled "Granted" button, missing screen should show primary "Request"
+  assert.equal(getEl('permCameraRequestBtn').disabled, true);
+  assert.equal(getEl('permCameraRequestBtn').textContent, 'Granted');
+  assert.equal(getEl('permCameraOpenBtn').classList.contains('btn-primary'), false);
+  assert.equal(getEl('permScreenRequestBtn').disabled, false);
+  assert.equal(getEl('permScreenRequestBtn').textContent, 'Request');
+  assert.equal(getEl('permScreenRequestBtn').classList.contains('btn-primary'), true);
+
+  await getEl('permScreenRequestBtn').dispatchEvent('click');
+
+  assert.equal(calls.some((c) => c[0] === 'requestPermission' && c[1] === 'screen'), true);
+  assert.equal(calls.some((c) => c[0] === 'getUserMedia' && c[1].video && c[1].video.mandatory.chromeMediaSource === 'desktop'), true);
+  assert.equal(stoppedTracks, 1);
+  assert.equal(calls.some((c) => c[0] === 'openPermissionSettings' && c[1] === 'screen'), true);
+  assert.equal(getEl('permScreenHelpBanner').classList.contains('hidden'), false);
+});
+
+test('v1.2.1 Global Hotkeys: captures ev.code cleanly (Option/Shift safe) and cleans up listener when Settings closes', async () => {
+  const { windowObj, document, getEl } = createDomSandbox();
+  document.body = { dataset: {} };
+  const updatedHotkeys = [];
+  const hkStartBtn = createMockElement101('button', 'hotkeyStartStopBtn');
+  hkStartBtn.dataset.hotkeyAction = 'startStop';
+  const hkPauseBtn = createMockElement101('button', 'hotkeyPauseResumeBtn');
+  hkPauseBtn.dataset.hotkeyAction = 'pauseResume';
+
+  const origQsa = document.querySelectorAll;
+  document.querySelectorAll = (sel) => {
+    if (sel === '[data-hotkey-action]') return [hkStartBtn, hkPauseBtn];
+    return origQsa(sel);
+  };
+
+  const api = {
+    getBootstrap: async () => ({
+      platform: 'darwin',
+      version: '1.2.0',
+      capabilities: { needsPermissionsFlow: true, hasMenuBarToggle: true, fileManagerLabel: 'Reveal in Finder', hardwareEncoderLabel: 'Auto (VideoToolbox)', systemAudioHint: '' },
+      settings: {
+        saveFolder: '/tmp/QC',
+        defaultQuality: '1080p',
+        fps: 30,
+        encoderMode: 'auto',
+        silenceThresholdSec: 1.5,
+        bubbleSize: 'M',
+        bubbleCorner: 'bottom-right',
+        menuBarIcon: false,
+        countdown: false,
+        computerAudioDefault: false,
+        firstRunCompleted: true,
+        hotkeys: {
+          startStop: 'CommandOrControl+Shift+R',
+          pauseResume: 'CommandOrControl+Shift+P',
+          chapterMarker: 'CommandOrControl+Shift+M',
+          toggleDraw: 'CommandOrControl+Shift+D'
+        },
+        lastUsed: { captureMode: 'screen', sourceId: 'screen:1', quality: '1080p' }
+      },
+      presets: [],
+      library: [],
+      permissions: { screen: { granted: true, needsRelaunch: false }, camera: { granted: true }, microphone: { granted: true } }
+    }),
+    getPermissionsStatus: async () => ({ screen: { granted: true, needsRelaunch: false }, camera: { granted: true }, microphone: { granted: true } }),
+    checkSystemAudioSupport: async () => ({ nativeLoopbackSupported: true, mode: 'sck' }),
+    getDisplays: async () => [],
+    getDesktopSources: async () => [],
+    listLibrary: async () => [],
+    checkRecoverableRecordings: async () => [],
+    setRecordingState: async () => {},
+    updateHotkeys: async (hk) => {
+      updatedHotkeys.push(hk);
+      return { ok: true, hotkeys: hk, conflicts: [] };
+    },
+    updateSettings: async (patch) => ({ saveFolder: '/tmp/QC', ...patch }),
+    onProgress: () => () => {},
+    onControlCommand: () => () => {},
+    onOpenSettings: () => () => {},
+    onOpenPermissions: () => () => {}
+  };
+
+  class StubRecorderEngine {
+    constructor() { this.state = 'idle'; this.onStateChange = () => {}; this.onElapsed = () => {}; this.onNotice = () => {}; this.onAudioWarning = () => {}; }
+  }
+  class StubEditor {
+    pause() {}
+    hasUnsavedEdits() { return false; }
+  }
+
+  const ctx = {
+    window: windowObj,
+    document,
+    navigator: { mediaDevices: { enumerateDevices: async () => [] } },
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    Date,
+    Math,
+    URL,
+    Blob,
+    console
+  };
+  windowObj.quickcast = api;
+  ctx.RecorderEngine = StubRecorderEngine;
+  ctx.QuickCastEditor = StubEditor;
+  windowObj.RecorderEngine = StubRecorderEngine;
+  windowObj.QuickCastEditor = StubEditor;
+
+  vm.runInNewContext(readRenderer('app.js'), ctx);
+  await windowObj.dispatchEvent('DOMContentLoaded');
+
+  // Start capture on Start/Stop, press Option+Shift+R (which produces ev.key='‰' on macOS, ev.code='KeyR')
+  await hkStartBtn.dispatchEvent('click');
+  assert.equal(hkStartBtn.classList.contains('capturing'), true);
+
+  await windowObj.dispatchEvent({
+    type: 'keydown',
+    key: '‰',
+    code: 'KeyR',
+    altKey: true,
+    shiftKey: true,
+    metaKey: false,
+    ctrlKey: false,
+    preventDefault: () => {},
+    stopPropagation: () => {}
+  });
+  assert.equal(updatedHotkeys.length, 1);
+  assert.equal(updatedHotkeys[0].startStop, 'Shift+Alt+R');
+  assert.equal(hkStartBtn.classList.contains('capturing'), false);
+
+  // Start capture on Pause/Resume, then close Settings modal -> should cancel capture and NOT update on subsequent keydown
+  await hkPauseBtn.dispatchEvent('click');
+  assert.equal(hkPauseBtn.classList.contains('capturing'), true);
+  await getEl('setCloseBtn').dispatchEvent('click');
+  assert.equal(hkPauseBtn.classList.contains('capturing'), false);
+
+  await windowObj.dispatchEvent({
+    type: 'keydown',
+    key: 'K',
+    code: 'KeyK',
+    metaKey: true,
+    shiftKey: true,
+    altKey: false,
+    ctrlKey: false,
+    preventDefault: () => {},
+    stopPropagation: () => {}
+  });
+  assert.equal(updatedHotkeys.length, 1);
 });

@@ -1,4 +1,4 @@
-# QuickCast — User & Architecture Guide (`v1.2.0`)
+# QuickCast — User & Architecture Guide (`v1.2.1`)
 
 > **100% Local, Zero-Network Screen & Camera Recorder for macOS 13+ & Windows 10/11**  
 > Universal macOS (`Apple silicon` + `Intel`) & Windows `x64` · 30 fps & 60 fps · Hardware Encoding (`VideoToolbox` / `NVENC·QSV·AMF`) · Non-destructive MP4 & GIF Editor  
@@ -10,7 +10,7 @@
 1. [Visual Interface Tour](#1-visual-interface-tour)
 2. [Local Capture & Editing Pipeline](#2-local-capture--editing-pipeline)
 3. [Installation & Platform Setup](#3-installation--platform-setup)
-4. [v1.2.0 Feature Reference](#4-v120-feature-reference)
+4. [v1.2.1 Feature Reference](#4-v121-feature-reference)
 5. [5 Practical Workflows](#5-5-practical-workflows)
 6. [Quick Reference & Output Specs](#6-quick-reference--output-specs)
 7. [Keyboard Shortcuts & Troubleshooting](#7-keyboard-shortcuts--troubleshooting)
@@ -74,12 +74,12 @@ Everything runs locally on your machine—no external cloud servers, no telemetr
 
 ## 3. Installation & Platform Setup
 
-### 1-Click Direct Downloads (`v1.2.0`)
+### 1-Click Direct Downloads (`v1.2.1`)
 
-- **macOS Universal `.dmg`**: [`QuickCast-1.2.0-universal.dmg`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.0-universal.dmg)
-- **macOS Universal `.zip`**: [`QuickCast-1.2.0-universal.zip`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.0-universal.zip)
-- **Windows Setup `.exe` (NSIS per-user)**: [`QuickCast-Setup-1.2.0.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.0.exe)
-- **Windows Portable `.exe`**: [`QuickCast-Portable-1.2.0.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.2.0.exe)
+- **macOS Universal `.dmg`**: [`QuickCast-1.2.1-universal.dmg`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.1-universal.dmg)
+- **macOS Universal `.zip`**: [`QuickCast-1.2.1-universal.zip`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.1-universal.zip)
+- **Windows Setup `.exe` (NSIS per-user)**: [`QuickCast-Setup-1.2.1.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.1.exe)
+- **Windows Portable `.exe`**: [`QuickCast-Portable-1.2.1.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.2.1.exe)
 
 ### macOS: Homebrew, Shell Script & Permissions
 
@@ -103,7 +103,7 @@ curl -fsSL https://raw.githubusercontent.com/smedikon/QuickCast/main/install.sh 
 ### Windows: PowerShell, SmartScreen & WASAPI Audio
 
 ```powershell
-curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.0.exe; .\QuickCast-Setup-1.2.0.exe
+curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.1.exe; .\QuickCast-Setup-1.2.1.exe
 ```
 
 - **SmartScreen**: Unsigned open-source builds may trigger Windows SmartScreen on first launch; click **More info → Run anyway** or verify checksums against `SHA256SUMS.txt`.
@@ -111,7 +111,7 @@ curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/Quic
 
 ---
 
-## 4. v1.2.0 Feature Reference
+## 4. v1.2.1 Feature Reference
 
 - **Unified Cross-Platform Architecture**: Shared Electron capture, compositor, editor, and FFmpeg pipeline with OS-native bridges (`quickcast-mac-helper` / `NSPasteboard` / `VideoToolbox` on macOS; `WASAPI` / `FileDropList` / `NVENC·QSV·AMF` on Windows).
 - **Custom Region Capture**: Select **Region** in the capture source picker to drag-select any screen area with live `W x H` dimensions (`Esc` to cancel, `Enter` or mouse release to confirm).
@@ -155,7 +155,7 @@ curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/Quic
 
 ## 6. Quick Reference & Output Specs
 
-| Capability | QuickCast v1.2.0 Specification |
+| Capability | QuickCast v1.2.1 Specification |
 | :--- | :--- |
 | **Supported OS** | macOS 13+ (Universal Apple silicon + Intel) · Windows 10 / 11 (x64) |
 | **Output Format** | MP4 (H.264 + AAC 48 kHz, `30 fps` or `60 fps`, fast-start web playback) |

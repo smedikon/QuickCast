@@ -3,7 +3,7 @@
 
   let state = {
     platform: 'darwin',
-    version: '1.2.0',
+    version: '1.2.1',
     capabilities: {
       needsPermissionsFlow: true,
       hasMenuBarToggle: true,
@@ -100,6 +100,26 @@
     editor.loadRecording(entry);
   }
 
+  function syncPermButtons(reqId, openId, granted) {
+    const reqBtn = document.getElementById(reqId);
+    const openBtn = document.getElementById(openId);
+    if (reqBtn) {
+      reqBtn.disabled = Boolean(granted);
+      reqBtn.textContent = granted ? 'Granted' : 'Request';
+      reqBtn.classList.toggle('btn-primary', !granted);
+    }
+    if (openBtn) {
+      openBtn.classList.toggle('btn-primary', false);
+    }
+  }
+
+  function resetModalScroll(modalId) {
+    const modal = document.getElementById(modalId);
+    if (!modal || typeof modal.querySelector !== 'function') return;
+    const card = modal.querySelector('.modal-card');
+    if (card) card.scrollTop = 0;
+  }
+
   // Permissions rendering
   function renderPermissions(perms) {
     state.permissions = perms;
@@ -111,6 +131,15 @@
     setBadge('permScreenBadge', perms.screen.granted);
     setBadge('permCameraBadge', perms.camera.granted);
     setBadge('permMicBadge', perms.microphone.granted);
+
+    syncPermButtons('permScreenRequestBtn', 'permScreenOpenBtn', perms.screen.granted);
+    syncPermButtons('permCameraRequestBtn', 'permCameraOpenBtn', perms.camera.granted);
+    syncPermButtons('permMicRequestBtn', 'permMicOpenBtn', perms.microphone.granted);
+
+    const helpBanner = document.getElementById('permScreenHelpBanner');
+    if (helpBanner && perms.screen.granted) {
+      helpBanner.classList.add('hidden');
+    }
 
     const relaunchBanner = document.getElementById('relaunchBanner');
     relaunchBanner.classList.toggle('hidden', !perms.screen.needsRelaunch);
@@ -1055,6 +1084,7 @@
     syncHotkeyLabels();
     updateSystemAudioHints();
     document.getElementById('settingsModal').classList.remove('hidden');
+    resetModalScroll('settingsModal');
   }
 
   function wireUIEvents() {
@@ -1263,15 +1293,73 @@
       editor.pause();
       await refreshPermissions();
       document.getElementById('permissionsModal').classList.remove('hidden');
+      resetModalScroll('permissionsModal');
     });
     document.getElementById('permBannerFixBtn').addEventListener('click', async () => {
       await refreshPermissions();
       document.getElementById('permissionsModal').classList.remove('hidden');
+      resetModalScroll('permissionsModal');
     });
+    async function probeScreenCaptureRegistration() {
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') return;
+      let stream = null;
+      try {
+        const sources = await api.getDesktopSources(['screen']);
+        const src = Array.isArray(sources) && sources[0];
+        if (!src || !src.id) return;
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            mandatory: {
+              chromeMediaSource: 'desktop',
+              chromeMediaSourceId: src.id,
+              maxWidth: 64,
+              maxHeight: 36
+            }
+          }
+        });
+      } catch {
+        // Expected when Screen Recording is not yet granted; still registers QuickCast.app in macOS TCC
+      } finally {
+        if (stream && typeof stream.getTracks === 'function') {
+          stream.getTracks().forEach((t) => t.stop());
+        }
+      }
+    }
+
+    let screenRequestInFlight = false;
     document.getElementById('permScreenRequestBtn').addEventListener('click', async () => {
-      renderPermissions(await api.requestPermission('screen'));
+      if (screenRequestInFlight) return;
+      screenRequestInFlight = true;
+      const btn = document.getElementById('permScreenRequestBtn');
+      btn.disabled = true;
+      try {
+        let perms = await api.requestPermission('screen');
+        if (!perms.screen.granted && !perms.screen.needsRelaunch) {
+          await probeScreenCaptureRegistration();
+          perms = await refreshPermissions();
+        } else {
+          renderPermissions(perms);
+        }
+        if (!perms.screen.granted && !perms.screen.needsRelaunch) {
+          await api.openPermissionSettings('screen');
+          const helpBanner = document.getElementById('permScreenHelpBanner');
+          if (helpBanner) helpBanner.classList.remove('hidden');
+        }
+      } finally {
+        screenRequestInFlight = false;
+        if (state.permissions && !state.permissions.screen.granted) {
+          btn.disabled = false;
+        }
+      }
     });
     document.getElementById('permScreenOpenBtn').addEventListener('click', () => api.openPermissionSettings('screen'));
+    window.addEventListener('focus', () => {
+      const modal = document.getElementById('permissionsModal');
+      if (state.capabilities.needsPermissionsFlow && modal && !modal.classList.contains('hidden')) {
+        refreshPermissions().catch(() => {});
+      }
+    });
     document.getElementById('permCameraRequestBtn').addEventListener('click', async () => {
       renderPermissions(await api.requestPermission('camera'));
       await populateMediaDevices();
@@ -1356,9 +1444,51 @@
         if (edSil) edSil.value = String(val);
       });
     }
+    let activeHotkeyCleanup = null;
+    function cancelHotkeyCapture() {
+      if (typeof activeHotkeyCleanup === 'function') {
+        activeHotkeyCleanup();
+        activeHotkeyCleanup = null;
+      }
+    }
+
+    function keyEventToAccelerator(ev) {
+      const code = String(ev.code || '');
+      if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+      if (/^Digit[0-9]$/.test(code)) return code.slice(5);
+      if (/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) return code;
+      const codeMap = {
+        Space: 'Space',
+        ArrowUp: 'Up',
+        ArrowDown: 'Down',
+        ArrowLeft: 'Left',
+        ArrowRight: 'Right',
+        Backspace: 'Backspace',
+        Delete: 'Delete',
+        Tab: 'Tab',
+        Enter: 'Return',
+        Minus: '-',
+        Equal: '=',
+        BracketLeft: '[',
+        BracketRight: ']',
+        Backslash: '\\',
+        Semicolon: ';',
+        Quote: "'",
+        Comma: ',',
+        Period: '.',
+        Slash: '/',
+        Backquote: '`'
+      };
+      if (codeMap[code]) return codeMap[code];
+      const key = String(ev.key || '');
+      if (!key || ['Meta', 'Shift', 'Control', 'Alt'].includes(key)) return '';
+      return key.length === 1 ? key.toUpperCase() : key;
+    }
+
     const setShowWelcomeBtn = document.getElementById('setShowWelcomeBtn');
     if (setShowWelcomeBtn) {
       setShowWelcomeBtn.addEventListener('click', async () => {
+        cancelHotkeyCapture();
         state.settings = await api.updateSettings({ welcomeDismissed: false });
         syncWelcomeBanner();
         document.getElementById('settingsModal').classList.add('hidden');
@@ -1369,19 +1499,24 @@
     // Customizable Global Hotkeys
     document.querySelectorAll('[data-hotkey-action]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        cancelHotkeyCapture();
         const action = btn.dataset.hotkeyAction;
         btn.classList.add('capturing');
         btn.textContent = 'Press keys…';
         const errNote = document.getElementById('hotkeysErrorNote');
         if (errNote) errNote.classList.add('hidden');
 
+        const cleanup = () => {
+          window.removeEventListener('keydown', onKey, true);
+          btn.classList.remove('capturing');
+          syncHotkeyLabels();
+        };
+
         const onKey = async (ev) => {
           ev.preventDefault();
           ev.stopPropagation();
           if (ev.key === 'Escape') {
-            window.removeEventListener('keydown', onKey, true);
-            btn.classList.remove('capturing');
-            syncHotkeyLabels();
+            cancelHotkeyCapture();
             return;
           }
           if (['Meta', 'Shift', 'Control', 'Alt'].includes(ev.key)) return;
@@ -1391,10 +1526,11 @@
           if (ev.altKey) mods.push('Alt');
           if (mods.length === 0) return;
 
-          const keyName = ev.key.length === 1 ? ev.key.toUpperCase() : ev.key;
+          const keyName = keyEventToAccelerator(ev);
+          if (!keyName) return;
           const accel = `${mods.join('+')}+${keyName}`;
-          window.removeEventListener('keydown', onKey, true);
-          btn.classList.remove('capturing');
+          activeHotkeyCleanup = null;
+          cleanup();
 
           if (typeof api.updateHotkeys === 'function') {
             const next = { ...(state.settings.hotkeys || {}), [action]: accel };
@@ -1412,6 +1548,7 @@
             }
           }
         };
+        activeHotkeyCleanup = cleanup;
         window.addEventListener('keydown', onKey, true);
       });
     });
@@ -1419,6 +1556,7 @@
     const resetHotkeysBtn = document.getElementById('resetHotkeysBtn');
     if (resetHotkeysBtn) {
       resetHotkeysBtn.addEventListener('click', async () => {
+        cancelHotkeyCapture();
         if (typeof api.resetHotkeys === 'function') {
           const res = await api.resetHotkeys();
           if (res && res.hotkeys) {
@@ -1505,9 +1643,11 @@
       state.settings = await api.updateSettings({ computerAudioDefault: e.target.checked });
     });
     document.getElementById('setOpenPermissionsBtn').addEventListener('click', async () => {
+      cancelHotkeyCapture();
       document.getElementById('settingsModal').classList.add('hidden');
       await refreshPermissions();
       document.getElementById('permissionsModal').classList.remove('hidden');
+      resetModalScroll('permissionsModal');
     });
     document.getElementById('setCheckUpdatesBtn').addEventListener('click', async () => {
       const btn = document.getElementById('setCheckUpdatesBtn');
@@ -1523,7 +1663,7 @@
           status.textContent = res.error;
           showToast(res.error);
         } else {
-          status.textContent = `Up to date (v${(res && res.currentVersion) || state.version || '1.2.0'})`;
+          status.textContent = `Up to date (v${(res && res.currentVersion) || state.version || '1.2.1'})`;
           showToast('You are running the latest version.');
         }
       } catch (err) {
@@ -1534,6 +1674,7 @@
       }
     });
     document.getElementById('setCloseBtn').addEventListener('click', () => {
+      cancelHotkeyCapture();
       document.getElementById('settingsModal').classList.add('hidden');
     });
 
@@ -1568,13 +1709,14 @@
     api.onOpenPermissions(async () => {
       await refreshPermissions();
       document.getElementById('permissionsModal').classList.remove('hidden');
+      resetModalScroll('permissionsModal');
     });
   }
 
   async function init() {
     const boot = await api.getBootstrap();
     state.platform = boot.platform || 'darwin';
-    state.version = boot.version || '1.2.0';
+    state.version = boot.version || '1.2.1';
     state.capabilities = Object.assign(
       {
         needsPermissionsFlow: state.platform === 'darwin',

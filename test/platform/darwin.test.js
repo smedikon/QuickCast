@@ -78,3 +78,41 @@ test('darwin: checkSystemAudioSupport returns darwinMajor and sck/blackhole mode
   assert.equal(info.mode, info.darwinMajor >= 23 ? 'sck' : 'blackhole');
   assert.equal(info.supported, info.darwinMajor >= 23);
 });
+
+test('darwin: requestPermission("screen") uses desktopCapturer.getSources in-process instead of spawning helper', async () => {
+  let receivedOpts = null;
+  const res = await darwin.requestPermission('screen', {
+    desktopCapturer: {
+      async getSources(opts) {
+        receivedOpts = opts;
+        return [{ id: 'screen:0', name: 'Display 1' }];
+      }
+    }
+  });
+  assert.deepEqual(res, { ok: true });
+  assert.deepEqual(receivedOpts, {
+    types: ['screen', 'window'],
+    thumbnailSize: { width: 160, height: 90 }
+  });
+});
+
+test('darwin: checkPermissions derives preflightOk from systemPreferences without spawning helper', async () => {
+  const report = await darwin.checkPermissions({
+    systemPreferences: {
+      getMediaAccessStatus(kind) {
+        return kind === 'screen' ? 'granted' : 'not-determined';
+      },
+      isTrustedAccessibilityClient() {
+        return false;
+      }
+    },
+    desktopCapturer: {
+      async getSources() {
+        return [];
+      }
+    }
+  });
+  assert.equal(report.screen.preflightOk, true);
+  assert.equal(report.screen.needsRelaunch, true);
+  assert.equal(report.screen.granted, false);
+});

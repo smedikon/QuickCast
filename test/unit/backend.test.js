@@ -370,3 +370,34 @@ test('8. Store defaults, hotkeys, FFmpeg args, waveform, and Save Folder sync/im
 
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
+
+test('9. registerHotkeysWithRegistry rejects duplicate accelerators across QuickCast actions', () => {
+  const registered = [];
+  let unregisteredCount = 0;
+  const registry = {
+    unregisterAll() {
+      unregisteredCount += 1;
+    },
+    register(acc) {
+      registered.push(acc);
+      return true;
+    }
+  };
+
+  const res = backendHelpers.registerHotkeysWithRegistry(
+    {
+      startStop: 'CommandOrControl+Shift+R',
+      pauseResume: 'commandorcontrol+shift+r',
+      chapterMarker: 'CommandOrControl+Shift+M',
+      toggleDraw: 'CommandOrControl+Shift+D'
+    },
+    registry,
+    () => {}
+  );
+
+  assert.equal(unregisteredCount, 1);
+  assert.equal(res.ok, false);
+  assert.deepEqual(registered, []);
+  assert.ok(res.conflicts.includes('startStop') || res.conflicts.includes('pauseResume'));
+  assert.match(res.error, /already assigned/i);
+});
