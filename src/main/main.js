@@ -1,1358 +1,1683 @@
 'use strict';
 
-const fs = require('fs');
-const path = require('path');
 const {
   app,
   BrowserWindow,
   ipcMain,
   desktopCapturer,
-  dialog,
+  systemPreferences,
   screen,
-  globalShortcut,
-  Tray,
-  Menu,
-  clipboard,
   shell,
-  session,
+  dialog,
+  clipboard,
+  globalShortcut,
+  Menu,
+  Tray,
   nativeImage,
+  session
 } = require('electron');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
 
-const { LocalStore, DEFAULT_HOTKEYS, writeJsonAtomic, readJsonSafe } = require('./store');
-const ffmpegService = require('./ffmpegService');
-const sharingService = require('./sharingService');
-const { InputOverlayHelper } = require('./inputOverlayHelper');
-const updateService = require('./updateService');
+const { LocalStore, DEFAULT_HOTKEYS } = require('./store');
+const platform = require('./platform');
+const ffmpegService = require('./ffmpeg-service');
+const {
+  RecordingLifecycleGuard,
+  TempSessionManager,
+  listRecoverableSessions,
+  resolveTargetDisplay,
+  CONTROL_BAR_WIDTH_COLLAPSED,
+  computeControlBarBounds,
+  computeCountdownBounds,
+  computeAnnotatorBounds,
+  registerHotkeysWithRegistry,
+  syncLibraryFolder,
+  importMp4Files,
+  checkForUpdates
+} = require('./backend-helpers');
 
-// Prevent Chromium from throttling our offscreen compositor canvas when minimized/backgrounded
+// Single-instance lock (prevents duplicate instances on Windows/macOS)
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+}
+
+// Anti-throttling switches on all platforms so backgrounded MediaRecorder stays smooth
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 
-const gotLock = app.requestSingleInstanceLock();
-if (!gotLock) {
-  app.quit();
+// Enable native macOS system audio loopback capture on macOS 14.2+ / ScreenCaptureKit
+if (process.platform === 'darwin') {
+  app.commandLine.appendSwitch(
+    'enable-features',
+    'MacLoopbackAudioForScreenShare,MacSckSystemAudioLoopbackOverride'
+  );
 }
 
 let store = null;
-let mainWin = null;
-let controlBarWin = null;
-let bubbleWin = null;
-let annotateWin = null;
-let annotateDrawActive = false;
+let mainWindow = null;
+let bubbleWindow = null;
+let controlBarWindow = null;
+let countdownWindow = null;
+let regionSelectorWindow = null;
+let annotatorWindow = null;
 let tray = null;
-let inputHelper = null;
-let isQuitting = false;
-let hotkeyRegistrationStatus = { ok: [], failed: [] };
 
-let pendingDisplayRequest = {
-  sourceId: null,
-  includeSystemAudio: false,
+let isQuitting = false;
+let inputMonitor = null;
+let screenGrantedAtLaunch = null;
+
+const tempSessionManager = new TempSessionManager();
+const lifecycleGuard = new RecordingLifecycleGuard();
+let countdownPromise = null;
+let activeExportController = null;
+let activeTargetDisplay = null;
+
+let annotatorState = {
+  drawing: false,
+  tool: 'pen',
+  laserFade: false
 };
 
-let activeRecording = null; // { sessionId, dir, webmPath, metaPath, fh, writeChain, lastSyncAt, lastMetaWriteAt, lastChapterCount, meta, windowWatcherTimer, displayId, windowHwnd }
-let exportAbortController = null;
-let activeExportOutputPath = null;
+let recordingState = {
+  status: 'idle',
+  elapsedSec: 0,
+  micMuted: false,
+  cameraVisible: true,
+  cameraEnabled: false,
+  annotatorDrawing: false,
+  annotatorTool: 'pen',
+  annotatorLaserFade: false
+};
 
-function getAssetPath(...segments) {
-  return path.join(__dirname, '..', 'assets', ...segments);
+let pendingDisplaySourceId = null;
+
+if (gotSingleInstanceLock) {
+  app.on('second-instance', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
 }
 
-function getBuildIconPath() {
-  const ico = path.join(__dirname, '..', '..', 'build', 'icon.ico');
-  if (process.platform === 'win32' && fs.existsSync(ico)) return ico;
-  const png = getAssetPath('icon.png');
-  if (fs.existsSync(png)) return png;
-  return undefined;
+function sendRecordingCommand(action) {
+  if (action === 'toggle-record' && !lifecycleGuard.canToggleRecord()) {
+    return false;
+  }
+  if (action === 'toggle-draw') {
+    if (recordingState.status === 'recording' || recordingState.status === 'paused') {
+      setAnnotatorDrawMode(!annotatorState.drawing);
+      return true;
+    }
+    return false;
+  }
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('recording:command', { action });
+    return true;
+  }
+  return false;
+}
+
+const BUBBLE_SIZES = {
+  S: 128,
+  M: 176,
+  L: 232
+};
+
+function getThumbCacheDir() {
+  const dir = path.join(app.getPath('userData'), 'thumbnails');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+function getTrayIconPath(isRecording) {
+  const name = isRecording ? 'trayRec.png' : 'trayTemplate.png';
+  const prodPath = path.join(process.resourcesPath || '', 'app.asar', 'build', name);
+  const devPath = path.resolve(__dirname, '..', '..', 'build', name);
+  return fs.existsSync(devPath) ? devPath : prodPath;
 }
 
 function updateTrayMenu() {
   if (!tray) return;
-  const isRec = Boolean(activeRecording);
-  const menu = Menu.buildFromTemplate([
+  const iconPath = getTrayIconPath(recordingState.status === 'recording' || recordingState.status === 'paused');
+  if (fs.existsSync(iconPath)) {
+    const img = nativeImage.createFromPath(iconPath);
+    if (recordingState.status !== 'recording' && recordingState.status !== 'paused') {
+      img.setTemplateImage(true);
+    }
+    tray.setImage(img);
+  }
+  const active = recordingState.status === 'recording' || recordingState.status === 'paused';
+  const contextMenu = Menu.buildFromTemplate([
     {
-      label: isRec ? 'Stop Recording (Ctrl+Shift+R)' : 'Start Recording (Ctrl+Shift+R)',
+      label: active ? 'Stop Recording' : 'Start Recording',
       click: () => {
-        if (mainWin && !mainWin.isDestroyed()) {
-          mainWin.webContents.send('app:hotkey', 'toggle-record');
-        }
-      },
+        sendRecordingCommand('toggle-record');
+      }
     },
     { type: 'separator' },
     {
       label: 'Open QuickCast',
-      click: () => showMainWindow(),
+      click: () => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.show();
+          mainWindow.focus();
+        }
+      }
     },
     {
       label: 'Quit QuickCast',
       click: () => {
         isQuitting = true;
         app.quit();
-      },
-    },
+      }
+    }
   ]);
-  tray.setContextMenu(menu);
+  tray.setContextMenu(contextMenu);
 }
 
-function createTray() {
-  try {
-    const iconFile = process.platform === 'win32' ? getBuildIconPath() : getAssetPath('tray-icon.png');
-    const img = iconFile ? nativeImage.createFromPath(iconFile) : nativeImage.createEmpty();
+function syncTrayEnabled(enabled) {
+  if (process.platform !== 'darwin') return;
+  if (enabled && !tray) {
+    const iconPath = getTrayIconPath(false);
+    const img = fs.existsSync(iconPath) ? nativeImage.createFromPath(iconPath) : nativeImage.createEmpty();
+    img.setTemplateImage(true);
     tray = new Tray(img);
-    tray.setToolTip('QuickCast — Screen and Camera Recorder');
-    tray.on('click', () => showMainWindow());
+    tray.setToolTip('QuickCast');
     updateTrayMenu();
-  } catch {
+  } else if (!enabled && tray) {
+    tray.destroy();
     tray = null;
   }
 }
 
-function showMainWindow() {
-  if (!mainWin || mainWin.isDestroyed()) return;
-  if (mainWin.isMinimized()) mainWin.restore();
-  mainWin.show();
-  mainWin.focus();
-}
-
-function getBubbleDiameterPx(sizeCode) {
-  if (sizeCode === 'S') return 120;
-  if (sizeCode === 'L') return 220;
-  return 168; // M
-}
-
-function clampBubbleBounds(x, y, diameter, displayBounds) {
-  const minX = displayBounds.x + 8;
-  const minY = displayBounds.y + 8;
-  const maxX = displayBounds.x + displayBounds.width - diameter - 8;
-  const maxY = displayBounds.y + displayBounds.height - diameter - 8;
-  return {
-    x: Math.round(Math.max(minX, Math.min(maxX, x))),
-    y: Math.round(Math.max(minY, Math.min(maxY, y))),
-  };
-}
-
-function getTargetDisplayBounds(displayId = null) {
-  const displays = screen.getAllDisplays();
-  if (displayId) {
-    const found = displays.find((d) => String(d.id) === String(displayId));
-    if (found) return found.workArea || found.bounds;
+function buildAppMenu() {
+  if (process.platform !== 'darwin') {
+    Menu.setApplicationMenu(null);
+    return;
   }
-  const primary = screen.getPrimaryDisplay();
-  return primary.workArea || primary.bounds;
+  const mod = platform.getCapabilities().modSymbol;
+  const template = [
+    {
+      label: 'QuickCast',
+      submenu: [
+        { role: 'about', label: 'About QuickCast' },
+        { type: 'separator' },
+        {
+          label: 'Settings…',
+          accelerator: 'CmdOrCtrl+,',
+          click: () => {
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.show();
+              mainWindow.webContents.send('ui:openSettings');
+            }
+          }
+        },
+        {
+          label: 'Permissions Status…',
+          click: () => {
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.show();
+              mainWindow.webContents.send('ui:openPermissions');
+            }
+          }
+        },
+        { type: 'separator' },
+        { role: 'hide', label: 'Hide QuickCast' },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
+        { type: 'separator' },
+        {
+          label: 'Quit QuickCast',
+          accelerator: 'CmdOrCtrl+Q',
+          click: () => {
+            isQuitting = true;
+            app.quit();
+          }
+        }
+      ]
+    },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'selectAll' }
+      ]
+    },
+    {
+      label: 'Recording',
+      submenu: [
+        {
+          label: `Start / Stop Recording (${mod}⇧R)`,
+          click: () => sendRecordingCommand('toggle-record')
+        },
+        {
+          label: `Pause / Resume Recording (${mod}⇧P)`,
+          click: () => sendRecordingCommand('toggle-pause')
+        },
+        {
+          label: `Add Chapter Marker (${mod}⇧M)`,
+          click: () => sendRecordingCommand('add-marker')
+        }
+      ]
+    },
+    {
+      label: 'Window',
+      submenu: [
+        { role: 'minimize' },
+        { role: 'zoom' },
+        { type: 'separator' },
+        { role: 'front' }
+      ]
+    }
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
 function createMainWindow() {
-  mainWin = new BrowserWindow({
-    width: 1240,
-    height: 840,
-    minWidth: 980,
+  const isMac = process.platform === 'darwin';
+  const winOpts = {
+    width: 1180,
+    height: 800,
+    minWidth: 960,
     minHeight: 680,
+    title: 'QuickCast',
     backgroundColor: '#0F1115',
-    title: 'QuickCast: Screen and Camera Recorder',
-    icon: getBuildIconPath(),
-    autoHideMenuBar: true,
     webPreferences: {
-      preload: path.join(__dirname, '..', 'preload', 'preload.js'),
+      preload: path.join(__dirname, '..', 'preload', 'main-preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      backgroundThrottling: false,
-    },
-  });
-
-  mainWin.setMenuBarVisibility(false);
-
-  // Handle transparent always-on-top Camera Bubble popup created by renderer
-  mainWin.webContents.setWindowOpenHandler(({ frameName }) => {
-    if (frameName === 'cameraBubble') {
-      const settings = store.getSettings();
-      const d = getBubbleDiameterPx(settings.cameraSize);
-      const area = getTargetDisplayBounds();
-      const nx = Number(settings.cameraPosition?.nx ?? 0.03);
-      const ny = Number(settings.cameraPosition?.ny ?? 0.72);
-      const clamped = clampBubbleBounds(
-        area.x + nx * area.width,
-        area.y + ny * area.height,
-        d,
-        area
-      );
-      return {
-        action: 'allow',
-        overrideBrowserWindowOptions: {
-          x: clamped.x,
-          y: clamped.y,
-          width: d,
-          height: d,
-          frame: false,
-          transparent: true,
-          alwaysOnTop: true,
-          skipTaskbar: true,
-          resizable: false,
-          movable: true,
-          hasShadow: false,
-          focusable: true,
-          backgroundColor: '#00000000',
-          webPreferences: {
-            contextIsolation: true,
-            nodeIntegration: false,
-            backgroundThrottling: false,
-          },
-        },
-      };
+      sandbox: false,
+      backgroundThrottling: false
     }
-    return { action: 'deny' };
+  };
+
+  if (isMac) {
+    winOpts.titleBarStyle = 'hiddenInset';
+    winOpts.trafficLightPosition = { x: 16, y: 16 };
+  } else {
+    winOpts.autoHideMenuBar = true;
+    const icoPath = path.resolve(__dirname, '..', '..', 'build', 'icon.ico');
+    if (fs.existsSync(icoPath)) {
+      winOpts.icon = icoPath;
+    }
+  }
+
+  mainWindow = new BrowserWindow(winOpts);
+  if (!isMac) {
+    mainWindow.setMenuBarVisibility(false);
+  }
+
+  mainWindow.webContents.setBackgroundThrottling(false);
+  mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+
+  mainWindow.on('close', (e) => {
+    if (!isQuitting && isMac && store && store.getSettings().menuBarIcon) {
+      e.preventDefault();
+      mainWindow.hide();
+    }
   });
 
-  mainWin.webContents.on('did-create-window', (childWin, details) => {
-    if (details.frameName === 'cameraBubble') {
-      bubbleWin = childWin;
-      try {
-        bubbleWin.setContentProtection(true);
-        bubbleWin.setAlwaysOnTop(true, 'screen-saver');
-      } catch {
-        // ignore on unsupported platforms
-      }
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+}
 
-      const emitBubblePosition = () => {
-        if (!bubbleWin || bubbleWin.isDestroyed()) return;
-        const b = bubbleWin.getBounds();
-        const area = getTargetDisplayBounds(activeRecording?.displayId);
-        const nx = Math.max(0, Math.min(0.95, (b.x - area.x) / Math.max(1, area.width)));
-        const ny = Math.max(0, Math.min(0.95, (b.y - area.y) / Math.max(1, area.height)));
-        const pos = { preset: 'custom', nx: Number(nx.toFixed(4)), ny: Number(ny.toFixed(4)) };
-        store.updateSettings({ cameraPosition: pos });
-        if (mainWin && !mainWin.isDestroyed()) {
-          mainWin.webContents.send('camera:bubble-moved', pos);
+function getBubblePxSize(sizeKey) {
+  return BUBBLE_SIZES[sizeKey] || BUBBLE_SIZES.M;
+}
+
+function getBubbleDefaultBounds(sizeKey, corner, displayObj) {
+  const targetDisplay = displayObj || screen.getPrimaryDisplay();
+  const wa = targetDisplay.workArea;
+  const px = getBubblePxSize(sizeKey);
+  const winSize = px + 24;
+  const margin = 24;
+
+  let x = wa.x + wa.width - winSize - margin;
+  let y = wa.y + wa.height - winSize - margin;
+  if (corner === 'bottom-left') {
+    x = wa.x + margin;
+    y = wa.y + wa.height - winSize - margin;
+  } else if (corner === 'top-left') {
+    x = wa.x + margin;
+    y = wa.y + margin;
+  } else if (corner === 'top-right') {
+    x = wa.x + wa.width - winSize - margin;
+    y = wa.y + margin;
+  }
+  return { x: Math.round(x), y: Math.round(y), width: winSize, height: winSize };
+}
+
+function broadcastBubbleGeometry() {
+  if (!mainWindow || mainWindow.isDestroyed() || !store) return;
+  const s = store.getSettings();
+  const bounds =
+    bubbleWindow && !bubbleWindow.isDestroyed()
+      ? bubbleWindow.getBounds()
+      : getBubbleDefaultBounds(s.bubbleSize, s.bubbleCorner);
+
+  const disp = screen.getDisplayMatching(bounds);
+  mainWindow.webContents.send('bubble:geometry', {
+    x: bounds.x,
+    y: bounds.y,
+    width: bounds.width,
+    height: bounds.height,
+    pxSize: getBubblePxSize(s.bubbleSize),
+    size: s.bubbleSize,
+    mirrored: s.bubbleMirrored,
+    visible: s.bubbleVisible,
+    displayBounds: disp.bounds
+  });
+}
+
+function createOrShowBubbleWindow({ deviceId = '', active = true, displayObj = null } = {}) {
+  const s = store.getSettings();
+  const bounds = s.bubblePosition
+    ? {
+        x: s.bubblePosition.x,
+        y: s.bubblePosition.y,
+        width: getBubblePxSize(s.bubbleSize) + 24,
+        height: getBubblePxSize(s.bubbleSize) + 24
+      }
+    : getBubbleDefaultBounds(s.bubbleSize, s.bubbleCorner, displayObj || activeTargetDisplay);
+
+  if (!bubbleWindow || bubbleWindow.isDestroyed()) {
+    bubbleWindow = new BrowserWindow({
+      ...bounds,
+      frame: false,
+      transparent: true,
+      hasShadow: false,
+      resizable: false,
+      movable: false,
+      focusable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      backgroundColor: '#00000000',
+      webPreferences: {
+        preload: path.join(__dirname, '..', 'preload', 'bubble-preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        backgroundThrottling: false
+      }
+    });
+    platform.applyCaptureExclusion(bubbleWindow, true);
+    bubbleWindow.setAlwaysOnTop(true, 'screen-saver');
+    try { bubbleWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch {}
+    bubbleWindow.loadFile(path.join(__dirname, '..', 'renderer', 'bubble.html'));
+    bubbleWindow.once('ready-to-show', () => {
+      if (bubbleWindow && !bubbleWindow.isDestroyed()) {
+        bubbleWindow.webContents.send('bubble:config', {
+          deviceId,
+          size: s.bubbleSize,
+          pxSize: getBubblePxSize(s.bubbleSize),
+          mirrored: s.bubbleMirrored,
+          visible: s.bubbleVisible,
+          active
+        });
+        if (s.bubbleVisible && active) {
+          bubbleWindow.showInactive();
         }
-      };
-
-      bubbleWin.on('moved', emitBubblePosition);
-      bubbleWin.on('move', emitBubblePosition);
-      bubbleWin.on('closed', () => {
-        bubbleWin = null;
-      });
-    }
-  });
-
-  mainWin.on('closed', () => {
-    mainWin = null;
-    if (controlBarWin && !controlBarWin.isDestroyed()) {
-      controlBarWin.close();
-    }
-    if (bubbleWin && !bubbleWin.isDestroyed()) {
-      bubbleWin.close();
-    }
-  });
-
-  mainWin.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
-}
-
-function createControlBarWindow(displayId = null) {
-  const area = getTargetDisplayBounds(displayId);
-  const width = 640;
-  const height = 64;
-  const x = Math.round(area.x + (area.width - width) / 2);
-  const y = Math.round(area.y + 18);
-
-  if (controlBarWin && !controlBarWin.isDestroyed()) {
-    controlBarWin.setBounds({ x, y, width, height });
-    controlBarWin.showInactive();
-    return controlBarWin;
-  }
-
-  controlBarWin = new BrowserWindow({
-    x,
-    y,
-    width,
-    height,
-    frame: false,
-    transparent: true,
-    alwaysOnTop: true,
-    skipTaskbar: true,
-    resizable: false,
-    movable: true,
-    hasShadow: false,
-    backgroundColor: '#00000000',
-    webPreferences: {
-      preload: path.join(__dirname, '..', 'preload', 'controlPreload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      backgroundThrottling: false,
-    },
-  });
-
-  try {
-    // Exclude floating control bar from screen/window capture (Windows 10 2004+ / Win 11)
-    controlBarWin.setContentProtection(true);
-    controlBarWin.setAlwaysOnTop(true, 'screen-saver');
-  } catch {
-    // ignore
-  }
-
-  controlBarWin.on('closed', () => {
-    controlBarWin = null;
-  });
-
-  controlBarWin.loadFile(path.join(__dirname, '..', 'renderer', 'control-bar.html'));
-  return controlBarWin;
-}
-
-function closeControlBarWindow() {
-  if (controlBarWin && !controlBarWin.isDestroyed()) {
-    controlBarWin.close();
-  }
-  controlBarWin = null;
-}
-
-function setupDisplayMediaHandler() {
-  session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
-    try {
-      const sources = await desktopCapturer.getSources({
-        types: ['screen', 'window'],
-        thumbnailSize: { width: 1, height: 1 },
-      });
-      let selected = sources.find((s) => s.id === pendingDisplayRequest.sourceId);
-      if (!selected) {
-        selected = sources.find((s) => s.id.startsWith('screen:')) || sources[0];
+        broadcastBubbleGeometry();
       }
-      if (!selected) {
-        callback({});
+    });
+  } else {
+    bubbleWindow.setBounds(bounds);
+    bubbleWindow.webContents.send('bubble:config', {
+      deviceId,
+      size: s.bubbleSize,
+      pxSize: getBubblePxSize(s.bubbleSize),
+      mirrored: s.bubbleMirrored,
+      visible: s.bubbleVisible,
+      active
+    });
+    if (s.bubbleVisible && active) {
+      bubbleWindow.showInactive();
+    } else {
+      bubbleWindow.hide();
+    }
+    broadcastBubbleGeometry();
+  }
+}
+
+function hideBubbleWindow() {
+  if (bubbleWindow && !bubbleWindow.isDestroyed()) {
+    bubbleWindow.webContents.send('bubble:config', { active: false, visible: false });
+    bubbleWindow.hide();
+  }
+}
+
+function createOrShowControlBar(targetDisplay = null) {
+  const disp = targetDisplay || activeTargetDisplay || screen.getPrimaryDisplay();
+  const bounds = computeControlBarBounds(disp, CONTROL_BAR_WIDTH_COLLAPSED, 54);
+
+  if (!controlBarWindow || controlBarWindow.isDestroyed()) {
+    controlBarWindow = new BrowserWindow({
+      ...bounds,
+      frame: false,
+      transparent: true,
+      hasShadow: true,
+      resizable: false,
+      movable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      backgroundColor: '#00000000',
+      webPreferences: {
+        preload: path.join(__dirname, '..', 'preload', 'controlbar-preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        backgroundThrottling: false
+      }
+    });
+    platform.applyCaptureExclusion(controlBarWindow, true);
+    controlBarWindow.setAlwaysOnTop(true, 'screen-saver');
+    try { controlBarWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch {}
+    controlBarWindow.loadFile(path.join(__dirname, '..', 'renderer', 'controlbar.html'));
+    controlBarWindow.once('ready-to-show', () => {
+      if (controlBarWindow && !controlBarWindow.isDestroyed()) {
+        controlBarWindow.webContents.send('controlbar:state', recordingState);
+        controlBarWindow.showInactive();
+      }
+    });
+  } else {
+    controlBarWindow.setBounds(bounds);
+    platform.applyCaptureExclusion(controlBarWindow, true);
+    controlBarWindow.webContents.send('controlbar:state', recordingState);
+    controlBarWindow.showInactive();
+  }
+}
+
+function hideControlBar() {
+  if (controlBarWindow && !controlBarWindow.isDestroyed()) {
+    controlBarWindow.hide();
+  }
+}
+
+function broadcastAnnotatorState() {
+  recordingState.annotatorDrawing = annotatorState.drawing;
+  recordingState.annotatorTool = annotatorState.tool;
+  recordingState.annotatorLaserFade = annotatorState.laserFade;
+  if (annotatorWindow && !annotatorWindow.isDestroyed()) {
+    annotatorWindow.webContents.send('annotator:state', annotatorState);
+  }
+  if (controlBarWindow && !controlBarWindow.isDestroyed()) {
+    controlBarWindow.webContents.send('controlbar:state', recordingState);
+  }
+}
+
+function setAnnotatorDrawMode(drawing) {
+  annotatorState.drawing = Boolean(drawing);
+  if (annotatorWindow && !annotatorWindow.isDestroyed()) {
+    if (annotatorState.drawing) {
+      annotatorWindow.setIgnoreMouseEvents(false);
+      annotatorWindow.focus();
+    } else {
+      annotatorWindow.setIgnoreMouseEvents(true, { forward: true });
+    }
+  }
+  broadcastAnnotatorState();
+}
+
+function createOrShowAnnotatorWindow({ sourceType = 'screen', region = null, displayObj = null } = {}) {
+  const disp = displayObj || activeTargetDisplay || screen.getPrimaryDisplay();
+  const bounds = computeAnnotatorBounds({ sourceType, region, displayObj: disp });
+  annotatorState = { drawing: false, tool: annotatorState.tool || 'pen', laserFade: Boolean(annotatorState.laserFade) };
+
+  if (!annotatorWindow || annotatorWindow.isDestroyed()) {
+    annotatorWindow = new BrowserWindow({
+      ...bounds,
+      frame: false,
+      transparent: true,
+      hasShadow: false,
+      resizable: false,
+      movable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      backgroundColor: '#00000000',
+      webPreferences: {
+        preload: path.join(__dirname, '..', 'preload', 'annotator-preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        backgroundThrottling: false
+      }
+    });
+    // Must NOT have content protection so annotations composite directly into the captured video
+    platform.applyCaptureExclusion(annotatorWindow, false);
+    annotatorWindow.setAlwaysOnTop(true, 'floating');
+    try { annotatorWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch {}
+    annotatorWindow.setIgnoreMouseEvents(true, { forward: true });
+    annotatorWindow.loadFile(path.join(__dirname, '..', 'renderer', 'annotator.html'));
+    annotatorWindow.once('ready-to-show', () => {
+      if (annotatorWindow && !annotatorWindow.isDestroyed()) {
+        annotatorWindow.showInactive();
+        broadcastAnnotatorState();
+      }
+    });
+  } else {
+    annotatorWindow.setBounds(bounds);
+    platform.applyCaptureExclusion(annotatorWindow, false);
+    annotatorWindow.setIgnoreMouseEvents(true, { forward: true });
+    annotatorWindow.showInactive();
+    broadcastAnnotatorState();
+  }
+}
+
+function hideAnnotatorWindow() {
+  annotatorState.drawing = false;
+  if (annotatorWindow && !annotatorWindow.isDestroyed()) {
+    annotatorWindow.setIgnoreMouseEvents(true, { forward: true });
+    annotatorWindow.webContents.send('annotator:command', { action: 'clear' });
+    annotatorWindow.hide();
+  }
+  broadcastAnnotatorState();
+}
+
+function openRegionSelector(displayId) {
+  const displays = screen.getAllDisplays();
+  const targetDisplay =
+    (displayId ? displays.find((d) => String(d.id) === String(displayId)) : null) ||
+    screen.getPrimaryDisplay();
+
+  if (regionSelectorWindow && !regionSelectorWindow.isDestroyed()) {
+    regionSelectorWindow.close();
+    regionSelectorWindow = null;
+  }
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (rect) => {
+      if (settled) return;
+      settled = true;
+      ipcMain.removeListener('region:confirm', onConfirm);
+      ipcMain.removeListener('region:cancel', onCancel);
+      if (regionSelectorWindow && !regionSelectorWindow.isDestroyed()) {
+        regionSelectorWindow.close();
+      }
+      regionSelectorWindow = null;
+      resolve(rect || null);
+    };
+
+    const onConfirm = (_, rect) => {
+      if (!rect || rect.width < 10 || rect.height < 10) {
+        finish(null);
         return;
       }
-      const response = { video: selected };
-      if (pendingDisplayRequest.includeSystemAudio) {
-        response.audio = 'loopback';
+      finish({
+        x: Math.round(rect.x),
+        y: Math.round(rect.y),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+        displayId: String(targetDisplay.id),
+        scaleFactor: targetDisplay.scaleFactor || 1
+      });
+    };
+
+    const onCancel = () => finish(null);
+
+    ipcMain.once('region:confirm', onConfirm);
+    ipcMain.once('region:cancel', onCancel);
+
+    regionSelectorWindow = new BrowserWindow({
+      ...targetDisplay.bounds,
+      frame: false,
+      transparent: true,
+      hasShadow: false,
+      resizable: false,
+      movable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      backgroundColor: '#00000000',
+      webPreferences: {
+        preload: path.join(__dirname, '..', 'preload', 'region-selector-preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false
       }
-      callback(response);
-    } catch {
-      callback({});
-    }
+    });
+    platform.applyCaptureExclusion(regionSelectorWindow, true);
+    regionSelectorWindow.setAlwaysOnTop(true, 'screen-saver');
+    try { regionSelectorWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch {}
+    regionSelectorWindow.loadFile(path.join(__dirname, '..', 'renderer', 'region-selector.html'));
+    regionSelectorWindow.once('ready-to-show', () => {
+      if (regionSelectorWindow && !regionSelectorWindow.isDestroyed()) {
+        regionSelectorWindow.webContents.send('region:init', {
+          displayId: String(targetDisplay.id),
+          bounds: targetDisplay.bounds,
+          scaleFactor: targetDisplay.scaleFactor || 1
+        });
+        regionSelectorWindow.show();
+        regionSelectorWindow.focus();
+      }
+    });
+    regionSelectorWindow.on('closed', () => finish(null));
   });
 }
 
-function registerHotkeys(customHotkeys = null) {
-  globalShortcut.unregisterAll();
-  const hk = { ...DEFAULT_HOTKEYS, ...(customHotkeys || store?.getSettings()?.hotkeys || {}) };
-  const shortcuts = [
-    [hk.toggleRecord, 'toggle-record'],
-    [hk.togglePause, 'toggle-pause'],
-    [hk.addChapter, 'add-chapter'],
-    [hk.toggleAnnotate, 'toggle-annotate'],
-  ];
-  const ok = [];
-  const failed = [];
-  for (const [accel, action] of shortcuts) {
-    if (!accel) continue;
-    try {
-      const regOk = globalShortcut.register(accel, () => {
-        if (action === 'toggle-annotate') {
-          setAnnotateDrawMode(!annotateDrawActive);
-          return;
-        }
-        if (mainWin && !mainWin.isDestroyed()) {
-          mainWin.webContents.send('app:hotkey', action);
+function showCountdownWindow(seconds = 3, targetDisplay = null) {
+  if (countdownPromise) {
+    return countdownPromise;
+  }
+  countdownPromise = new Promise((resolve) => {
+    const disp = targetDisplay || activeTargetDisplay || screen.getPrimaryDisplay();
+    const bounds = computeCountdownBounds(disp);
+
+    if (!countdownWindow || countdownWindow.isDestroyed()) {
+      countdownWindow = new BrowserWindow({
+        ...bounds,
+        frame: false,
+        transparent: true,
+        hasShadow: false,
+        resizable: false,
+        focusable: false,
+        skipTaskbar: true,
+        alwaysOnTop: true,
+        backgroundColor: '#00000000',
+        webPreferences: {
+          preload: path.join(__dirname, '..', 'preload', 'countdown-preload.js'),
+          contextIsolation: true,
+          nodeIntegration: false
         }
       });
-      if (regOk) ok.push({ action, accelerator: accel });
-      else failed.push({ action, accelerator: accel });
-    } catch {
-      failed.push({ action, accelerator: accel });
+      platform.applyCaptureExclusion(countdownWindow, true);
+      countdownWindow.setAlwaysOnTop(true, 'screen-saver');
+      try { countdownWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch {}
+      countdownWindow.loadFile(path.join(__dirname, '..', 'renderer', 'countdown.html'));
+    } else {
+      countdownWindow.setBounds(bounds);
+      platform.applyCaptureExclusion(countdownWindow, true);
     }
-  }
-  hotkeyRegistrationStatus = { ok, failed };
-  return hotkeyRegistrationStatus;
+
+    const startTicks = () => {
+      let current = seconds;
+      countdownWindow.showInactive();
+      countdownWindow.webContents.send('countdown:tick', current);
+      const timer = setInterval(() => {
+        current -= 1;
+        if (current <= 0) {
+          clearInterval(timer);
+          if (countdownWindow && !countdownWindow.isDestroyed()) {
+            countdownWindow.hide();
+          }
+          countdownPromise = null;
+          resolve();
+        } else if (countdownWindow && !countdownWindow.isDestroyed()) {
+          countdownWindow.webContents.send('countdown:tick', current);
+        }
+      }, 1000);
+    };
+
+    if (countdownWindow.webContents.isLoading()) {
+      countdownWindow.webContents.once('did-finish-load', startTicks);
+    } else {
+      startTicks();
+    }
+  });
+  return countdownPromise;
 }
 
-function createAnnotateWindow(displayId = null) {
-  closeAnnotateWindow();
-  const displays = screen.getAllDisplays();
-  const found = displayId ? displays.find((d) => String(d.id) === String(displayId)) : null;
-  const target = found || screen.getPrimaryDisplay();
-  const b = target.bounds;
+function registerGlobalHotkeys(hotkeysOverride = null) {
+  const s = store ? store.getSettings() : null;
+  const hotkeys = hotkeysOverride || (s && s.hotkeys) || DEFAULT_HOTKEYS;
+  return registerHotkeysWithRegistry(hotkeys, globalShortcut, sendRecordingCommand);
+}
 
-  annotateWin = new BrowserWindow({
-    x: b.x,
-    y: b.y,
-    width: b.width,
-    height: b.height,
-    frame: false,
-    transparent: true,
-    alwaysOnTop: true,
-    skipTaskbar: true,
-    resizable: false,
-    movable: false,
-    hasShadow: false,
-    focusable: false,
-    backgroundColor: '#00000000',
-    webPreferences: {
-      preload: path.join(__dirname, '..', 'preload', 'annotatePreload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      backgroundThrottling: false,
-    },
+async function checkAllPermissions() {
+  const report = await platform.checkPermissions({
+    systemPreferences,
+    desktopCapturer,
+    screenGrantedAtLaunch
   });
+  if (screenGrantedAtLaunch === null && report && report.screen) {
+    screenGrantedAtLaunch = Boolean(report.screen.granted || report.screen.preflightOk || report.screen.testCaptureOk);
+  }
+  return report;
+}
 
+function findRecoverablePaths(sessionId) {
+  const tempDir = store.getTempDir();
+  const flatWebm = path.join(tempDir, `${sessionId}.webm`);
+  const flatMeta = path.join(tempDir, `${sessionId}.json`);
+  if (fs.existsSync(flatWebm)) {
+    return { webmPath: flatWebm, metaPath: flatMeta, sessionDir: null };
+  }
+
+  const legacyDir = store.getLegacyRecoveryDir();
+  const nestedDir = path.join(legacyDir, sessionId);
+  const nestedWebm = path.join(nestedDir, 'capture.webm');
+  const nestedMeta = path.join(nestedDir, 'session.json');
+  if (fs.existsSync(nestedWebm)) {
+    return { webmPath: nestedWebm, metaPath: nestedMeta, sessionDir: nestedDir };
+  }
+
+  const legacyFlatWebm = path.join(legacyDir, `${sessionId}.webm`);
+  const legacyFlatMeta = path.join(legacyDir, `${sessionId}.json`);
+  if (fs.existsSync(legacyFlatWebm)) {
+    return { webmPath: legacyFlatWebm, metaPath: legacyFlatMeta, sessionDir: null };
+  }
+
+  return null;
+}
+
+function cleanupRecoverablePaths(paths) {
+  if (!paths) return;
   try {
-    annotateWin.setContentProtection(true);
-    annotateWin.setAlwaysOnTop(true, 'screen-saver');
-    annotateWin.setIgnoreMouseEvents(true, { forward: true });
+    if (paths.webmPath && fs.existsSync(paths.webmPath)) fs.unlinkSync(paths.webmPath);
+    if (paths.metaPath && fs.existsSync(paths.metaPath)) fs.unlinkSync(paths.metaPath);
+    if (paths.sessionDir && fs.existsSync(paths.sessionDir)) {
+      fs.rmSync(paths.sessionDir, { recursive: true, force: true });
+    }
   } catch {
-    // ignore on unsupported platforms
+    // ignore cleanup error
   }
+}
 
-  annotateWin.on('closed', () => {
-    annotateWin = null;
-    annotateDrawActive = false;
+function setupIPC() {
+  ipcMain.handle('app:getBootstrap', async () => {
+    const permissions = await checkAllPermissions();
+    const settings = store.getSettings();
+    const presets = store.getAllPresets();
+    const library = store.listLibrary();
+    return {
+      version: app.getVersion(),
+      platform: process.platform,
+      arch: process.arch,
+      osRelease: os.release(),
+      capabilities: platform.getCapabilities(),
+      permissions,
+      settings,
+      presets,
+      library
+    };
   });
 
-  annotateWin.loadFile(path.join(__dirname, '..', 'renderer', 'annotate-overlay.html'));
-  return annotateWin;
-}
+  ipcMain.handle('app:relaunch', () => {
+    isQuitting = true;
+    app.relaunch();
+    app.exit(0);
+  });
 
-function closeAnnotateWindow() {
-  annotateDrawActive = false;
-  if (annotateWin && !annotateWin.isDestroyed()) {
-    annotateWin.close();
-  }
-  annotateWin = null;
-}
+  ipcMain.handle('app:markFirstRunComplete', () => {
+    return store.updateSettings({ firstRunCompleted: true });
+  });
 
-function setAnnotateDrawMode(active) {
-  if (!activeRecording) {
-    annotateDrawActive = false;
-    return false;
-  }
-  annotateDrawActive = Boolean(active);
-  if (annotateWin && !annotateWin.isDestroyed()) {
-    try {
-      annotateWin.setFocusable(annotateDrawActive);
-      if (annotateDrawActive) {
-        annotateWin.setIgnoreMouseEvents(false);
-        annotateWin.showInactive();
-      } else {
-        annotateWin.setIgnoreMouseEvents(true, { forward: true });
-      }
-      annotateWin.webContents.send('annotate:mode-changed', annotateDrawActive);
-    } catch {
-      // ignore
-    }
-  }
-  if (mainWin && !mainWin.isDestroyed()) {
-    mainWin.webContents.send('annotate:mode-changed', annotateDrawActive);
-  }
-  return annotateDrawActive;
-}
+  ipcMain.handle('app:checkForUpdates', () => {
+    return checkForUpdates({
+      currentVersion: app.getVersion(),
+      openExternal: (url) => shell.openExternal(url)
+    });
+  });
 
-function parseWindowHwnd(sourceId) {
-  const m = String(sourceId || '').match(/^window:(\d+):/);
-  return m ? m[1] : null;
-}
+  ipcMain.handle('permissions:check', () => checkAllPermissions());
 
-function stopActiveInputAndWatchers() {
-  if (activeRecording?.windowWatcherTimer) {
-    clearInterval(activeRecording.windowWatcherTimer);
-    activeRecording.windowWatcherTimer = null;
-  }
-  if (inputHelper) {
-    inputHelper.stop();
-  }
-}
+  ipcMain.handle('permissions:request', async (_, kind) => {
+    await platform.requestPermission(kind, { systemPreferences, desktopCapturer });
+    return checkAllPermissions();
+  });
 
-function registerIpcHandlers() {
-  // Settings & Presets
-  ipcMain.handle('settings:get', () => store.getSettings());
-  ipcMain.handle('settings:update', (_e, patch) => {
-    const updated = store.updateSettings(patch || {});
-    if (patch && patch.hotkeys) {
-      registerHotkeys(updated.hotkeys);
+  ipcMain.handle('permissions:openSettings', async (_, kind) => {
+    await platform.openPermissionSettings(kind, { shell });
+    return true;
+  });
+
+  ipcMain.handle('settings:update', (_, patch) => {
+    const updated = store.updateSettings(patch);
+    if (Object.prototype.hasOwnProperty.call(patch, 'menuBarIcon')) {
+      syncTrayEnabled(Boolean(updated.menuBarIcon));
     }
     return updated;
   });
-  ipcMain.handle('settings:getHotkeyStatus', () => hotkeyRegistrationStatus);
-  ipcMain.handle('settings:pickFolder', async () => {
-    const res = await dialog.showOpenDialog(mainWin, {
-      title: 'Choose QuickCast Recordings Folder',
-      defaultPath: store.getSettings().saveFolder,
-      properties: ['openDirectory', 'createDirectory'],
-    });
-    if (res.canceled || !res.filePaths?.length) return null;
-    return store.updateSettings({ saveFolder: res.filePaths[0] });
-  });
-  ipcMain.handle('presets:apply', (_e, id) => store.applyPreset(id));
-  ipcMain.handle('presets:saveCustom', (_e, name, description) =>
-    store.saveCustomPreset(name, description)
-  );
-  ipcMain.handle('presets:deleteCustom', (_e, id) => store.deleteCustomPreset(id));
 
-  // Capture sources & displays
+  ipcMain.handle('settings:updateHotkeys', (_, hotkeys) => {
+    const prev = store.getSettings().hotkeys || { ...DEFAULT_HOTKEYS };
+    const result = registerGlobalHotkeys(hotkeys);
+    if (!result.ok) {
+      registerGlobalHotkeys(prev);
+      return { ...result, hotkeys: prev };
+    }
+    const updated = store.updateSettings({ hotkeys: result.hotkeys });
+    return { ok: true, hotkeys: updated.hotkeys, conflicts: [] };
+  });
+
+  ipcMain.handle('settings:resetHotkeys', () => {
+    const defaults = { ...DEFAULT_HOTKEYS };
+    const result = registerGlobalHotkeys(defaults);
+    const updated = store.updateSettings({ hotkeys: defaults });
+    return { ...result, hotkeys: updated.hotkeys };
+  });
+
+  ipcMain.handle('settings:pickSaveFolder', async () => {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose QuickCast Save Folder',
+      defaultPath: store.getSettings().saveFolder,
+      properties: ['openDirectory', 'createDirectory']
+    });
+    if (res.canceled || !res.filePaths[0]) {
+      return null;
+    }
+    const updated = store.updateSettings({ saveFolder: res.filePaths[0] });
+    return updated.saveFolder;
+  });
+
+  ipcMain.handle('presets:saveCustom', (_, payload) => {
+    store.saveCustomPreset(payload);
+    return store.getAllPresets();
+  });
+
+  ipcMain.handle('presets:deleteCustom', (_, id) => {
+    return store.deleteCustomPreset(id);
+  });
+
+  ipcMain.handle('capture:getSources', async (_, opts = {}) => {
+    const types = opts.types || ['screen', 'window'];
+    const sources = await desktopCapturer.getSources({
+      types,
+      thumbnailSize: { width: 320, height: 180 },
+      fetchWindowIcons: true
+    });
+    return sources
+      .filter((s) => {
+        if (s.id.startsWith('window:')) {
+          const lower = (s.name || '').toLowerCase();
+          if (lower === 'quickcast camera' || lower === 'quickcast controls' || lower === 'quickcast countdown') {
+            return false;
+          }
+        }
+        return true;
+      })
+      .map((s) => ({
+        id: s.id,
+        name: s.name,
+        display_id: s.display_id,
+        thumbnailDataUrl: s.thumbnail ? s.thumbnail.toDataURL() : '',
+        appIconDataUrl: s.appIcon ? s.appIcon.toDataURL() : ''
+      }));
+  });
+
   ipcMain.handle('capture:getDisplays', () => {
-    const primary = screen.getPrimaryDisplay();
+    const primaryId = screen.getPrimaryDisplay().id;
     return screen.getAllDisplays().map((d, idx) => ({
       id: String(d.id),
+      isPrimary: d.id === primaryId,
       label: d.label || `Display ${idx + 1}`,
-      isPrimary: d.id === primary.id,
       bounds: d.bounds,
-      workArea: d.workArea,
-      scaleFactor: d.scaleFactor,
+      scaleFactor: d.scaleFactor
     }));
   });
 
-  ipcMain.handle('capture:listSources', async () => {
-    const sources = await desktopCapturer.getSources({
-      types: ['screen', 'window'],
-      thumbnailSize: { width: 320, height: 180 },
-      fetchWindowIcons: true,
+  ipcMain.handle('capture:selectRegion', (_, displayId) => {
+    return openRegionSelector(displayId);
+  });
+
+  ipcMain.handle('capture:getWindowInfo', (_, sourceId) => {
+    return platform.getWindowInfo(sourceId, { desktopCapturer });
+  });
+
+  ipcMain.handle('capture:checkSystemAudioSupport', () => {
+    return platform.checkSystemAudioSupport();
+  });
+
+  ipcMain.handle('recording:prepareUI', async (_, opts = {}) => {
+    if (lifecycleGuard.getStatus() === 'finalizing') {
+      throw new Error('Recording is currently finalizing.');
+    }
+    pendingDisplaySourceId = opts.sourceId || null;
+
+    let windowBounds = opts.windowBounds || null;
+    if (!windowBounds && typeof opts.sourceId === 'string' && opts.sourceId.startsWith('window:')) {
+      const winInfo = await platform.getWindowInfo(opts.sourceId, { desktopCapturer });
+      if (winInfo && winInfo.exists && typeof winInfo.x === 'number') {
+        windowBounds = { x: winInfo.x, y: winInfo.y, width: winInfo.width, height: winInfo.height };
+      }
+    }
+
+    activeTargetDisplay = resolveTargetDisplay({
+      sourceId: opts.sourceId || '',
+      sourceType: opts.sourceType || '',
+      displayId: opts.displayId || '',
+      displayBounds: opts.displayBounds || null,
+      windowBounds,
+      region: opts.region || null,
+      displays: screen.getAllDisplays(),
+      primaryDisplay: screen.getPrimaryDisplay(),
+      getDisplayMatching: (rect) => screen.getDisplayMatching(rect)
     });
-    const displays = screen.getAllDisplays();
-    const primary = screen.getPrimaryDisplay();
 
-    return sources
-      .filter((s) => s.name !== 'QuickCast — Control Bar' && s.name !== 'QuickCast Camera Bubble')
-      .map((s) => {
-        const isScreen = s.id.startsWith('screen:');
-        const matchedDisplay = isScreen
-          ? displays.find((d) => String(d.id) === String(s.display_id)) || primary
-          : null;
-        return {
-          id: s.id,
-          name: s.name || (isScreen ? 'Display' : 'Window'),
-          type: isScreen ? 'screen' : 'window',
-          displayId: s.display_id || (matchedDisplay ? String(matchedDisplay.id) : null),
-          isPrimary: matchedDisplay ? matchedDisplay.id === primary.id : false,
-          thumbnailDataUrl: s.thumbnail ? s.thumbnail.toDataURL() : null,
-          appIconDataUrl: s.appIcon && !s.appIcon.isEmpty() ? s.appIcon.toDataURL() : null,
-        };
-      });
-  });
-
-  ipcMain.handle('capture:setPendingDisplaySource', (_e, sourceId, includeSystemAudio) => {
-    pendingDisplayRequest = {
-      sourceId: sourceId || null,
-      includeSystemAudio: Boolean(includeSystemAudio),
+    recordingState = {
+      status: opts.status || 'recording',
+      elapsedSec: 0,
+      micMuted: Boolean(opts.micMuted),
+      cameraEnabled: Boolean(opts.cameraEnabled),
+      cameraVisible: opts.cameraVisible !== false && Boolean(opts.cameraEnabled),
+      annotatorDrawing: false,
+      annotatorTool: annotatorState.tool || 'pen',
+      annotatorLaserFade: Boolean(annotatorState.laserFade)
     };
-    return true;
-  });
-
-  ipcMain.handle('capture:selectRegion', (_e, displayId = null) => {
-    return new Promise((resolve) => {
-      const displays = screen.getAllDisplays();
-      const found = displayId ? displays.find((d) => String(d.id) === String(displayId)) : null;
-      const target = found || screen.getPrimaryDisplay();
-      const b = target.bounds;
-
-      let settled = false;
-      const done = (val) => {
-        if (settled) return;
-        settled = true;
-        ipcMain.removeListener('region:confirm', onConfirm);
-        ipcMain.removeListener('region:cancel', onCancel);
-        if (!pickerWin.isDestroyed()) pickerWin.close();
-        resolve(val);
-      };
-
-      const pickerWin = new BrowserWindow({
-        x: b.x,
-        y: b.y,
-        width: b.width,
-        height: b.height,
-        frame: false,
-        transparent: true,
-        alwaysOnTop: true,
-        skipTaskbar: true,
-        resizable: false,
-        movable: false,
-        hasShadow: false,
-        backgroundColor: '#00000000',
-        webPreferences: {
-          preload: path.join(__dirname, '..', 'preload', 'regionPreload.js'),
-          contextIsolation: true,
-          nodeIntegration: false,
+    lifecycleGuard.setStatus(recordingState.status);
+    createOrShowControlBar(activeTargetDisplay);
+    createOrShowAnnotatorWindow({
+      sourceType: opts.sourceType || 'screen',
+      region: opts.region || null,
+      displayObj: activeTargetDisplay
+    });
+    if (opts.cameraEnabled) {
+      createOrShowBubbleWindow({
+        deviceId: opts.cameraDeviceId || '',
+        active: true,
+        displayObj: activeTargetDisplay
+      });
+    } else {
+      hideBubbleWindow();
+    }
+    if (opts.enableInputMonitor) {
+      if (inputMonitor) {
+        inputMonitor.stop();
+        inputMonitor = null;
+      }
+      inputMonitor = platform.startInputMonitor(
+        {
+          systemPreferences,
+          userDataDir: app.getPath('userData'),
+          clickHighlight: opts.clickHighlight !== false,
+          keystrokeOverlay: Boolean(opts.keystrokeOverlay),
+          hwnd: opts.hwnd || null
         },
-      });
-
-      const onConfirm = (_evt, region) => {
-        if (!region) {
-          done(null);
-          return;
-        }
-        done({
-          ...region,
-          displayId: String(target.id),
-        });
-      };
-      const onCancel = () => done(null);
-
-      ipcMain.once('region:confirm', onConfirm);
-      ipcMain.once('region:cancel', onCancel);
-      pickerWin.on('closed', () => done(null));
-      pickerWin.loadFile(path.join(__dirname, '..', 'renderer', 'region-selector.html'));
-    });
-  });
-
-  ipcMain.handle('annotate:setDrawMode', (_e, active) => {
-    return setAnnotateDrawMode(Boolean(active));
-  });
-
-  ipcMain.on('annotate:strokes', (_e, strokes) => {
-    if (mainWin && !mainWin.isDestroyed()) {
-      mainWin.webContents.send('annotate:strokes-updated', Array.isArray(strokes) ? strokes : []);
-    }
-  });
-
-  ipcMain.on('annotate:exitDrawMode', () => {
-    setAnnotateDrawMode(false);
-  });
-
-  ipcMain.handle('camera:syncBubbleState', (_e, state) => {
-    if (!bubbleWin || bubbleWin.isDestroyed()) return false;
-    const { size, position, visible } = state || {};
-    if (typeof visible === 'boolean') {
-      if (visible) bubbleWin.showInactive();
-      else bubbleWin.hide();
-    }
-    const d = getBubbleDiameterPx(size || store.getSettings().cameraSize);
-    const area = getTargetDisplayBounds(activeRecording?.displayId);
-    const curBounds = bubbleWin.getBounds();
-    const nx = position?.nx !== undefined ? Number(position.nx) : (curBounds.x - area.x) / Math.max(1, area.width);
-    const ny = position?.ny !== undefined ? Number(position.ny) : (curBounds.y - area.y) / Math.max(1, area.height);
-    const clamped = clampBubbleBounds(area.x + nx * area.width, area.y + ny * area.height, d, area);
-    bubbleWin.setBounds({ x: clamped.x, y: clamped.y, width: d, height: d });
-    return true;
-  });
-
-  // Recording session & crash-safe chunk streaming
-  ipcMain.handle('recording:beginSession', async (_e, meta) => {
-    if (activeRecording) {
-      throw new Error('A recording session is already active.');
-    }
-
-    const sessionId = `rec-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const dir = path.join(store.recoveryDir, sessionId);
-    fs.mkdirSync(dir, { recursive: true });
-    const webmPath = path.join(dir, 'capture.webm');
-    const metaPath = path.join(dir, 'session.json');
-    const fh = await fs.promises.open(webmPath, 'w');
-
-    const sessionMeta = {
-      sessionId,
-      status: 'recording',
-      createdAt: new Date().toISOString(),
-      caseId: String(meta?.caseId || '').trim(),
-      sourceId: meta?.sourceId || null,
-      sourceName: meta?.sourceName || 'Primary Display',
-      sourceType: meta?.sourceType === 'window' ? 'window' : 'screen',
-      displayId: meta?.displayId || null,
-      quality: meta?.quality === '720p' ? '720p' : '1080p',
-      fps: Number(meta?.fps) === 60 ? 60 : 30,
-      hardwareEncoding: meta?.hardwareEncoding === 'cpu' ? 'cpu' : 'auto',
-      lowBitrateMode: Boolean(meta?.lowBitrateMode),
-      width: Number(meta?.width) || 1920,
-      height: Number(meta?.height) || 1080,
-      fps: Number(meta?.fps) === 60 ? 60 : 30,
-      durationSec: 0,
-      chapters: [],
-    };
-    writeJsonAtomic(metaPath, sessionMeta);
-
-    activeRecording = {
-      sessionId,
-      dir,
-      webmPath,
-      metaPath,
-      fh,
-      writeChain: Promise.resolve(),
-      lastSyncAt: Date.now(),
-      lastMetaWriteAt: Date.now(),
-      lastChapterCount: 0,
-      meta: sessionMeta,
-      windowWatcherTimer: null,
-      displayId: sessionMeta.displayId,
-      windowHwnd: sessionMeta.sourceType === 'window' ? parseWindowHwnd(sessionMeta.sourceId) : null,
-    };
-
-    // Start native Windows click/keystroke overlay helper if enabled
-    if (meta?.clickHighlight || meta?.keystrokeOverlay) {
-      const helperRes = inputHelper.start({
-        clickHighlight: Boolean(meta.clickHighlight),
-        keystrokeOverlay: Boolean(meta.keystrokeOverlay),
-        hwnd: activeRecording.windowHwnd,
-      });
-      if (helperRes && !helperRes.ok && mainWin && !mainWin.isDestroyed()) {
-        mainWin.webContents.send('recording:input-warning', helperRes.reason || 'Input overlays unavailable.');
-      }
-    }
-
-    // Watch for recorded application window closing mid-recording
-    if (sessionMeta.sourceType === 'window' && sessionMeta.sourceId) {
-      let missCount = 0;
-      activeRecording.windowWatcherTimer = setInterval(async () => {
-        if (!activeRecording) return;
-        try {
-          const wins = await desktopCapturer.getSources({
-            types: ['window'],
-            thumbnailSize: { width: 1, height: 1 },
-          });
-          const stillOpen = wins.some((w) => w.id === sessionMeta.sourceId);
-          if (!stillOpen) {
-            missCount += 1;
-            if (missCount >= 1 && mainWin && !mainWin.isDestroyed()) {
-              clearInterval(activeRecording.windowWatcherTimer);
-              activeRecording.windowWatcherTimer = null;
-              mainWin.webContents.send('recording:source-closed', {
-                sourceName: sessionMeta.sourceName,
-              });
-            }
-          } else {
-            missCount = 0;
+        (ev) => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('input:event', ev);
           }
-        } catch {
-          // ignore transient enumeration error
         }
-      }, 1500);
-    }
-
-    // Show floating control bar & annotation overlay (excluded from capture)
-    createAnnotateWindow(sessionMeta.displayId);
-    createControlBarWindow(sessionMeta.displayId);
-    if (mainWin && !mainWin.isDestroyed() && !mainWin.isMinimized()) {
-      mainWin.minimize();
+      );
     }
     updateTrayMenu();
-
-    return { sessionId };
-  });
-
-  ipcMain.handle('recording:appendChunk', async (_e, sessionId, chunkBuffer, metaUpdate) => {
-    const rec = activeRecording;
-    if (!rec || rec.sessionId !== sessionId) return false;
-    const buf = Buffer.from(chunkBuffer);
-    rec.writeChain = rec.writeChain.then(async () => {
-      if (buf.length > 0) {
-        await rec.fh.write(buf, 0, buf.length);
-        const now = Date.now();
-        if (now - rec.lastSyncAt >= 5000) {
-          rec.lastSyncAt = now;
-          await rec.fh.datasync().catch(() => {});
-        }
-      }
-      if (metaUpdate) {
-        const nextChapters = Array.isArray(metaUpdate.chapters) ? metaUpdate.chapters : rec.meta.chapters;
-        rec.meta = {
-          ...rec.meta,
-          durationSec: Number(metaUpdate.durationSec) || rec.meta.durationSec,
-          chapters: nextChapters,
-          width: Number(metaUpdate.width) || rec.meta.width,
-          height: Number(metaUpdate.height) || rec.meta.height,
-        };
-        const now = Date.now();
-        if (now - rec.lastMetaWriteAt >= 5000 || nextChapters.length !== rec.lastChapterCount) {
-          rec.lastMetaWriteAt = now;
-          rec.lastChapterCount = nextChapters.length;
-          await fs.promises.writeFile(rec.metaPath, JSON.stringify(rec.meta, null, 2), 'utf8').catch(() => {});
-        }
-      }
-    });
-    await rec.writeChain;
     return true;
   });
 
-  ipcMain.handle('recording:finalizeSession', async (_e, sessionId, metaUpdate) => {
-    if (!activeRecording || activeRecording.sessionId !== sessionId) {
-      throw new Error('No matching active recording session.');
-    }
-
-    const rec = activeRecording;
-    activeRecording = null;
-    stopActiveInputAndWatchers();
-    closeAnnotateWindow();
-    closeControlBarWindow();
-    updateTrayMenu();
-    showMainWindow();
-
-    try {
-      await rec.writeChain;
-      await rec.fh.datasync().catch(() => {});
-      await rec.fh.close();
-    } catch {
-      // ignore
-    }
-
-    const mergedMeta = {
-      ...rec.meta,
-      ...(metaUpdate || {}),
-    };
-    writeJsonAtomic(rec.metaPath, { ...mergedMeta, status: 'finalizing' });
-
-    const saveFolder = store.ensureSaveFolderExists();
-    const createdAtDate = new Date(mergedMeta.createdAt || Date.now());
-    const baseName = sharingService.formatRecordingBaseName(mergedMeta.caseId, createdAtDate);
-    const outputMp4Path = sharingService.resolveUniquePath(saveFolder, baseName, '.mp4');
-
-    const finInfo = await ffmpegService.finalizeRecording({
-      rawWebmPath: rec.webmPath,
-      outputMp4Path,
-      chapters: mergedMeta.chapters || [],
-      quality: mergedMeta.quality,
-      fps: mergedMeta.fps || 30,
-      hardwareEncoding: mergedMeta.hardwareEncoding || 'auto',
-      lowBitrateMode: mergedMeta.lowBitrateMode,
-      recoverMode: false,
-      onProgress: (pct) => {
-        if (mainWin && !mainWin.isDestroyed()) {
-          mainWin.webContents.send('recording:finalize-progress', pct);
-        }
-      },
-    });
-
-    const id = `qc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    const thumbPath = path.join(store.thumbsDir, `${id}.jpg`);
-    try {
-      await ffmpegService.generateThumbnail(outputMp4Path, thumbPath, finInfo.duration);
-    } catch {
-      // thumbnail failure is non-fatal
-    }
-
-    const recordPayload = {
-      id,
-      filePath: outputMp4Path,
-      fileName: path.basename(outputMp4Path),
-      caseId: mergedMeta.caseId || '',
-      createdAt: createdAtDate.toISOString(),
-      duration: finInfo.duration || mergedMeta.durationSec || 0,
-      sizeBytes: finInfo.sizeBytes,
-      width: finInfo.width || mergedMeta.width,
-      height: finInfo.height || mergedMeta.height,
-      fps: finInfo.fps || 30,
-      sourceName: mergedMeta.sourceName || 'Display',
-      sourceType: mergedMeta.sourceType || 'screen',
-      chapters: mergedMeta.chapters || [],
-      thumbPath: fs.existsSync(thumbPath) ? thumbPath : null,
-      sidecarPath: null,
-      isEdited: false,
-    };
-
-    if (recordPayload.caseId) {
-      recordPayload.sidecarPath = sharingService.writeCaseSidecar(outputMp4Path, recordPayload);
-    }
-
-    const savedRecord = store.upsertRecording(recordPayload);
-
-    try {
-      fs.rmSync(rec.dir, { recursive: true, force: true });
-    } catch {
-      // ignore cleanup failure
-    }
-
-    return savedRecord;
-  });
-
-  ipcMain.handle('recording:cancelSession', async (_e, sessionId) => {
-    if (!activeRecording || activeRecording.sessionId !== sessionId) return false;
-    const rec = activeRecording;
-    activeRecording = null;
-    stopActiveInputAndWatchers();
-    closeAnnotateWindow();
-    closeControlBarWindow();
-    updateTrayMenu();
-    showMainWindow();
-    try {
-      await rec.writeChain;
-      await rec.fh.close();
-    } catch {
-      // ignore
-    }
-    try {
-      fs.rmSync(rec.dir, { recursive: true, force: true });
-    } catch {
-      // ignore
-    }
+  ipcMain.handle('recording:runCountdown', async (_, seconds = 3) => {
+    await showCountdownWindow(seconds, activeTargetDisplay);
     return true;
   });
 
-  ipcMain.on('recording:liveState', (_e, state) => {
-    if (controlBarWin && !controlBarWin.isDestroyed()) {
-      controlBarWin.webContents.send('control:state-update', state);
+  ipcMain.handle('recording:setState', (_, patch) => {
+    recordingState = { ...recordingState, ...patch };
+    lifecycleGuard.setStatus(recordingState.status);
+    if (controlBarWindow && !controlBarWindow.isDestroyed()) {
+      controlBarWindow.webContents.send('controlbar:state', recordingState);
     }
+    if (recordingState.status === 'idle' || recordingState.status === 'finalizing') {
+      hideControlBar();
+      hideBubbleWindow();
+      hideAnnotatorWindow();
+      if (inputMonitor) {
+        inputMonitor.stop();
+        inputMonitor = null;
+      }
+    }
+    updateTrayMenu();
+    return recordingState;
   });
 
-  ipcMain.on('control:command-from-bar', (_e, cmd) => {
-    if (mainWin && !mainWin.isDestroyed()) {
-      mainWin.webContents.send('control:command', cmd);
-    }
+  ipcMain.handle('recording:initTemp', async (_, meta) => {
+    return tempSessionManager.initSession(store.getTempDir(), meta);
   });
 
-  // Crash recovery
-  ipcMain.handle('recovery:listPending', () => {
-    const entries = [];
-    if (!fs.existsSync(store.recoveryDir)) return entries;
-    for (const dirName of fs.readdirSync(store.recoveryDir)) {
-      if (activeRecording && activeRecording.sessionId === dirName) continue;
-      const dir = path.join(store.recoveryDir, dirName);
-      const webmPath = path.join(dir, 'capture.webm');
-      const metaPath = path.join(dir, 'session.json');
+  ipcMain.handle('recording:appendChunk', (_, sessionId, chunkData) => {
+    return tempSessionManager.appendChunk(sessionId, chunkData);
+  });
+
+  ipcMain.handle('recording:finalize', async (_, payload) => {
+    const { sessionId, caseId, sourceName, sourceTitle, quality, chapters, durationHintSec } = payload;
+    return tempSessionManager.finalizeSession(sessionId, async (sess) => {
+      recordingState = { ...recordingState, status: 'finalizing' };
+      lifecycleGuard.setStatus('finalizing');
+      hideControlBar();
+      hideBubbleWindow();
+      hideAnnotatorWindow();
+      if (inputMonitor) {
+        inputMonitor.stop();
+        inputMonitor = null;
+      }
+      updateTrayMenu();
+
+      const emitProgress = (pct) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('ffmpeg:progress', { task: 'finalize', pct });
+        }
+      };
+      emitProgress(0);
+
       try {
-        if (!fs.statSync(dir).isDirectory() || !fs.existsSync(webmPath)) continue;
-        const stat = fs.statSync(webmPath);
-        if (stat.size < 2048) {
-          fs.rmSync(dir, { recursive: true, force: true });
-          continue;
-        }
-        const meta = readJsonSafe(metaPath, { sessionId: dirName, createdAt: stat.mtime.toISOString() });
-        entries.push({
-          sessionId: dirName,
-          createdAt: meta.createdAt || stat.mtime.toISOString(),
-          durationSec: Number(meta.durationSec) || 0,
-          sizeBytes: stat.size,
-          caseId: meta.caseId || '',
-          sourceName: meta.sourceName || 'Unfinished recording',
+        const saveFolder = store.getSettings().saveFolder;
+        const baseName = store.buildOutputBaseName(caseId, new Date());
+        const mp4Path = store.uniqueFilePath(saveFolder, baseName, '.mp4');
+
+        const settings = store.getSettings();
+        const probe = await ffmpegService.finalizeRecording({
+          webmPath: sess.webmPath,
+          mp4Path,
+          chapters: chapters || [],
+          quality: quality || '1080p',
+          fps: settings.fps || 30,
+          encoderMode: settings.encoderMode || 'auto',
+          onProgress: emitProgress
         });
-      } catch {
-        // ignore unreadable dir
+
+        const id = `qc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const thumbPath = path.join(getThumbCacheDir(), `${id}.jpg`);
+        await ffmpegService.generateThumbnail(mp4Path, thumbPath).catch(() => null);
+
+        const stat = fs.statSync(mp4Path);
+        const cleanCaseId = store.sanitizeCaseId(caseId);
+        const entry = {
+          id,
+          filePath: mp4Path,
+          fileName: path.basename(mp4Path),
+          caseId: cleanCaseId,
+          createdAt: new Date().toISOString(),
+          durationSec: probe.durationSec || durationHintSec || 0,
+          sizeBytes: stat.size,
+          width: probe.width,
+          height: probe.height,
+          sourceName: sourceName || 'Display',
+          sourceTitle: sourceTitle || sourceName || 'Display',
+          chapters: chapters || [],
+          thumbnailPath: fs.existsSync(thumbPath) ? thumbPath : ''
+        };
+
+        if (cleanCaseId) {
+          store.writeSidecarTxt(mp4Path, {
+            caseId: cleanCaseId,
+            recordedAtIso: entry.createdAt,
+            durationSec: entry.durationSec,
+            sourceTitle: entry.sourceTitle,
+            width: entry.width,
+            height: entry.height,
+            chapters: entry.chapters
+          });
+        }
+
+        store.upsertRecording(entry);
+
+        try {
+          if (fs.existsSync(sess.webmPath)) fs.unlinkSync(sess.webmPath);
+          if (fs.existsSync(sess.metaPath)) fs.unlinkSync(sess.metaPath);
+        } catch {
+          // ignore
+        }
+
+        emitProgress(100);
+        return entry;
+      } finally {
+        recordingState = { ...recordingState, status: 'idle' };
+        lifecycleGuard.setStatus('idle');
+        activeTargetDisplay = null;
+        updateTrayMenu();
       }
-    }
-    return entries.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    });
   });
 
-  ipcMain.handle('recovery:recover', async (_e, sessionId) => {
-    const dir = path.join(store.recoveryDir, sessionId);
-    const webmPath = path.join(dir, 'capture.webm');
-    const metaPath = path.join(dir, 'session.json');
-    if (!fs.existsSync(webmPath)) {
-      throw new Error('Recovery data file not found.');
+  ipcMain.handle('recording:abortTemp', async (_, sessionId) => {
+    return tempSessionManager.abortSession(sessionId);
+  });
+
+  ipcMain.handle('recovery:check', () => {
+    return listRecoverableSessions(
+      [store.getTempDir(), store.getLegacyRecoveryDir()],
+      tempSessionManager.activeSessions
+    );
+  });
+
+  ipcMain.handle('recovery:recover', async (_, sessionId) => {
+    const found = findRecoverablePaths(sessionId);
+    if (!found) {
+      throw new Error('Recoverable temp file no longer exists.');
+    }
+    let meta = {};
+    if (found.metaPath && fs.existsSync(found.metaPath)) {
+      try {
+        meta = JSON.parse(fs.readFileSync(found.metaPath, 'utf8'));
+      } catch {
+        // ignore
+      }
     }
 
-    const meta = readJsonSafe(metaPath, {});
-    const saveFolder = store.ensureSaveFolderExists();
-    const createdAtDate = new Date(meta.createdAt || Date.now());
-    const baseName = sharingService.formatRecordingBaseName(meta.caseId, createdAtDate);
-    const outputMp4Path = sharingService.resolveUniquePath(saveFolder, baseName, '.mp4', ' - recovered');
+    const saveFolder = store.getSettings().saveFolder;
+    const baseName = `${store.buildOutputBaseName(meta.caseId, new Date())} - recovered`;
+    const mp4Path = store.uniqueFilePath(saveFolder, baseName, '.mp4');
 
-    const finInfo = await ffmpegService.finalizeRecording({
-      rawWebmPath: webmPath,
-      outputMp4Path,
+    const probe = await ffmpegService.finalizeRecording({
+      webmPath: found.webmPath,
+      mp4Path,
       chapters: meta.chapters || [],
       quality: meta.quality || '1080p',
-      lowBitrateMode: Boolean(meta.lowBitrateMode),
-      recoverMode: true,
       onProgress: (pct) => {
-        if (mainWin && !mainWin.isDestroyed()) {
-          mainWin.webContents.send('recording:finalize-progress', pct);
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('ffmpeg:progress', { task: 'recover', pct });
         }
-      },
+      }
     });
 
     const id = `qc-rec-${Date.now()}`;
-    const thumbPath = path.join(store.thumbsDir, `${id}.jpg`);
-    try {
-      await ffmpegService.generateThumbnail(outputMp4Path, thumbPath, finInfo.duration);
-    } catch {
-      // non-fatal
-    }
+    const thumbPath = path.join(getThumbCacheDir(), `${id}.jpg`);
+    await ffmpegService.generateThumbnail(mp4Path, thumbPath).catch(() => null);
+    const stat = fs.statSync(mp4Path);
+    const cleanCaseId = store.sanitizeCaseId(meta.caseId);
 
-    const recordPayload = {
+    const entry = {
       id,
-      filePath: outputMp4Path,
-      fileName: path.basename(outputMp4Path),
-      caseId: meta.caseId || '',
-      createdAt: createdAtDate.toISOString(),
-      duration: finInfo.duration || meta.durationSec || 0,
-      sizeBytes: finInfo.sizeBytes,
-      width: finInfo.width || meta.width || 1920,
-      height: finInfo.height || meta.height || 1080,
-      fps: finInfo.fps || 30,
+      filePath: mp4Path,
+      fileName: path.basename(mp4Path),
+      caseId: cleanCaseId,
+      createdAt: meta.createdAt || new Date().toISOString(),
+      durationSec: probe.durationSec,
+      sizeBytes: stat.size,
+      width: probe.width,
+      height: probe.height,
       sourceName: meta.sourceName || 'Recovered Recording',
-      sourceType: meta.sourceType || 'screen',
+      sourceTitle: meta.sourceTitle || 'Recovered Recording',
       chapters: meta.chapters || [],
-      thumbPath: fs.existsSync(thumbPath) ? thumbPath : null,
-      sidecarPath: null,
-      isEdited: false,
+      thumbnailPath: fs.existsSync(thumbPath) ? thumbPath : ''
     };
-
-    if (recordPayload.caseId) {
-      recordPayload.sidecarPath = sharingService.writeCaseSidecar(outputMp4Path, recordPayload);
+    if (cleanCaseId) {
+      store.writeSidecarTxt(mp4Path, {
+        caseId: cleanCaseId,
+        recordedAtIso: entry.createdAt,
+        durationSec: entry.durationSec,
+        sourceTitle: entry.sourceTitle,
+        width: entry.width,
+        height: entry.height,
+        chapters: entry.chapters
+      });
     }
-
-    const saved = store.upsertRecording(recordPayload);
-    try {
-      fs.rmSync(dir, { recursive: true, force: true });
-    } catch {
-      // ignore
-    }
-    return saved;
+    store.upsertRecording(entry);
+    cleanupRecoverablePaths(found);
+    return entry;
   });
 
-  ipcMain.handle('recovery:discard', (_e, sessionId) => {
-    const dir = path.join(store.recoveryDir, sessionId);
-    try {
-      fs.rmSync(dir, { recursive: true, force: true });
-    } catch {
-      // ignore
+  ipcMain.handle('recovery:discard', (_, sessionId) => {
+    const found = findRecoverablePaths(sessionId);
+    cleanupRecoverablePaths(found);
+    return true;
+  });
+
+  ipcMain.handle('bubble:updateConfig', (_, cfg) => {
+    const patch = {};
+    if (cfg.size) patch.bubbleSize = cfg.size;
+    if (cfg.corner) {
+      patch.bubbleCorner = cfg.corner;
+      patch.bubblePosition = null;
+    }
+    if (typeof cfg.mirrored === 'boolean') patch.bubbleMirrored = cfg.mirrored;
+    if (typeof cfg.visible === 'boolean') patch.bubbleVisible = cfg.visible;
+    const updated = store.updateSettings(patch);
+    if (cfg.previewActive) {
+      createOrShowBubbleWindow({ deviceId: cfg.deviceId || '', active: true });
+    } else if (bubbleWindow && !bubbleWindow.isDestroyed() && bubbleWindow.isVisible()) {
+      createOrShowBubbleWindow({ deviceId: cfg.deviceId || '', active: true });
+    }
+    broadcastBubbleGeometry();
+    return updated;
+  });
+
+  ipcMain.handle('bubble:setActive', (_, active) => {
+    if (active) {
+      const s = store.getSettings();
+      createOrShowBubbleWindow({ deviceId: s.lastUsed.cameraDeviceId || '', active: true });
+    } else {
+      hideBubbleWindow();
     }
     return true;
   });
 
-  // Library & Sharing
-  ipcMain.handle('library:list', () => store.getLibrary());
-
-  ipcMain.handle('library:syncFolder', async () => {
-    const saveDir = store.ensureSaveFolderExists();
-    const existing = new Set(store.getLibrary().map((r) => path.resolve(r.filePath).toLowerCase()));
-    let added = 0;
-    try {
-      const files = fs.readdirSync(saveDir);
-      for (const name of files) {
-        if (!/\.mp4$/i.test(name)) continue;
-        const full = path.join(saveDir, name);
-        if (existing.has(path.resolve(full).toLowerCase())) continue;
-        try {
-          const stat = fs.statSync(full);
-          if (!stat.isFile() || stat.size < 1024) continue;
-          const probe = await ffmpegService.probeMedia(full);
-          if (!probe.hasVideo || probe.duration <= 0) continue;
-          const id = `qc-sync-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-          const thumbPath = path.join(store.thumbsDir, `${id}.jpg`);
-          await ffmpegService.generateThumbnail(full, thumbPath, probe.duration).catch(() => {});
-          store.upsertRecording({
-            id,
-            filePath: full,
-            fileName: name,
-            caseId: '',
-            createdAt: stat.birthtime?.toISOString() || stat.mtime.toISOString(),
-            duration: probe.duration,
-            sizeBytes: stat.size,
-            width: probe.width || 1920,
-            height: probe.height || 1080,
-            fps: probe.fps || 30,
-            sourceName: 'Imported MP4',
-            sourceType: 'screen',
-            chapters: probe.chapters || [],
-            thumbPath: fs.existsSync(thumbPath) ? thumbPath : null,
-            sidecarPath: null,
-            isEdited: /- edited/i.test(name),
-          });
-          added += 1;
-        } catch {
-          // ignore unreadable/non-video mp4
-        }
-      }
-    } catch {
-      // ignore folder read error
+  ipcMain.handle('bubble:setPreview', (_, active, cfg = {}) => {
+    const s = store.getSettings();
+    const displayObj = cfg.displayId
+      ? screen.getAllDisplays().find((d) => String(d.id) === String(cfg.displayId)) || null
+      : null;
+    if (active) {
+      store.updateSettings({ bubbleVisible: true });
+      createOrShowBubbleWindow({
+        deviceId: cfg.deviceId || s.lastUsed.cameraDeviceId || '',
+        active: true,
+        displayObj
+      });
+    } else {
+      hideBubbleWindow();
     }
-    return { added, library: store.getLibrary() };
+    return true;
   });
 
-  ipcMain.handle('library:pickImportMp4', async () => {
-    const res = await dialog.showOpenDialog(mainWin, {
-      title: 'Import MP4 Video(s) into QuickCast Library',
+  ipcMain.on('bubble:dragDelta', (_, { dx, dy }) => {
+    if (!bubbleWindow || bubbleWindow.isDestroyed()) return;
+    const b = bubbleWindow.getBounds();
+    bubbleWindow.setPosition(Math.round(b.x + dx), Math.round(b.y + dy));
+    broadcastBubbleGeometry();
+  });
+
+  ipcMain.on('bubble:dragEnd', () => {
+    if (!bubbleWindow || bubbleWindow.isDestroyed()) return;
+    const b = bubbleWindow.getBounds();
+    store.updateSettings({ bubblePosition: { x: b.x, y: b.y } });
+    broadcastBubbleGeometry();
+  });
+
+  ipcMain.on('bubble:setSize', (_, size) => {
+    const updated = store.updateSettings({ bubbleSize: size });
+    if (bubbleWindow && !bubbleWindow.isDestroyed()) {
+      const b = bubbleWindow.getBounds();
+      const winSize = getBubblePxSize(updated.bubbleSize) + 24;
+      bubbleWindow.setBounds({ x: b.x, y: b.y, width: winSize, height: winSize });
+      bubbleWindow.webContents.send('bubble:config', {
+        size: updated.bubbleSize,
+        pxSize: getBubblePxSize(updated.bubbleSize),
+        mirrored: updated.bubbleMirrored,
+        visible: updated.bubbleVisible,
+        active: true
+      });
+      broadcastBubbleGeometry();
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('bubble:geometry', { size: updated.bubbleSize });
+    }
+  });
+
+  ipcMain.on('bubble:toggleMirror', () => {
+    const s = store.getSettings();
+    const updated = store.updateSettings({ bubbleMirrored: !s.bubbleMirrored });
+    if (bubbleWindow && !bubbleWindow.isDestroyed()) {
+      bubbleWindow.webContents.send('bubble:config', {
+        size: updated.bubbleSize,
+        pxSize: getBubblePxSize(updated.bubbleSize),
+        mirrored: updated.bubbleMirrored,
+        visible: updated.bubbleVisible,
+        active: true
+      });
+    }
+    broadcastBubbleGeometry();
+  });
+
+  ipcMain.on('bubble:hide', () => {
+    store.updateSettings({ bubbleVisible: false });
+    recordingState.cameraVisible = false;
+    hideBubbleWindow();
+    if (controlBarWindow && !controlBarWindow.isDestroyed()) {
+      controlBarWindow.webContents.send('controlbar:state', recordingState);
+    }
+    broadcastBubbleGeometry();
+  });
+
+  ipcMain.on('controlbar:dragDelta', (_, { dx, dy }) => {
+    if (!controlBarWindow || controlBarWindow.isDestroyed()) return;
+    const b = controlBarWindow.getBounds();
+    controlBarWindow.setPosition(Math.round(b.x + dx), Math.round(b.y + dy));
+  });
+
+  ipcMain.on('annotator:exitDraw', () => {
+    setAnnotatorDrawMode(false);
+  });
+
+  ipcMain.on('controlbar:action', (_, action) => {
+    if (action === 'toggleDraw') {
+      setAnnotatorDrawMode(!annotatorState.drawing);
+      return;
+    }
+    if (typeof action === 'string' && action.startsWith('annotatorTool:')) {
+      const tool = action.split(':')[1];
+      if (tool === 'pen' || tool === 'arrow' || tool === 'box') {
+        annotatorState.tool = tool;
+        if (!annotatorState.drawing) {
+          setAnnotatorDrawMode(true);
+        } else {
+          broadcastAnnotatorState();
+        }
+      }
+      return;
+    }
+    if (action === 'annotatorLaser') {
+      annotatorState.laserFade = !annotatorState.laserFade;
+      broadcastAnnotatorState();
+      return;
+    }
+    if (action === 'annotatorUndo' || action === 'annotatorClear') {
+      if (annotatorWindow && !annotatorWindow.isDestroyed()) {
+        annotatorWindow.webContents.send('annotator:command', {
+          action: action === 'annotatorUndo' ? 'undo' : 'clear'
+        });
+      }
+      return;
+    }
+    if (action === 'toggle-camera') {
+      const s = store.getSettings();
+      const nextVis = !s.bubbleVisible;
+      store.updateSettings({ bubbleVisible: nextVis });
+      recordingState.cameraVisible = nextVis;
+      if (nextVis && recordingState.cameraEnabled) {
+        createOrShowBubbleWindow({ deviceId: s.lastUsed.cameraDeviceId || '', active: true });
+      } else {
+        hideBubbleWindow();
+      }
+      if (controlBarWindow && !controlBarWindow.isDestroyed()) {
+        controlBarWindow.webContents.send('controlbar:state', recordingState);
+      }
+      broadcastBubbleGeometry();
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('recording:command', { action });
+    }
+  });
+
+  ipcMain.handle('library:list', () =>
+    syncLibraryFolder({ store, ffmpegService, thumbCacheDir: getThumbCacheDir() })
+  );
+
+  ipcMain.handle('library:syncFolder', () =>
+    syncLibraryFolder({ store, ffmpegService, thumbCacheDir: getThumbCacheDir() })
+  );
+
+  ipcMain.handle('library:pickImportFiles', async () => {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Import MP4 Recordings',
       properties: ['openFile', 'multiSelections'],
-      filters: [{ name: 'MP4 Videos', extensions: ['mp4'] }],
+      filters: [{ name: 'MP4 Video', extensions: ['mp4'] }]
     });
-    if (res.canceled || !res.filePaths?.length) return [];
+    if (res.canceled || !Array.isArray(res.filePaths)) return [];
     return res.filePaths;
   });
 
-  ipcMain.handle('library:importFiles', async (_e, filePaths) => {
-    const saveDir = store.ensureSaveFolderExists();
-    const list = Array.isArray(filePaths) ? filePaths : [];
-    const imported = [];
-    for (const srcPath of list) {
-      if (!srcPath || !/\.mp4$/i.test(srcPath) || !fs.existsSync(srcPath)) continue;
-      const inSaveDir = path.resolve(path.dirname(srcPath)).toLowerCase() === path.resolve(saveDir).toLowerCase();
-      const base = path.basename(srcPath, path.extname(srcPath));
-      const destPath = inSaveDir ? srcPath : sharingService.resolveUniquePath(saveDir, base, '.mp4');
-      if (!inSaveDir) {
-        fs.copyFileSync(srcPath, destPath);
-      }
-      const stat = fs.statSync(destPath);
-      const probe = await ffmpegService.probeMedia(destPath);
-      if (!probe.hasVideo || probe.duration <= 0) continue;
-      const id = `qc-imp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      const thumbPath = path.join(store.thumbsDir, `${id}.jpg`);
-      await ffmpegService.generateThumbnail(destPath, thumbPath, probe.duration).catch(() => {});
-      const saved = store.upsertRecording({
-        id,
-        filePath: destPath,
-        fileName: path.basename(destPath),
-        caseId: '',
-        createdAt: new Date().toISOString(),
-        duration: probe.duration,
-        sizeBytes: stat.size,
-        width: probe.width || 1920,
-        height: probe.height || 1080,
-        fps: probe.fps || 30,
-        sourceName: 'Imported MP4',
-        sourceType: 'screen',
-        chapters: probe.chapters || [],
-        thumbPath: fs.existsSync(thumbPath) ? thumbPath : null,
-        sidecarPath: null,
-        isEdited: false,
+  ipcMain.handle('library:importFiles', (_, filePaths) =>
+    importMp4Files({ filePaths, store, ffmpegService, thumbCacheDir: getThumbCacheDir() })
+  );
+
+  ipcMain.handle('library:rename', (_, { id, newName, caseId }) => {
+    return store.renameRecording(id, newName, caseId);
+  });
+
+  ipcMain.handle('library:delete', (_, id) => {
+    return store.deleteRecording(id);
+  });
+
+  ipcMain.handle('library:updateMeta', (_, { id, patch }) => {
+    const updated = store.updateRecording(id, patch);
+    if (updated && (updated.caseId || fs.existsSync(updated.filePath.replace(/\.mp4$/i, '.txt')))) {
+      store.writeSidecarTxt(updated.filePath, {
+        caseId: updated.caseId,
+        recordedAtIso: updated.createdAt,
+        durationSec: updated.durationSec,
+        sourceTitle: updated.sourceTitle || updated.sourceName,
+        width: updated.width,
+        height: updated.height,
+        chapters: updated.chapters || []
       });
-      imported.push(saved);
     }
-    return { imported, library: store.getLibrary() };
+    return updated;
   });
 
-  ipcMain.handle('library:rename', (_e, id, payload) => {
-    const rec = store.getRecordingById(id);
-    if (!rec) throw new Error('Recording not found.');
-    const updated = sharingService.renameRecordingFiles(rec, payload || {});
-    return store.upsertRecording(updated);
+  ipcMain.handle('share:copyFile', async (_, filePath) => {
+    return platform.copyFileToClipboard(filePath, clipboard);
   });
 
-  ipcMain.handle('library:updateChapters', (_e, id, chapters) => {
-    const rec = store.getRecordingById(id);
-    if (!rec) throw new Error('Recording not found.');
-    const updated = { ...rec, chapters: Array.isArray(chapters) ? chapters : [] };
-    if (updated.caseId) {
-      updated.sidecarPath = sharingService.writeCaseSidecar(updated.filePath, updated);
-    }
-    return store.upsertRecording(updated);
+  ipcMain.handle('share:copyPath', (_, filePath) => {
+    clipboard.writeText(filePath);
+    return true;
   });
 
-  ipcMain.handle('library:delete', async (_e, id) => {
-    const rec = store.getRecordingById(id);
-    if (rec) {
-      const unlinkWithRetry = async (target) => {
-        if (!target || !fs.existsSync(target)) return;
-        for (let attempt = 0; attempt < 4; attempt += 1) {
-          try {
-            fs.unlinkSync(target);
-            return;
-          } catch (err) {
-            if ((err.code === 'EBUSY' || err.code === 'EPERM') && attempt < 3) {
-              await new Promise((r) => setTimeout(r, 75));
-              continue;
-            }
-            throw err;
+  ipcMain.handle('share:revealInFinder', (_, filePath) => {
+    return platform.revealInFileManager(filePath, shell);
+  });
+
+  ipcMain.handle('editor:probe', (_, filePath) => ffmpegService.probeMedia(filePath));
+
+  ipcMain.handle('editor:getWaveform', (_, filePath, buckets = 160) =>
+    ffmpegService.getWaveform(filePath, buckets)
+  );
+
+  ipcMain.handle('editor:detectSilences', (_, payload) => ffmpegService.detectSilences(payload));
+
+  ipcMain.handle('editor:export', async (_, payload) => {
+    const { recordingId, inputPath, trimStart, trimEnd, cuts, blurs, chapters, preset } = payload;
+    const dir = path.dirname(inputPath);
+    const origBase = path.basename(inputPath, path.extname(inputPath));
+    const suffix = preset === 'email' ? ' - edited (email)' : ' - edited';
+    const outputPath = store.uniqueFilePath(dir, `${origBase}${suffix}`, '.mp4');
+
+    const controller = new AbortController();
+    activeExportController = controller;
+
+    const settings = store.getSettings();
+    let result;
+    try {
+      result = await ffmpegService.exportEditedVideo({
+        inputPath,
+        outputPath,
+        trimStart,
+        trimEnd,
+        cuts,
+        blurs,
+        chapters,
+        preset,
+        fps: settings.fps || 30,
+        encoderMode: settings.encoderMode || 'auto',
+        signal: controller.signal,
+        onProgress: (pct) => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('ffmpeg:progress', { task: 'export', pct });
           }
         }
-      };
-
-      await unlinkWithRetry(rec.filePath);
-      for (const p of [rec.sidecarPath, rec.thumbPath]) {
-        try {
-          await unlinkWithRetry(p);
-        } catch {
-          // non-fatal for sidecar/thumb
-        }
+      });
+    } catch (err) {
+      if (err && (err.cancelled || err.name === 'AbortError')) {
+        return { cancelled: true };
       }
-      store.removeRecording(id);
+      throw err;
+    } finally {
+      if (activeExportController === controller) {
+        activeExportController = null;
+      }
     }
-    return store.getLibrary();
-  });
 
-  ipcMain.handle('share:copyFile', async (_e, filePath) => {
-    await sharingService.copyVideoFileToClipboard(filePath, clipboard);
-    return true;
-  });
+    const orig = recordingId ? store.getRecordingById(recordingId) : null;
+    const probe = await ffmpegService.probeMedia(outputPath);
+    const newId = `qc-edit-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+    const thumbPath = path.join(getThumbCacheDir(), `${newId}.jpg`);
+    await ffmpegService.generateThumbnail(outputPath, thumbPath).catch(() => null);
 
-  ipcMain.handle('share:copyPath', (_e, filePath) => {
-    clipboard.writeText(String(filePath || ''));
-    return true;
-  });
+    const entry = {
+      id: newId,
+      filePath: outputPath,
+      fileName: path.basename(outputPath),
+      caseId: orig ? orig.caseId : '',
+      createdAt: new Date().toISOString(),
+      durationSec: probe.durationSec,
+      sizeBytes: result.sizeBytes,
+      width: probe.width,
+      height: probe.height,
+      sourceName: orig ? orig.sourceName : 'Edited Clip',
+      sourceTitle: orig ? orig.sourceTitle : 'Edited Clip',
+      chapters: probe.chapters || [],
+      thumbnailPath: fs.existsSync(thumbPath) ? thumbPath : ''
+    };
 
-  ipcMain.handle('share:openFolder', (_e, filePath) => {
-    if (filePath && fs.existsSync(filePath)) {
-      shell.showItemInFolder(filePath);
-      return true;
+    if (entry.caseId) {
+      store.writeSidecarTxt(outputPath, {
+        caseId: entry.caseId,
+        recordedAtIso: entry.createdAt,
+        durationSec: entry.durationSec,
+        sourceTitle: entry.sourceTitle,
+        width: entry.width,
+        height: entry.height,
+        chapters: entry.chapters
+      });
     }
-    shell.openPath(store.ensureSaveFolderExists());
-    return true;
+    store.upsertRecording(entry);
+
+    return {
+      entry,
+      warning: result.warning || null,
+      usedStreamCopy: result.usedStreamCopy
+    };
   });
 
-  // Editor FFmpeg operations
-  ipcMain.handle('editor:detectSilences', async (_e, filePath, thresholdSec) => {
-    return ffmpegService.detectSilences(filePath, thresholdSec);
-  });
+  ipcMain.handle('editor:exportGif', async (_, payload) => {
+    const { inputPath, trimStart, trimEnd, cuts, blurs } = payload;
+    const dir = path.dirname(inputPath);
+    const origBase = path.basename(inputPath, path.extname(inputPath));
+    const outputPath = store.uniqueFilePath(dir, `${origBase} - clip`, '.gif');
 
-  ipcMain.handle('editor:getWaveform', async (_e, filePath) => {
-    return ffmpegService.extractWaveformPeaks(filePath, 240);
+    const controller = new AbortController();
+    activeExportController = controller;
+
+    try {
+      const res = await ffmpegService.exportGif({
+        inputPath,
+        outputPath,
+        trimStart,
+        trimEnd,
+        cuts,
+        blurs,
+        signal: controller.signal,
+        onProgress: (pct) => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('ffmpeg:progress', { task: 'gif', pct });
+          }
+        }
+      });
+      return res;
+    } catch (err) {
+      if (err && (err.cancelled || err.name === 'AbortError')) {
+        return { cancelled: true };
+      }
+      throw err;
+    } finally {
+      if (activeExportController === controller) {
+        activeExportController = null;
+      }
+    }
   });
 
   ipcMain.handle('editor:cancelExport', () => {
-    if (exportAbortController) {
-      exportAbortController.abort();
-      exportAbortController = null;
-      if (activeExportOutputPath && fs.existsSync(activeExportOutputPath)) {
-        try {
-          fs.unlinkSync(activeExportOutputPath);
-        } catch {
-          // ignore partial cleanup error
-        }
-      }
-      activeExportOutputPath = null;
-      return true;
+    if (activeExportController) {
+      activeExportController.abort();
+      activeExportController = null;
+      return { cancelled: true };
     }
-    return false;
-  });
-
-  ipcMain.on('app:getVersionSync', (e) => {
-    e.returnValue = app.getVersion();
-  });
-
-  ipcMain.handle('app:checkUpdates', async () => {
-    return updateService.checkLatestGitHubRelease(app.getVersion());
-  });
-
-  ipcMain.handle('app:openExternal', (_e, targetUrl) => {
-    const urlStr = String(targetUrl || '');
-    if (urlStr.startsWith('https://github.com/smedikon/QuickCast') || urlStr.startsWith('https://smedikon.github.io/QuickCast')) {
-      shell.openExternal(urlStr);
-      return true;
-    }
-    return false;
-  });
-
-  ipcMain.handle('editor:export', async (_e, payload) => {
-    const rec = store.getRecordingById(payload.recordingId);
-    if (!rec) throw new Error('Source recording not found.');
-
-    if (exportAbortController) {
-      exportAbortController.abort();
-    }
-    exportAbortController = new AbortController();
-
-    const format = payload.format === 'gif' ? 'gif' : 'mp4';
-    const ext = format === 'gif' ? '.gif' : '.mp4';
-    const dir = path.dirname(rec.filePath);
-    const origBase = path.basename(rec.filePath, path.extname(rec.filePath));
-    const cleanBase = origBase.replace(/ - edited(?: \(\d+\))?$/i, '');
-    const outputPath = sharingService.resolveUniquePath(dir, cleanBase, ext, ' - edited');
-    activeExportOutputPath = outputPath;
-
-    let result;
-    try {
-      result = await ffmpegService.exportEditedMedia({
-        inputPath: rec.filePath,
-        outputPath,
-        format,
-        preset: payload.preset || 'teams',
-        trimStart: payload.trimStart,
-        trimEnd: payload.trimEnd,
-        cuts: payload.cuts || [],
-        blurs: payload.blurs || [],
-        chapters: payload.chapters || [],
-        signal: exportAbortController.signal,
-        onProgress: (pct) => {
-          if (mainWin && !mainWin.isDestroyed()) {
-            mainWin.webContents.send('editor:export-progress', pct);
-          }
-        },
-      });
-    } finally {
-      exportAbortController = null;
-      activeExportOutputPath = null;
-    }
-
-    if (format === 'mp4') {
-      const editedId = `qc-ed-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      const thumbPath = path.join(store.thumbsDir, `${editedId}.jpg`);
-      try {
-        await ffmpegService.generateThumbnail(outputPath, thumbPath, result.duration);
-      } catch {
-        // non-fatal
-      }
-
-      const editedRecord = {
-        id: editedId,
-        filePath: outputPath,
-        fileName: path.basename(outputPath),
-        caseId: rec.caseId || '',
-        createdAt: new Date().toISOString(),
-        duration: result.duration,
-        sizeBytes: result.sizeBytes,
-        width: result.width || rec.width,
-        height: result.height || rec.height,
-        fps: rec.fps || 30,
-        sourceName: rec.sourceName,
-        sourceType: rec.sourceType,
-        chapters: result.chapters || [],
-        thumbPath: fs.existsSync(thumbPath) ? thumbPath : null,
-        sidecarPath: null,
-        isEdited: true,
-      };
-
-      if (editedRecord.caseId) {
-        editedRecord.sidecarPath = sharingService.writeCaseSidecar(outputPath, editedRecord);
-      }
-
-      const saved = store.upsertRecording(editedRecord);
-      return {
-        ...result,
-        record: saved,
-      };
-    }
-
-    return {
-      ...result,
-      record: null,
-    };
+    return { cancelled: false };
   });
 }
 
-app.on('second-instance', () => {
-  showMainWindow();
-});
+if (gotSingleInstanceLock) {
+  app.whenReady().then(async () => {
+    app.setName('QuickCast');
+    store = new LocalStore(app.getPath('userData'));
 
-app.whenReady().then(() => {
-  // Never autostart with Windows
-  try {
-    app.setLoginItemSettings({ openAtLogin: false });
-  } catch {
-    // ignore on non-Win/macOS dev
-  }
+    session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
+      try {
+        const sources = await desktopCapturer.getSources({ types: ['screen', 'window'] });
+        const chosen =
+          sources.find((s) => s.id === pendingDisplaySourceId) ||
+          sources.find((s) => s.id.startsWith('screen:')) ||
+          sources[0];
+        if (!chosen) {
+          callback({});
+          return;
+        }
+        callback({
+          video: chosen,
+          audio: request.audioRequested ? 'loopback' : undefined
+        });
+      } catch {
+        callback({});
+      }
+    });
 
-  store = new LocalStore(app.getPath('userData'), app.getPath('videos'));
+    buildAppMenu();
+    setupIPC();
+    createMainWindow();
+    registerGlobalHotkeys();
 
-  inputHelper = new InputOverlayHelper(app.getPath('userData'));
-  inputHelper.on('input-event', (evt) => {
-    if (!activeRecording || !mainWin || mainWin.isDestroyed()) return;
-    if (evt.type === 'click') {
-      if (evt.nx === undefined || evt.ny === undefined) {
-        const pt = screen.getCursorScreenPoint();
-        const area = getTargetDisplayBounds(activeRecording.displayId);
-        // Use full display bounds for full-screen coordinate normalization
-        const displays = screen.getAllDisplays();
-        const d =
-          displays.find((disp) => String(disp.id) === String(activeRecording.displayId)) ||
-          screen.getPrimaryDisplay();
-        const b = d.bounds || area;
-        evt.nx = Math.max(0, Math.min(1, (pt.x - b.x) / Math.max(1, b.width)));
-        evt.ny = Math.max(0, Math.min(1, (pt.y - b.y) / Math.max(1, b.height)));
+    if (process.platform === 'darwin' && store.getSettings().menuBarIcon) {
+      syncTrayEnabled(true);
+    }
+
+    if (process.env.ELECTRON_SMOKE_TEST === '1') {
+      mainWindow.webContents.once('did-finish-load', async () => {
+        try {
+          const perms = await checkAllPermissions();
+          const displays = screen.getAllDisplays().length;
+          console.log(
+            JSON.stringify({
+              smokeTest: 'ok',
+              platform: process.platform,
+              appName: app.getName(),
+              displays,
+              permissions: {
+                screen: perms.screen.status,
+                camera: perms.camera.status,
+                microphone: perms.microphone.status
+              }
+            })
+          );
+          setTimeout(() => {
+            isQuitting = true;
+            app.quit();
+          }, 500);
+        } catch (err) {
+          console.error('SMOKE_TEST_FAIL:', err);
+          process.exit(1);
+        }
+      });
+    }
+
+    if (process.env.QUICKCAST_SCREENSHOT_DIR) {
+      const captureScript = path.resolve(__dirname, '..', '..', 'scripts', 'capture-screenshots.js');
+      if (fs.existsSync(captureScript)) {
+        const { runScreenshotCapture } = require(captureScript);
+        runScreenshotCapture({
+          app,
+          mainWindow,
+          createOrShowControlBar,
+          hideControlBar,
+          getControlBarWindow: () => controlBarWindow,
+          setRecordingState: (next) => {
+            recordingState = { ...recordingState, ...next };
+          },
+          ffmpegService,
+          markQuitting: () => {
+            isQuitting = true;
+          }
+        });
       }
     }
-    mainWin.webContents.send('recording:input-event', evt);
   });
 
-  setupDisplayMediaHandler();
-  registerIpcHandlers();
-  createMainWindow();
-  createTray();
-  registerHotkeys();
-});
+  app.on('activate', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.show();
+    } else if (BrowserWindow.getAllWindows().length === 0) {
+      createMainWindow();
+    }
+  });
 
-module.exports = {
-  getMainWindow: () => mainWin,
-  createControlBarWindow,
-  setQuitting: (val) => {
-    isQuitting = Boolean(val);
-  },
-};
+  app.on('before-quit', () => {
+    isQuitting = true;
+    globalShortcut.unregisterAll();
+    if (inputMonitor) {
+      inputMonitor.stop();
+      inputMonitor = null;
+    }
+    tempSessionManager.closeAll();
+  });
 
-app.on('will-quit', () => {
-  globalShortcut.unregisterAll();
-  stopActiveInputAndWatchers();
-});
-
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin' || isQuitting) {
-    app.quit();
-  }
-});
-
-app.on('activate', () => {
-  if (!mainWin) {
-    createMainWindow();
-  } else {
-    showMainWindow();
-  }
-});
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin' || !store || !store.getSettings().menuBarIcon) {
+      app.quit();
+    }
+  });
+}
