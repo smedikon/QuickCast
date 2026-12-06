@@ -296,7 +296,7 @@ function execFileAsync(cmd, args, opts = {}, execFileImpl = execFile) {
 
 function resolveMacTargetAppPath(execPath) {
   if (typeof execPath === 'string' && execPath.trim()) {
-    const resolved = path.resolve(execPath);
+    const resolved = path.posix.resolve(execPath);
     const match = resolved.match(/^(.*?\.app)(?:\/|$)/);
     if (match && match[1] && !match[1].startsWith('/Volumes/')) {
       return match[1];
