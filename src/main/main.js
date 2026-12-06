@@ -730,8 +730,17 @@ function registerGlobalHotkeys(hotkeysOverride = null) {
   return registerHotkeysWithRegistry(hotkeys, globalShortcut, sendRecordingCommand);
 }
 
+function getEffectivePlatformAdapter() {
+  const override = process.env.QUICKCAST_SCREENSHOT_PLATFORM;
+  if (process.env.QUICKCAST_SCREENSHOT_DIR && (override === 'darwin' || override === 'win32')) {
+    return platform.getPlatformAdapter(override);
+  }
+  return platform;
+}
+
 async function checkAllPermissions() {
-  const report = await platform.checkPermissions({
+  const eff = getEffectivePlatformAdapter();
+  const report = await eff.checkPermissions({
     systemPreferences,
     desktopCapturer,
     screenGrantedAtLaunch
@@ -782,16 +791,18 @@ function cleanupRecoverablePaths(paths) {
 
 function setupIPC() {
   ipcMain.handle('app:getBootstrap', async () => {
+    const eff = getEffectivePlatformAdapter();
+    const caps = eff.getCapabilities();
     const permissions = await checkAllPermissions();
     const settings = store.getSettings();
     const presets = store.getAllPresets();
     const library = store.listLibrary();
     return {
       version: app.getVersion(),
-      platform: process.platform,
+      platform: caps.platform,
       arch: process.arch,
       osRelease: os.release(),
-      capabilities: platform.getCapabilities(),
+      capabilities: caps,
       permissions,
       settings,
       presets,
@@ -922,7 +933,7 @@ function setupIPC() {
   });
 
   ipcMain.handle('capture:checkSystemAudioSupport', () => {
-    return platform.checkSystemAudioSupport();
+    return getEffectivePlatformAdapter().checkSystemAudioSupport();
   });
 
   ipcMain.handle('recording:prepareUI', async (_, opts = {}) => {

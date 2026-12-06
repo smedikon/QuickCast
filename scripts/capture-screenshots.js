@@ -95,7 +95,7 @@ function runScreenshotCapture({
             el.textContent = txt;
           });
 
-          const encSelect = document.getElementById('setEncoderSelect') || document.getElementById('encoderSelect');
+          const encSelect = document.getElementById('setEncoderMode') || document.getElementById('setEncoderSelect');
           if (encSelect) {
             Array.from(encSelect.options).forEach((opt) => {
               if (opt.value === 'auto' || /auto/i.test(opt.textContent)) {
@@ -104,9 +104,13 @@ function runScreenshotCapture({
             });
           }
 
-          const sysAudioHint = document.getElementById('setSystemAudioHint') || document.getElementById('systemAudioHint');
+          const sysAudioHint = document.getElementById('sysAudioHint');
           if (sysAudioHint && isWin) {
             sysAudioHint.textContent = 'Uses native Windows WASAPI loopback audio (no extra drivers needed).';
+          }
+          const setAudioNote = document.getElementById('setComputerAudioNote');
+          if (setAudioNote && isWin) {
+            setAudioNote.textContent = 'Uses native Windows WASAPI loopback audio (no extra drivers needed).';
           }
 
           // Unconditionally replace Capture source cards with 100% synthetic dark desktop previews
@@ -119,9 +123,16 @@ function runScreenshotCapture({
             g.fillStyle = '#969CA8'; g.fillRect(12, 6, 32, 6);
             g.fillStyle = '#171A20'; g.fillRect(28, 30, 424, 214);
             g.fillStyle = '#1E222A'; g.fillRect(28, 30, 424, 26);
-            g.fillStyle = '#EF4444'; g.beginPath(); g.arc(44, 43, 3.5, 0, Math.PI * 2); g.fill();
-            g.fillStyle = '#F2B233'; g.beginPath(); g.arc(56, 43, 3.5, 0, Math.PI * 2); g.fill();
-            g.fillStyle = '#57C885'; g.beginPath(); g.arc(68, 43, 3.5, 0, Math.PI * 2); g.fill();
+            if (isWin) {
+              g.strokeStyle = '#969CA8'; g.lineWidth = 1.5;
+              g.beginPath(); g.moveTo(410, 43); g.lineTo(420, 43); g.stroke();
+              g.strokeRect(426, 39, 8, 8);
+              g.beginPath(); g.moveTo(440, 39); g.lineTo(448, 47); g.moveTo(448, 39); g.lineTo(440, 47); g.stroke();
+            } else {
+              g.fillStyle = '#EF4444'; g.beginPath(); g.arc(44, 43, 3.5, 0, Math.PI * 2); g.fill();
+              g.fillStyle = '#F2B233'; g.beginPath(); g.arc(56, 43, 3.5, 0, Math.PI * 2); g.fill();
+              g.fillStyle = '#57C885'; g.beginPath(); g.arc(68, 43, 3.5, 0, Math.PI * 2); g.fill();
+            }
             g.fillStyle = '#090B0E'; g.fillRect(28, 56, 108, 188);
             g.fillStyle = accent; g.fillRect(42, 74, 72, 8);
             g.fillStyle = '#2D3139'; g.fillRect(42, 94, 64, 7); g.fillRect(42, 110, 56, 7);
@@ -164,7 +175,7 @@ function runScreenshotCapture({
           // Unconditionally populate Recent recordings with 100% synthetic thumbnails
           const libEmpty = document.getElementById('libraryEmpty');
           const libGrid = document.getElementById('libraryGrid');
-          const revealLabel = isWin ? 'Open folder' : 'Reveal in Finder';
+          const revealLabel = isWin ? 'Folder' : 'Finder';
           if (libEmpty && libGrid) {
             libEmpty.classList.add('hidden');
             const makeLibThumb = (title, accent, chip) => {
@@ -251,6 +262,7 @@ function runScreenshotCapture({
       // 4. Switch UI into live Recording state (readout only, no capture hardware touched)
       await mainWindow.webContents.executeJavaScript(`
         (() => {
+          const isWin = ${JSON.stringify(isWin)};
           document.querySelectorAll('.modal-backdrop').forEach(el => el.classList.add('hidden'));
           document.getElementById('caseIdInput').value = 'ISSUE-4821';
           const fnPreview = document.getElementById('filenamePreview');
@@ -263,6 +275,10 @@ function runScreenshotCapture({
           document.getElementById('bigRecordLabel').textContent = 'Stop recording';
           document.getElementById('bigRecordIcon').innerHTML = '<rect x="3.5" y="3.5" width="9" height="9" rx="1.5" fill="currentColor" stroke="none"/>';
           document.getElementById('liveControlsRow').classList.remove('hidden');
+          const pauseBtn = document.getElementById('homePauseBtn');
+          const markerBtn = document.getElementById('homeMarkerBtn');
+          if (pauseBtn) pauseBtn.textContent = isWin ? 'Pause (Ctrl+Shift+P)' : 'Pause (⌘⇧P)';
+          if (markerBtn) markerBtn.textContent = isWin ? '+ Marker (Ctrl+Shift+M)' : '+ Marker (⌘⇧M)';
         })();
       `);
       await new Promise((r) => setTimeout(r, 300));
@@ -292,6 +308,7 @@ function runScreenshotCapture({
       // 6. Generate 100% synthetic 1280x720 API Inspector frame for Editor screenshot (zero real screen data)
       const demoFrameDataUrl = await mainWindow.webContents.executeJavaScript(`
         (() => {
+          const isWin = ${JSON.stringify(isWin)};
           const c = document.createElement('canvas');
           c.width = 1280; c.height = 720;
           const g = c.getContext('2d');
@@ -299,11 +316,18 @@ function runScreenshotCapture({
           g.fillStyle = '#171A20'; g.fillRect(48, 36, 1184, 648);
           g.strokeStyle = '#2D3139'; g.lineWidth = 2; g.strokeRect(48, 36, 1184, 648);
           g.fillStyle = '#1E222A'; g.fillRect(48, 36, 1184, 44);
-          g.fillStyle = '#EF4444'; g.beginPath(); g.arc(76, 58, 6, 0, Math.PI * 2); g.fill();
-          g.fillStyle = '#F2B233'; g.beginPath(); g.arc(98, 58, 6, 0, Math.PI * 2); g.fill();
-          g.fillStyle = '#57C885'; g.beginPath(); g.arc(120, 58, 6, 0, Math.PI * 2); g.fill();
+          if (isWin) {
+            g.strokeStyle = '#969CA8'; g.lineWidth = 2;
+            g.beginPath(); g.moveTo(1140, 58); g.lineTo(1154, 58); g.stroke();
+            g.strokeRect(1168, 51, 13, 13);
+            g.beginPath(); g.moveTo(1196, 51); g.lineTo(1209, 64); g.moveTo(1209, 51); g.lineTo(1196, 64); g.stroke();
+          } else {
+            g.fillStyle = '#EF4444'; g.beginPath(); g.arc(76, 58, 6, 0, Math.PI * 2); g.fill();
+            g.fillStyle = '#F2B233'; g.beginPath(); g.arc(98, 58, 6, 0, Math.PI * 2); g.fill();
+            g.fillStyle = '#57C885'; g.beginPath(); g.arc(120, 58, 6, 0, Math.PI * 2); g.fill();
+          }
           g.fillStyle = '#EFF1F5'; g.font = '600 15px -apple-system, sans-serif';
-          g.fillText('API Inspector — Checkout Service (ISSUE-4821)', 152, 63);
+          g.fillText('API Inspector — Checkout Service (ISSUE-4821)', isWin ? 72 : 152, 63);
           g.fillStyle = '#090B0E'; g.fillRect(88, 96, 356, 72);
           g.fillStyle = '#969CA8'; g.font = '500 13px monospace';
           g.fillText('Authorization: Bearer demo_secret_9821', 102, 124);
@@ -352,7 +376,7 @@ function runScreenshotCapture({
           navEd.classList.remove('hidden');
           navEd.classList.add('active');
 
-          const revealBtn = document.getElementById('revealSavedBtn');
+          const revealBtn = document.getElementById('edRevealBtn');
           if (revealBtn) revealBtn.textContent = isWin ? 'Open folder' : 'Reveal in Finder';
 
           document.getElementById('editorTitle').textContent = 'ISSUE-4821 - QuickCast 2026-12-05 1042.mp4';

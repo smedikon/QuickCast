@@ -8,6 +8,7 @@ const { execFileSync } = require('node:child_process');
 const { LocalStore, DEFAULT_HOTKEYS } = require('../../src/main/store');
 const ffmpegService = require('../../src/main/ffmpeg-service');
 const backendHelpers = require('../../src/main/backend-helpers');
+const platform = require('../../src/main/platform');
 
 function makeTmpDir(prefix = 'qc-backend-test-') {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -332,9 +333,10 @@ test('8. Store defaults, hotkeys, FFmpeg args, waveform, and Save Folder sync/im
   assert.equal(settings.encoderMode, 'auto');
   assert.deepEqual(settings.hotkeys, DEFAULT_HOTKEYS);
 
-  const vt60 = ffmpegService.getStandardH264Args(1080, true, 60);
-  assert.ok(vt60.includes('h264_videotoolbox'));
-  assert.equal(vt60[vt60.indexOf('-r') + 1], '60');
+  const hw60 = ffmpegService.getStandardH264Args(1080, true, 60);
+  const expectedHw = platform.getHardwareEncoderCandidates()[0];
+  assert.ok(hw60.includes(expectedHw), `Expected ${expectedHw} in ${hw60.join(' ')}`);
+  assert.equal(hw60[hw60.indexOf('-r') + 1], '60');
 
   const cpu30 = ffmpegService.getStandardH264Args(720, false, 30);
   assert.ok(cpu30.includes('libx264'));

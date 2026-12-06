@@ -521,6 +521,7 @@ button:disabled {
 
 .feature-card {
   background-color: var(--color-paper-2);
+  color: var(--color-ink);
   border: 1px solid var(--color-rule);
   border-radius: var(--radius-md);
   padding: var(--space-4);
@@ -1358,8 +1359,8 @@ kbd {
 }
 
 .os-switch-btn.active {
-  background-color: var(--color-accent-tint);
-  border-color: var(--color-accent-border);
+  background-color: transparent;
+  border-color: var(--color-accent);
   color: var(--color-accent);
 }
 
