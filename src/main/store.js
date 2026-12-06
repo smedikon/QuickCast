@@ -2,10 +2,109 @@
 
 const fs = require('fs');
 const path = require('path');
+const platform = require('./platform');
 
-/**
- * Atomic JSON writer (write to .tmp then rename) to prevent corruption on crash.
- */
+const BUILTIN_PRESETS = [
+  {
+    id: 'bug-report',
+    name: 'Bug report',
+    description: 'Window capture, 1080p, computer audio on where available, camera off.',
+    builtin: true,
+    settings: {
+      captureMode: 'window',
+      quality: '1080p',
+      cameraEnabled: false,
+      micEnabled: true,
+      computerAudio: true,
+      countdown: true,
+      clickHighlight: false,
+      keystrokeOverlay: false
+    }
+  },
+  {
+    id: 'tutorial',
+    name: 'Tutorial / how-to',
+    description: 'Full screen, camera bubble on, click-highlight ring on, countdown on.',
+    builtin: true,
+    settings: {
+      captureMode: 'screen',
+      quality: '1080p',
+      cameraEnabled: true,
+      micEnabled: true,
+      computerAudio: false,
+      countdown: true,
+      clickHighlight: true,
+      keystrokeOverlay: false
+    }
+  },
+  {
+    id: 'quick-share',
+    name: 'Quick share',
+    description: '720p, smallest file, camera off.',
+    builtin: true,
+    settings: {
+      captureMode: 'screen',
+      quality: '720p',
+      cameraEnabled: false,
+      micEnabled: true,
+      computerAudio: false,
+      countdown: true,
+      clickHighlight: false,
+      keystrokeOverlay: false
+    }
+  }
+];
+
+const DEFAULT_HOTKEYS = {
+  startStop: 'CommandOrControl+Shift+R',
+  pauseResume: 'CommandOrControl+Shift+P',
+  chapterMarker: 'CommandOrControl+Shift+M',
+  toggleDraw: 'CommandOrControl+Shift+D'
+};
+
+function getDefaultSaveFolder() {
+  return platform.getDefaultSaveFolder();
+}
+
+function getDefaultSettings() {
+  return {
+    saveFolder: getDefaultSaveFolder(),
+    defaultQuality: '1080p',
+    countdown: true,
+    bubbleSize: 'M', // S | M | L
+    bubbleCorner: 'bottom-right',
+    bubblePosition: null, // { x, y } if custom dragged
+    bubbleMirrored: true,
+    bubbleVisible: true,
+    computerAudioDefault: false,
+    menuBarIcon: false,
+    firstRunCompleted: false,
+    welcomeDismissed: false,
+    silenceThresholdSec: 1.5,
+    fps: 30,
+    encoderMode: 'auto',
+    hotkeys: { ...DEFAULT_HOTKEYS },
+    lastUsed: {
+      presetId: 'tutorial',
+      captureMode: 'screen', // 'screen' | 'window' | 'region'
+      sourceId: '',
+      sourceName: '',
+      quality: '1080p',
+      cameraEnabled: true,
+      cameraDeviceId: '',
+      micEnabled: true,
+      micDeviceId: '',
+      computerAudio: false,
+      virtualAudioDeviceId: '',
+      countdown: true,
+      clickHighlight: true,
+      keystrokeOverlay: false,
+      caseId: ''
+    },
+    customPresets: []
+  };
+}
+
 function writeJsonAtomic(filePath, data) {
   const dir = path.dirname(filePath);
   fs.mkdirSync(dir, { recursive: true });
@@ -18,7 +117,9 @@ function writeJsonAtomic(filePath, data) {
     } catch (err) {
       if ((err.code === 'EBUSY' || err.code === 'EPERM') && attempt < 3) {
         const until = Date.now() + 20 * (attempt + 1);
-        while (Date.now() < until) { /* brief retry wait for Windows AV/handle release */ }
+        while (Date.now() < until) {
+          // brief retry wait for Windows AV/handle release
+        }
         continue;
       }
       try {
@@ -31,300 +132,465 @@ function writeJsonAtomic(filePath, data) {
   }
 }
 
-function readJsonSafe(filePath, fallback) {
-  try {
-    if (!fs.existsSync(filePath)) return fallback;
-    const raw = fs.readFileSync(filePath, 'utf8');
-    const parsed = JSON.parse(raw);
-    return parsed ?? fallback;
-  } catch {
-    return fallback;
+function migrateLegacySettings(raw, defaultSaveFolder) {
+  if (!raw || typeof raw !== 'object') return {};
+  const out = { ...raw };
+  out.lastUsed = { ...(raw.lastUsed && typeof raw.lastUsed === 'object' ? raw.lastUsed : {}) };
+  out.hotkeys = { ...(raw.hotkeys && typeof raw.hotkeys === 'object' ? raw.hotkeys : {}) };
+
+  if (out.saveFolder === undefined && defaultSaveFolder) {
+    out.saveFolder = defaultSaveFolder;
   }
+  if (out.defaultQuality === undefined && raw.quality !== undefined) {
+    out.defaultQuality = raw.quality;
+  }
+  if (out.lastUsed.quality === undefined && raw.quality !== undefined) {
+    out.lastUsed.quality = raw.quality;
+  }
+  if (out.encoderMode === undefined && raw.hardwareEncoding !== undefined) {
+    out.encoderMode = raw.hardwareEncoding === 'cpu' ? 'cpu' : 'auto';
+  }
+  if (out.bubbleSize === undefined && raw.cameraSize !== undefined) {
+    out.bubbleSize = raw.cameraSize;
+  }
+  if (out.bubbleCorner === undefined && raw.cameraPosition && raw.cameraPosition.preset !== undefined) {
+    out.bubbleCorner = raw.cameraPosition.preset;
+  }
+  if (out.bubbleMirrored === undefined && raw.cameraMirror !== undefined) {
+    out.bubbleMirrored = Boolean(raw.cameraMirror);
+  }
+  if (out.computerAudioDefault === undefined && raw.computerAudio !== undefined) {
+    out.computerAudioDefault = Boolean(raw.computerAudio);
+  }
+  if (out.lastUsed.computerAudio === undefined && raw.computerAudio !== undefined) {
+    out.lastUsed.computerAudio = Boolean(raw.computerAudio);
+  }
+  if (out.lastUsed.micEnabled === undefined && raw.micEnabled !== undefined) {
+    out.lastUsed.micEnabled = Boolean(raw.micEnabled);
+  }
+  if (out.lastUsed.micDeviceId === undefined && raw.selectedMicId !== undefined) {
+    out.lastUsed.micDeviceId = raw.selectedMicId;
+  }
+  if (out.lastUsed.cameraEnabled === undefined && raw.cameraEnabled !== undefined) {
+    out.lastUsed.cameraEnabled = Boolean(raw.cameraEnabled);
+  }
+  if (out.lastUsed.cameraDeviceId === undefined && raw.selectedCameraId !== undefined) {
+    out.lastUsed.cameraDeviceId = raw.selectedCameraId;
+  }
+  if (out.lastUsed.clickHighlight === undefined && raw.clickHighlight !== undefined) {
+    out.lastUsed.clickHighlight = Boolean(raw.clickHighlight);
+  }
+  if (out.lastUsed.keystrokeOverlay === undefined && raw.keystrokeOverlay !== undefined) {
+    out.lastUsed.keystrokeOverlay = Boolean(raw.keystrokeOverlay);
+  }
+  if (out.lastUsed.captureMode === undefined && raw.sourceType !== undefined) {
+    out.lastUsed.captureMode = raw.sourceType;
+  }
+  if (out.lastUsed.sourceId === undefined && raw.selectedSourceId !== undefined && raw.selectedSourceId !== null) {
+    out.lastUsed.sourceId = raw.selectedSourceId;
+  }
+  if (out.lastUsed.presetId === undefined && raw.activePresetId !== undefined && raw.activePresetId !== null) {
+    out.lastUsed.presetId = raw.activePresetId;
+  }
+  if (out.lastUsed.countdown === undefined && raw.countdown !== undefined) {
+    out.lastUsed.countdown = Boolean(raw.countdown);
+  }
+  if (out.welcomeDismissed === undefined && raw.hasSeenWelcome !== undefined) {
+    out.welcomeDismissed = Boolean(raw.hasSeenWelcome);
+  }
+
+  if (raw.hotkeys && typeof raw.hotkeys === 'object') {
+    if (out.hotkeys.startStop === undefined && raw.hotkeys.toggleRecord !== undefined) {
+      out.hotkeys.startStop = raw.hotkeys.toggleRecord;
+    }
+    if (out.hotkeys.pauseResume === undefined && raw.hotkeys.togglePause !== undefined) {
+      out.hotkeys.pauseResume = raw.hotkeys.togglePause;
+    }
+    if (out.hotkeys.chapterMarker === undefined && raw.hotkeys.addChapter !== undefined) {
+      out.hotkeys.chapterMarker = raw.hotkeys.addChapter;
+    }
+    if (out.hotkeys.toggleDraw === undefined && raw.hotkeys.toggleAnnotate !== undefined) {
+      out.hotkeys.toggleDraw = raw.hotkeys.toggleAnnotate;
+    }
+  }
+
+  const existingCustom = Array.isArray(raw.customPresets) ? [...raw.customPresets] : [];
+  if (Array.isArray(raw.presets)) {
+    const knownIds = new Set(existingCustom.map((p) => p && p.id).filter(Boolean));
+    for (const p of raw.presets) {
+      if (p && !p.builtin && p.id && !knownIds.has(p.id)) {
+        existingCustom.push(p);
+        knownIds.add(p.id);
+      }
+    }
+  }
+  out.customPresets = existingCustom;
+
+  return out;
 }
 
-const BUILTIN_PRESETS = [
-  {
-    id: 'bug-report',
-    name: 'Bug report',
-    description: 'Window capture, 1080p, computer audio ON, camera off.',
-    builtin: true,
-    settings: {
-      sourceType: 'window',
-      quality: '1080p',
-      lowBitrateMode: false,
-      computerAudio: true,
-      cameraEnabled: false,
-      clickHighlight: false,
-      keystrokeOverlay: false,
-      countdown: true,
-    },
-  },
-  {
-    id: 'tutorial',
-    name: 'Tutorial / how-to',
-    description: 'Full screen, camera bubble ON, click-highlight ring ON, countdown ON.',
-    builtin: true,
-    settings: {
-      sourceType: 'screen',
-      quality: '1080p',
-      lowBitrateMode: false,
-      cameraEnabled: true,
-      clickHighlight: true,
-      keystrokeOverlay: false,
-      countdown: true,
-    },
-  },
-  {
-    id: 'quick-share',
-    name: 'Quick share',
-    description: '720p, smallest file, camera off.',
-    builtin: true,
-    settings: {
-      sourceType: 'screen',
-      quality: '720p',
-      lowBitrateMode: true,
-      computerAudio: false,
-      cameraEnabled: false,
-      clickHighlight: false,
-      keystrokeOverlay: false,
-      countdown: true,
-    },
-  },
-];
+function migrateLegacyLibraryItem(item) {
+  if (!item || typeof item !== 'object') return item;
+  const out = { ...item };
+  if (out.durationSec === undefined && item.duration !== undefined) {
+    out.durationSec = item.duration;
+  }
+  if (out.thumbnailPath === undefined && item.thumbPath !== undefined) {
+    out.thumbnailPath = item.thumbPath;
+  }
+  if (Array.isArray(item.chapters)) {
+    out.chapters = item.chapters.map((ch) => {
+      if (!ch || typeof ch !== 'object') return ch;
+      if (ch.timeSec !== undefined) return { ...ch };
+      const copy = { ...ch, timeSec: ch.time };
+      delete copy.time;
+      return copy;
+    });
+  }
+  return out;
+}
 
-const DEFAULT_HOTKEYS = {
-  toggleRecord: 'CommandOrControl+Shift+R',
-  togglePause: 'CommandOrControl+Shift+P',
-  addChapter: 'CommandOrControl+Shift+M',
-  toggleAnnotate: 'CommandOrControl+Shift+D',
-};
-
-function createDefaultSettings(defaultSaveFolder) {
-  return {
-    saveFolder: defaultSaveFolder,
-    quality: '1080p',
-    fps: 30,
-    hardwareEncoding: 'auto',
-    lowBitrateMode: false,
-    countdown: true,
-    micEnabled: true,
-    selectedMicId: 'default',
-    computerAudio: false,
-    cameraEnabled: false,
-    selectedCameraId: 'default',
-    cameraSize: 'M',
-    cameraPosition: {
-      preset: 'bottom-left',
-      nx: 0.03,
-      ny: 0.72,
-    },
-    cameraMirror: true,
-    clickHighlight: false,
-    keystrokeOverlay: false,
-    sourceType: 'screen',
-    selectedSourceId: null,
-    captureRegion: null,
-    activePresetId: null,
-    hasSeenWelcome: false,
-    silenceThresholdSec: 1.5,
-    hotkeys: { ...DEFAULT_HOTKEYS },
-    customPresets: [],
-  };
+function migrateLegacyLibrary(raw) {
+  if (Array.isArray(raw)) {
+    return { items: raw.map(migrateLegacyLibraryItem) };
+  }
+  if (raw && typeof raw === 'object') {
+    return {
+      ...raw,
+      items: Array.isArray(raw.items) ? raw.items.map(migrateLegacyLibraryItem) : []
+    };
+  }
+  return { items: [] };
 }
 
 class LocalStore {
-  /**
-   * @param {string} userDataDir
-   * @param {string} videosDir
-   */
-  constructor(userDataDir, videosDir) {
+  constructor(userDataDir) {
     this.userDataDir = userDataDir;
-    this.defaultSaveFolder = path.join(videosDir, 'QuickCast');
     this.settingsPath = path.join(userDataDir, 'settings.json');
     this.libraryPath = path.join(userDataDir, 'library.json');
-    this.thumbsDir = path.join(userDataDir, 'thumbnails');
-    this.recoveryDir = path.join(userDataDir, 'recovery');
-
-    fs.mkdirSync(this.userDataDir, { recursive: true });
-    fs.mkdirSync(this.thumbsDir, { recursive: true });
-    fs.mkdirSync(this.recoveryDir, { recursive: true });
-
-    this.settings = this._loadSettings();
-    this.ensureSaveFolderExists();
-    this.library = this._loadLibrary();
+    fs.mkdirSync(userDataDir, { recursive: true });
+    this.settings = this._loadJson(this.settingsPath, getDefaultSettings(), (loaded) => {
+      const def = getDefaultSettings();
+      const migrated = migrateLegacySettings(loaded, def.saveFolder);
+      return {
+        ...def,
+        ...migrated,
+        hotkeys: { ...DEFAULT_HOTKEYS, ...(migrated.hotkeys || {}) },
+        lastUsed: { ...def.lastUsed, ...(migrated.lastUsed || {}) },
+        customPresets: Array.isArray(migrated.customPresets) ? migrated.customPresets : []
+      };
+    });
+    fs.mkdirSync(this.settings.saveFolder, { recursive: true });
+    this.library = this._loadJson(this.libraryPath, { items: [] }, (loaded) => migrateLegacyLibrary(loaded));
   }
 
-  _loadSettings() {
-    const defaults = createDefaultSettings(this.defaultSaveFolder);
-    const loaded = readJsonSafe(this.settingsPath, {});
-    const merged = {
-      ...defaults,
-      ...loaded,
-      cameraPosition: {
-        ...defaults.cameraPosition,
-        ...(loaded && loaded.cameraPosition ? loaded.cameraPosition : {}),
-      },
-      hotkeys: {
-        ...DEFAULT_HOTKEYS,
-        ...(loaded && loaded.hotkeys ? loaded.hotkeys : {}),
-      },
-      customPresets: Array.isArray(loaded?.customPresets) ? loaded.customPresets : [],
-    };
-    merged.fps = Number(merged.fps) === 60 ? 60 : 30;
-    merged.hardwareEncoding = merged.hardwareEncoding === 'cpu' ? 'cpu' : 'auto';
-    if (!merged.saveFolder || typeof merged.saveFolder !== 'string') {
-      merged.saveFolder = this.defaultSaveFolder;
-    }
-    return merged;
-  }
-
-  ensureSaveFolderExists() {
+  _loadJson(filePath, fallback, mergeFn) {
+    if (!fs.existsSync(filePath)) return fallback;
     try {
-      fs.mkdirSync(this.settings.saveFolder, { recursive: true });
+      const raw = fs.readFileSync(filePath, 'utf8');
+      const parsed = JSON.parse(raw);
+      return mergeFn ? mergeFn(parsed) : parsed;
     } catch {
-      this.settings.saveFolder = this.defaultSaveFolder;
-      fs.mkdirSync(this.settings.saveFolder, { recursive: true });
+      try {
+        const backupPath = `${filePath}.corrupt-${Date.now()}.bak`;
+        fs.copyFileSync(filePath, backupPath);
+      } catch {
+        // ignore backup failure
+      }
+      return fallback;
     }
-    return this.settings.saveFolder;
+  }
+
+  _saveJson(filePath, data) {
+    writeJsonAtomic(filePath, data);
   }
 
   getSettings() {
-    return {
-      ...this.settings,
-      builtinPresets: BUILTIN_PRESETS,
-    };
+    return this.settings;
   }
 
   updateSettings(patch) {
-    const prev = this.settings;
     const next = {
-      ...prev,
-      ...patch,
-      cameraPosition: patch.cameraPosition
-        ? { ...prev.cameraPosition, ...patch.cameraPosition }
-        : prev.cameraPosition,
-      hotkeys: patch.hotkeys
-        ? { ...DEFAULT_HOTKEYS, ...(prev.hotkeys || {}), ...patch.hotkeys }
-        : prev.hotkeys || { ...DEFAULT_HOTKEYS },
-      customPresets: Array.isArray(patch.customPresets) ? patch.customPresets : prev.customPresets,
+      ...this.settings,
+      ...patch
     };
-    next.fps = Number(next.fps) === 60 ? 60 : 30;
-    next.hardwareEncoding = next.hardwareEncoding === 'cpu' ? 'cpu' : 'auto';
+    if (patch.lastUsed) {
+      next.lastUsed = { ...this.settings.lastUsed, ...patch.lastUsed };
+    }
+    if (patch.hotkeys) {
+      next.hotkeys = { ...this.settings.hotkeys, ...patch.hotkeys };
+    }
+    if (next.fps !== undefined) {
+      next.fps = Number(next.fps) === 60 ? 60 : 30;
+    }
+    if (next.encoderMode !== undefined) {
+      next.encoderMode = next.encoderMode === 'cpu' ? 'cpu' : 'auto';
+    }
+    if (next.saveFolder) {
+      fs.mkdirSync(next.saveFolder, { recursive: true });
+    }
     this.settings = next;
-    this.ensureSaveFolderExists();
-    writeJsonAtomic(this.settingsPath, this.settings);
-    return this.getSettings();
+    this._saveJson(this.settingsPath, this.settings);
+    return this.settings;
   }
 
-  saveCustomPreset(name, description = '') {
-    const cleanName = String(name || '').trim();
-    if (!cleanName) throw new Error('Preset name is required.');
-    const id = `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    const s = this.settings;
+  getAllPresets() {
+    return [...BUILTIN_PRESETS, ...this.settings.customPresets];
+  }
+
+  saveCustomPreset({ name, settings }) {
+    const cleanName = String(name || '').trim() || `Preset ${this.settings.customPresets.length + 1}`;
+    const id = `custom-${Date.now()}`;
     const preset = {
       id,
       name: cleanName,
-      description:
-        String(description || '').trim() ||
-        `${s.sourceType === 'window' ? 'Window' : 'Full screen'}, ${s.quality}${s.lowBitrateMode ? ' (compact)' : ''}, ${s.cameraEnabled ? 'camera ON' : 'camera off'}${s.computerAudio ? ', computer audio ON' : ''}.`,
+      description: `${settings.captureMode === 'window' ? 'Window' : 'Full screen'}, ${settings.quality}, ${settings.cameraEnabled ? 'camera on' : 'camera off'}.`,
       builtin: false,
       settings: {
-        sourceType: s.sourceType,
-        quality: s.quality,
-        fps: s.fps === 60 ? 60 : 30,
-        lowBitrateMode: !!s.lowBitrateMode,
-        computerAudio: !!s.computerAudio,
-        cameraEnabled: !!s.cameraEnabled,
-        clickHighlight: !!s.clickHighlight,
-        keystrokeOverlay: !!s.keystrokeOverlay,
-        countdown: !!s.countdown,
-      },
+        captureMode: settings.captureMode === 'window' ? 'window' : 'screen',
+        quality: settings.quality === '720p' ? '720p' : '1080p',
+        cameraEnabled: Boolean(settings.cameraEnabled),
+        micEnabled: settings.micEnabled !== false,
+        computerAudio: Boolean(settings.computerAudio),
+        countdown: settings.countdown !== false,
+        clickHighlight: Boolean(settings.clickHighlight),
+        keystrokeOverlay: Boolean(settings.keystrokeOverlay)
+      }
     };
-    const customPresets = [...this.settings.customPresets, preset];
-    return this.updateSettings({ customPresets, activePresetId: id });
+    this.settings.customPresets = [...this.settings.customPresets, preset];
+    this._saveJson(this.settingsPath, this.settings);
+    return preset;
   }
 
   deleteCustomPreset(id) {
-    const customPresets = this.settings.customPresets.filter((p) => p.id !== id);
-    const activePresetId = this.settings.activePresetId === id ? null : this.settings.activePresetId;
-    return this.updateSettings({ customPresets, activePresetId });
+    this.settings.customPresets = this.settings.customPresets.filter((p) => p.id !== id);
+    this._saveJson(this.settingsPath, this.settings);
+    return this.getAllPresets();
   }
 
-  applyPreset(id) {
-    const all = [...BUILTIN_PRESETS, ...this.settings.customPresets];
-    const preset = all.find((p) => p.id === id);
-    if (!preset) {
-      throw new Error(`Preset not found: ${id}`);
+  getTempDir() {
+    const dir = path.join(this.settings.saveFolder, '.quickcast-temp');
+    fs.mkdirSync(dir, { recursive: true });
+    return dir;
+  }
+
+  getLegacyRecoveryDir() {
+    return path.join(this.userDataDir, 'recovery');
+  }
+
+  sanitizeCaseId(caseId) {
+    return String(caseId || '')
+      .trim()
+      .replace(/[\/\\:*?"<>|]/g, '-')
+      .replace(/\s+/g, ' ')
+      .slice(0, 80);
+  }
+
+  formatTimestampForFilename(date = new Date()) {
+    const pad = (n) => String(n).padStart(2, '0');
+    const yyyy = date.getFullYear();
+    const mm = pad(date.getMonth() + 1);
+    const dd = pad(date.getDate());
+    const hh = pad(date.getHours());
+    const min = pad(date.getMinutes());
+    return `${yyyy}-${mm}-${dd} ${hh}${min}`;
+  }
+
+  buildOutputBaseName(caseId, date = new Date()) {
+    const stamp = this.formatTimestampForFilename(date);
+    const cleanId = this.sanitizeCaseId(caseId);
+    return cleanId ? `${cleanId} - QuickCast ${stamp}` : `QuickCast ${stamp}`;
+  }
+
+  uniqueFilePath(dir, baseName, ext) {
+    fs.mkdirSync(dir, { recursive: true });
+    let candidate = path.join(dir, `${baseName}${ext}`);
+    let counter = 2;
+    while (fs.existsSync(candidate)) {
+      candidate = path.join(dir, `${baseName} (${counter})${ext}`);
+      counter += 1;
     }
-    return this.updateSettings({
-      ...preset.settings,
-      activePresetId: preset.id,
-    });
+    return candidate;
   }
 
-  _loadLibrary() {
-    const raw = readJsonSafe(this.libraryPath, []);
-    const list = Array.isArray(raw) ? raw : [];
-    return this._reconcileList(list);
+  writeSidecarTxt(mp4Path, metadata) {
+    const txtPath = mp4Path.replace(/\.mp4$/i, '.txt');
+    const lines = [
+      'QuickCast Recording Metadata',
+      '============================',
+      `Case / Ticket / Project ID : ${metadata.caseId || '(none)'}`,
+      `File Name                  : ${path.basename(mp4Path)}`,
+      `Recorded At                : ${metadata.recordedAtIso || new Date().toISOString()}`,
+      `Duration                   : ${formatDurationHMS(metadata.durationSec || 0)} (${(metadata.durationSec || 0).toFixed(1)}s)`,
+      `Captured Source            : ${metadata.sourceTitle || metadata.sourceName || 'Display'}`,
+      `Resolution                 : ${metadata.width || 0}x${metadata.height || 0}`,
+      `FPS                        : 30`,
+      `Format                     : MP4 (H.264 + AAC)`
+    ];
+    if (Array.isArray(metadata.chapters) && metadata.chapters.length > 0) {
+      lines.push('', 'Chapters:');
+      metadata.chapters.forEach((ch, idx) => {
+        lines.push(`  ${idx + 1}. [${formatDurationHMS(ch.timeSec)}] ${ch.title}`);
+      });
+    }
+    fs.writeFileSync(txtPath, lines.join('\n') + '\n', 'utf8');
+    return txtPath;
   }
 
-  _reconcileList(list) {
+  listLibrary() {
     const valid = [];
-    for (const item of list) {
-      if (!item || !item.filePath || !fs.existsSync(item.filePath)) continue;
-      try {
-        const stat = fs.statSync(item.filePath);
-        if (!stat.isFile()) continue;
-        const sidecarCandidate = item.filePath.replace(/\.mp4$/i, '.txt');
-        valid.push({
-          ...item,
-          fileName: path.basename(item.filePath),
-          sizeBytes: stat.size,
-          sidecarPath: fs.existsSync(sidecarCandidate) ? sidecarCandidate : null,
-          thumbPath: item.thumbPath && fs.existsSync(item.thumbPath) ? item.thumbPath : null,
-          chapters: Array.isArray(item.chapters) ? item.chapters : [],
-        });
-      } catch {
-        // Ignore unreadable file entries
+    for (const item of this.library.items) {
+      if (item && item.filePath && fs.existsSync(item.filePath)) {
+        try {
+          const st = fs.statSync(item.filePath);
+          valid.push({
+            ...item,
+            sizeBytes: st.size
+          });
+        } catch {
+          // ignore
+        }
       }
     }
-    valid.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-    return valid;
+    if (valid.length !== this.library.items.length) {
+      this.library.items = valid;
+      this._saveJson(this.libraryPath, this.library);
+    }
+    return valid.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }
 
-  getLibrary() {
-    this.library = this._reconcileList(this.library);
-    writeJsonAtomic(this.libraryPath, this.library);
-    return this.library;
+  upsertRecording(entry) {
+    const items = this.library.items.filter((i) => i.id !== entry.id && i.filePath !== entry.filePath);
+    items.unshift(entry);
+    this.library.items = items;
+    this._saveJson(this.libraryPath, this.library);
+    return entry;
   }
 
   getRecordingById(id) {
-    return this.getLibrary().find((r) => r.id === id) || null;
+    return this.library.items.find((i) => i.id === id) || null;
   }
 
-  upsertRecording(record) {
-    const idx = this.library.findIndex((r) => r.id === record.id || r.filePath === record.filePath);
-    if (idx >= 0) {
-      this.library[idx] = { ...this.library[idx], ...record };
-    } else {
-      this.library.unshift(record);
+  updateRecording(id, patch) {
+    const idx = this.library.items.findIndex((i) => i.id === id);
+    if (idx === -1) return null;
+    this.library.items[idx] = { ...this.library.items[idx], ...patch };
+    this._saveJson(this.libraryPath, this.library);
+    return this.library.items[idx];
+  }
+
+  async renameRecording(id, newBaseName, newCaseId) {
+    const item = this.getRecordingById(id);
+    if (!item || !fs.existsSync(item.filePath)) {
+      throw new Error('Recording file not found.');
     }
-    this.library = this._reconcileList(this.library);
-    writeJsonAtomic(this.libraryPath, this.library);
-    return this.library.find((r) => r.id === record.id) || record;
+    const dir = path.dirname(item.filePath);
+    const cleanName = String(newBaseName || '')
+      .trim()
+      .replace(/\.mp4$/i, '')
+      .replace(/[\/\\:*?"<>|]/g, '-');
+    if (!cleanName) {
+      throw new Error('File name cannot be empty.');
+    }
+    const targetPath = path.join(dir, `${cleanName}.mp4`);
+    if (targetPath !== item.filePath) {
+      if (fs.existsSync(targetPath)) {
+        throw new Error(`A file named "${cleanName}.mp4" already exists in this folder.`);
+      }
+      await retryFsOp(() => fs.promises.rename(item.filePath, targetPath));
+
+      const oldTxt = item.filePath.replace(/\.mp4$/i, '.txt');
+      const newTxt = targetPath.replace(/\.mp4$/i, '.txt');
+      if (fs.existsSync(oldTxt)) {
+        try {
+          await retryFsOp(() => fs.promises.rename(oldTxt, newTxt));
+        } catch (err) {
+          await fs.promises.rename(targetPath, item.filePath).catch(() => {});
+          throw err;
+        }
+      }
+    }
+
+    const updatedCaseId = newCaseId !== undefined ? this.sanitizeCaseId(newCaseId) : item.caseId;
+    const updated = this.updateRecording(id, {
+      filePath: targetPath,
+      fileName: path.basename(targetPath),
+      caseId: updatedCaseId
+    });
+
+    if (updatedCaseId || fs.existsSync(targetPath.replace(/\.mp4$/i, '.txt'))) {
+      this.writeSidecarTxt(targetPath, {
+        caseId: updatedCaseId,
+        recordedAtIso: updated.createdAt,
+        durationSec: updated.durationSec,
+        sourceTitle: updated.sourceTitle || updated.sourceName,
+        width: updated.width,
+        height: updated.height,
+        chapters: updated.chapters || []
+      });
+    }
+    return updated;
   }
 
-  removeRecording(id) {
-    this.library = this.library.filter((r) => r.id !== id);
-    writeJsonAtomic(this.libraryPath, this.library);
-    return this.library;
+  async deleteRecording(id) {
+    const item = this.getRecordingById(id);
+    if (!item) return false;
+    if (item.filePath && fs.existsSync(item.filePath)) {
+      await retryFsOp(() => fs.promises.unlink(item.filePath));
+    }
+    const txtPath = item.filePath ? item.filePath.replace(/\.mp4$/i, '.txt') : null;
+    if (txtPath && fs.existsSync(txtPath)) {
+      await retryFsOp(() => fs.promises.unlink(txtPath));
+    }
+    if (item.thumbnailPath && fs.existsSync(item.thumbnailPath)) {
+      try {
+        await retryFsOp(() => fs.promises.unlink(item.thumbnailPath));
+      } catch {
+        // Thumbnail cache cleanup is best-effort once primary media is deleted
+      }
+    }
+    this.library.items = this.library.items.filter((i) => i.id !== id);
+    this._saveJson(this.libraryPath, this.library);
+    return true;
   }
 }
 
+const RETRYABLE_FS_CODES = new Set(['EBUSY', 'EPERM', 'EACCES', 'EAGAIN', 'ENOTEMPTY']);
+
+async function retryFsOp(fn, { retries = 5, baseDelayMs = 45 } = {}) {
+  let lastErr;
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      if (!RETRYABLE_FS_CODES.has(err && err.code) || attempt === retries) {
+        throw err;
+      }
+      await new Promise((resolve) => setTimeout(resolve, baseDelayMs * (attempt + 1)));
+    }
+  }
+  throw lastErr;
+}
+
+function formatDurationHMS(seconds) {
+  const s = Math.max(0, Math.floor(seconds || 0));
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  if (hrs > 0) {
+    return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 module.exports = {
-  LocalStore,
   BUILTIN_PRESETS,
   DEFAULT_HOTKEYS,
+  LocalStore,
+  getDefaultSaveFolder,
+  formatDurationHMS,
   writeJsonAtomic,
-  readJsonSafe,
+  migrateLegacySettings,
+  migrateLegacyLibrary
 };

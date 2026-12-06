@@ -1,235 +1,184 @@
-# QuickCast Documentation
+# QuickCast — User & Architecture Guide (`v1.2.0`)
 
-> **Looking for macOS?** See **[QuickCast for macOS](https://github.com/smedikon/QuickCast_Mac)** ([macOS Docs](https://smedikon.github.io/QuickCast_Mac/)).
-
-**QuickCast** is a free, open-source, 100% offline desktop screen and webcam recorder for **Windows 10 and 11 (x64)**. It captures full displays, single application windows, microphones, computer audio, and a draggable webcam bubble straight to standard **H.264 + AAC MP4** files with a built-in non-destructive editor — with zero cloud uploads, zero accounts, zero telemetry, and bundled FFmpeg.
-
-### [⬇ Download QuickCast v1.1.1 Installer for Windows 10 & 11 (.exe)](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.1.exe)
-
-Bundled FFmpeg, per-user setup with no admin rights required · **[Portable No-Install `.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.1.1.exe)** · **[Release Notes & `SHA256SUMS.txt`](https://github.com/smedikon/QuickCast/releases/latest)**
-
-> [!TIP]
-> Prefer browsing in a full web layout with live search and interactive use-case tabs? Visit the **[Live QuickCast Docs](https://smedikon.github.io/QuickCast/)** or open [`docs/index.html`](index.html) locally in any browser.
-
----
-
-## Workflow Overview
-
-![QuickCast Local Architecture Diagram](diagrams/architecture.svg)
-
-![QuickCast Capture to Share Workflow](diagrams/workflow.svg)
-
-```mermaid
-flowchart LR
-  A["1. Pick Source or Preset"] --> B["2. Test Setup (3s Check)"]
-  B --> C["3. Record (Ctrl+Shift+R)"]
-  C --> D{"Need Adjustments?"}
-  D -- "No" --> E["Copy Video File / Share"]
-  D -- "Yes" --> F["Lightweight Editor: Trim, Cuts, Auto-Trim Pauses, Blur, Chapters"]
-  F --> G["Export: Standard 1080p MP4, Email <10 MB, or GIF <=15s"]
-  G --> E
-```
-
----
-
-## Interface Preview
-
-QuickCast features a clean dark interface with tabular timecodes, a clear **Record** action, and a red **Stop** button strictly while recording (design tokens are documented separately in [`DESIGN.md`](../DESIGN.md)).
-
-**Main Window (Ready / Idle State)**
-![QuickCast Main Window Idle](screenshots/main-window-idle.png)
-
-**Active Recording State & Capture-Excluded Floating Control Bar**
-![QuickCast Main Window Recording](screenshots/main-window-recording.png)
-
-![QuickCast Floating Control Bar](screenshots/control-bar-recording.png)
-
-**Non-Destructive Editor & Settings**
-![QuickCast Editor View](screenshots/editor-view.png)
-
-![QuickCast Settings View](screenshots/settings-modal.png)
+> **100% Local, Zero-Network Screen & Camera Recorder for macOS 13+ & Windows 10/11**  
+> Universal macOS (`Apple silicon` + `Intel`) & Windows `x64` · 30 fps & 60 fps · Hardware Encoding (`VideoToolbox` / `NVENC·QSV·AMF`) · Non-destructive MP4 & GIF Editor  
 
 ---
 
 ## Table of Contents
 
-1. [Installation & Windows SmartScreen Guide](#installation--windows-smartscreen-guide)
-2. [First Run & 3-Second Setup Self-Test](#first-run--3-second-setup-self-test)
-3. [Recording Features](#recording-features)
-   - [Capture Sources & Quality](#capture-sources--quality)
-   - [One-Click & Custom Presets](#one-click--custom-presets)
-   - [Camera Bubble & Audio Mixing](#camera-bubble--audio-mixing)
-   - [Floating Control Bar, Global Hotkeys & Tutorial Aids](#floating-control-bar-global-hotkeys--tutorial-aids)
-   - [Case-Friendly Naming, .txt Sidecars & One-Click Sharing](#case-friendly-naming-txt-sidecars--one-click-sharing)
-   - [Automatic Crash Recovery](#automatic-crash-recovery)
-4. [Lightweight Non-Destructive Editor & Export](#lightweight-non-destructive-editor--export)
-5. [Example Use-Cases](#example-use-cases)
-6. [Settings & Troubleshooting FAQ](#settings--troubleshooting-faq)
-7. [Rebuilding from Source](#rebuilding-from-source)
+1. [Visual Interface Tour](#1-visual-interface-tour)
+2. [Local Capture & Editing Pipeline](#2-local-capture--editing-pipeline)
+3. [Installation & Platform Setup](#3-installation--platform-setup)
+4. [v1.2.0 Feature Reference](#4-v120-feature-reference)
+5. [5 Practical Workflows](#5-5-practical-workflows)
+6. [Quick Reference & Output Specs](#6-quick-reference--output-specs)
+7. [Keyboard Shortcuts & Troubleshooting](#7-keyboard-shortcuts--troubleshooting)
 
 ---
 
-## Installation & Windows SmartScreen Guide
+## 1. Visual Interface Tour
 
-**System Requirements**: Windows 10 or 11 (64-bit). No admin privileges, Python, Node.js, or separate FFmpeg install are required.
+QuickCast uses a dark graphite console interface designed for clarity during recording and editing: stepped graphite surfaces divided by crisp hairline borders, warm amber for primary actions, cool blue for active hardware and source settings, and vermilion reserved strictly for live recording and **Stop**.
 
-1. Download **[`QuickCast-Setup-1.1.1.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.1.exe)** (or **[`QuickCast-Portable-1.1.1.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.1.1.exe)** to run directly without installing).
-2. Double-click the `.exe`.
-3. **If Windows Defender SmartScreen appears** (*"Windows protected your PC"* because this open-source binary is unsigned):
-   - Click **"More info"**.
-   - Click **"Run anyway"**.
-4. Complete the per-user setup wizard (`%LOCALAPPDATA%\Programs\QuickCast` — **no UAC admin prompt required**).
-5. Launch **QuickCast** from your Windows **Start Menu** or Desktop shortcut.
+### Home Workbench (Idle State)
 
-Or download and run directly from PowerShell:
+Three functional bays sit side-by-side in one instrument deck: **Transport & Tally Aperture** (left), **Full Display / App Window / Region Source Picker** (center), and **Microphone, Camera Bubble & Capture Aids** (right), followed by **Recording Presets** and **Recent Recordings** (which automatically syncs with your Save Folder and supports **Import MP4** and drag-and-drop).
 
-```powershell
-curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.1.exe; .\QuickCast-Setup-1.1.1.exe
-```
+**macOS Workbench**
 
-### Local Storage & Clean Uninstall
+![QuickCast macOS Main Window Idle](screenshots/mac/main-window-idle.png)
 
-| Item | Windows Path | Notes |
-| :--- | :--- | :--- |
-| Saved recordings & sidecars | `%USERPROFILE%\Videos\QuickCast` | Configurable in **Settings → Save folder** |
-| Installed application | `%LOCALAPPDATA%\Programs\QuickCast` | Includes bundled `resources\bin\ffmpeg.exe` |
-| Settings, thumbnails, crash recovery | `%APPDATA%\quickcast` | Local JSON only; strict CSP `connect-src 'none'` |
-| Uninstall | **Settings → Apps → Installed apps → QuickCast** | Clean uninstall; leaves your saved MP4 videos untouched |
+**Windows Workbench**
 
----
+![QuickCast Windows Main Window Idle](screenshots/win/main-window-idle.png)
 
-## First Run & 3-Second Setup Self-Test
+### Live Recording State, Camera Preview & Floating Control Bar
 
-- **Welcome Banner**: First launch displays a 3-step summary (*Pick a source → Press Record → Trim, blur, and share*) and shows your local recordings folder. Reopen anytime via **Settings → Show welcome guide**.
-- **Zero-Setup Home Screen**: Opens straight to one large **Record** button with your last-used settings already applied.
-- **"Test my setup" (3s Mic & Camera Check)**: Records a 3-second test clip using your selected microphone and webcam and plays it straight back so you can verify audio and framing before a long recording. Test clips are temporary and never clutter your Library.
+Turning **Camera** ON opens the draggable circular webcam bubble immediately on the home screen so you can frame and position it before pressing Record. Pressing **Start recording** keeps that bubble position, shifts the Tally Aperture to live `Recording` state with tabular elapsed time, and opens the always-on-top **Floating Control Bar** across full-screen apps—including **Draw** for live on-screen annotations.
 
----
+![QuickCast Active Recording State](screenshots/mac/main-window-recording.png)
 
-## Recording Features
+![QuickCast Floating Control Bar](screenshots/mac/floating-controlbar.png)
 
-### Capture Sources & Quality
+### Non-Destructive Lightweight Editor
 
-- **Full Display**: Defaults to your primary monitor automatically. When multiple monitors are connected, click **Choose** to pick any monitor from live thumbnails.
-- **Application Window**: Select a single window from a live thumbnail picker. QuickCast follows the window smoothly if you **move or resize** it mid-recording. If the recorded window closes mid-recording, QuickCast stops gracefully and saves everything captured up to that moment.
-- **Region**: Drag a cropped rectangle over any part of your screen with a live pixel size readout.
-- **Quality & Frame Rate**: **1080p** or **720p** at **30 fps** or **60 fps**, with automatic GPU hardware encoding (NVENC / QuickSync / AMF) and CPU fallback.
+Stopping a capture (or clicking or dropping any `.mp4` into **Recent recordings**) opens the Editor without modifying your original file. Inspect the **audio waveform** and **hover timecode**, drag trim handles, cut middle pauses, run **Auto-trim pauses**, drag and resize timed **Blur regions** directly on the video preview, edit **Chapter markers**, and export to **Standard HD MP4 (1080p)**, **Email MP4 (720p, under 10 MB)**, or **Animated GIF (up to 15s)**. An **unsaved-edits guard** warns before leaving if you have unexported changes.
 
-### One-Click & Custom Presets
+![QuickCast Editor View](screenshots/mac/editor-view.png)
 
-| Preset | Source | Quality | Audio & Camera | Best For |
-| :--- | :--- | :--- | :--- | :--- |
-| **Bug report** | App Window | 1080p | Computer audio **ON**, Mic ON, Camera OFF | App bugs, UI glitches, and audio alerts for issue trackers |
-| **Tutorial / how-to** | Full Display | 1080p | Mic ON, Camera bubble **ON**, Click ring **ON**, Countdown **ON** | Product walkthroughs, onboarding, and feature demos |
-| **Quick share** | Full Display | 720p compact | Mic ON, Computer audio OFF, Camera OFF | Smallest file size for fast chat or email sharing |
-| **Custom presets** | Any | Any | Saved via **Save current as preset** | Repeatable personal or team workflows |
+### Permissions & Settings Panels
 
-### Camera Bubble & Audio Mixing
+![QuickCast macOS Permissions Panel](screenshots/mac/permissions-modal.png)
 
-- **Draggable Camera Bubble (with Live Preview)**: Appears in an always-on-top, transparent circular window with a subtle blue ring as soon as Camera is turned on so you can frame and position it before pressing Record, and is **composited directly into the saved MP4**. Supports sizes **S / M / L**, **Mirror** toggle, corner presets, free dragging, and mid-recording hide/show.
-- **Microphone & Computer Audio**: Includes a microphone selector, live input level meter, mute toggle, and **Include computer audio** (Windows WASAPI loopback capture) to mix system/call audio with your mic. Missing mic or camera devices trigger a plain-language notice while still allowing screen-only capture.
-
-### Floating Control Bar, Global Hotkeys & Tutorial Aids
-
-After an optional **3-second countdown**, QuickCast minimizes and displays a draggable **Floating Control Bar** (excluded from screen capture on Windows 10 and 11):
-
-| Shortcut / Control | Action | Notes |
-| :--- | :--- | :--- |
-| `Ctrl + Shift + R` | Start / Stop Recording | Works while any external app is focused |
-| `Ctrl + Shift + P` | Pause / Resume | Produces **one continuous MP4** with no split clips |
-| `Ctrl + Shift + M` | Drop Chapter Marker | Appears in the Editor and embeds as MP4 chapters |
-| `Ctrl + Shift + D` | Toggle Draw Mode | Annotate on screen with Pen, Arrow, Box, or Laser Fade |
-| Control Bar Buttons | Timer, Pause, Mic Mute, Cam Show/Hide, Draw, `+ Chapter`, Stop | Active dot and Stop button turn red strictly while recording |
-
-- **Mouse-click highlight ring**: Animated blue and white ripple drawn into the video on left/right clicks.
-- **Keystroke overlay**: Displays shortcut combos (`Ctrl+S`, `Alt+Tab`, `F1`–`F12`, `Enter`, `Esc`) as a subtle dark pill without logging plain typed text/passwords.
-
-### Case-Friendly Naming, .txt Sidecars & One-Click Sharing
-
-Entering an optional **Case, ticket, or project ID** (e.g., `Case-104`) names the recording `<ID> - QuickCast YYYY-MM-DD HHmm.mp4` (or `QuickCast YYYY-MM-DD HHmm.mp4` without an ID) and writes a matching `.txt` sidecar containing:
-
-- Case / Ticket / Project ID
-- Local & ISO recording timestamp
-- Duration
-- Recorded window/display title
-- Resolution & frame rate
-
-From the post-recording view or **Recordings** cards (searchable by file name, Case ID, or source window), use:
-- **Copy video file**: Places the MP4 directly on the Windows clipboard (`FileDropList`) so `Ctrl+V` attaches the video inside desktop chat apps, email clients, or File Explorer.
-- **Copy file path** / **Open folder** / **Rename** / **Delete** (with confirmation).
-
-### Automatic Crash Recovery
-
-Chunks are streamed every 1 second and flushed to `%APPDATA%\quickcast\recovery\`. If QuickCast or Windows closes unexpectedly mid-recording, relaunching offers **Recover MP4** to repair and save the partial recording.
+![QuickCast Settings Panel](screenshots/mac/settings-modal.png)
 
 ---
 
-## Lightweight Non-Destructive Editor & Export
+## 2. Local Capture & Editing Pipeline
 
-Your original recording is never modified. Exporting writes a new file with `- edited` appended using bundled FFmpeg.
+Everything runs locally on your machine—no external cloud servers, no telemetry, and zero network requests.
 
-- **Trim**: Drag **Trim start / End** handles on the timeline or enter exact seconds; preview playback respects the trimmed range.
-- **Middle Cuts**: Mark ranges with **Set In** / **Set Out** and click **Cut selection** (multiple cuts supported, with **Undo last cut** and **Reset all edits**).
-- **Auto-Trim Pauses**: Click **Auto-trim pauses** (default threshold `1.5s`) to scan silent stretches via FFmpeg `silencedetect`, preview total time saved, and **Apply** or **Discard**.
-- **Timeline Waveform & Hover Timestamp**: Shows the audio waveform along the timeline track and a hover timestamp tooltip to help you spot pauses and speech before cutting.
-- **Blur Sensitive Content**: Click **Draw blur region**, set `From` / `To` seconds, and drag rectangles directly over tokens, customer names, hostnames, or local file paths. Active blur boxes can be moved or resized directly on the video preview.
-- **Chapters & Import**: Add, jump to, rename, or delete chapter markers embedded into exported MP4s, and import external `.mp4` files via **Import MP4** or drag-and-drop.
+![QuickCast Local Architecture Diagram](diagrams/architecture.svg)
 
-| Export Preset | Format | Notes |
-| :--- | :--- | :--- |
-| **Standard HD (1080p MP4 — chat & web)** | 1080p MP4 | Uses fast stream-copy when edits are a single trim with no blurs; re-encodes cleanly when cuts or blurs exist |
-| **For email (720p MP4, target < 10 MB)** | 720p MP4 (&lt; 10 MB) | Targets under 10 MB automatically and warns if the clip is too long to fit |
-| **Animated GIF (selection 15s or less)** | `.gif` (≤ 15s selection) | Palette-optimized looping GIF for issue trackers, documentation, wikis, and chat |
+### Capture-to-Share Workflow
+
+1. **Preset, Source & Frame Rate**: Pick a preset (`Bug report`, `Tutorial / how-to`, `Quick share`, or custom), choose **Full Display**, **App Window**, or **Region** (drag-select with live `W x H` dimensions), set **30 fps** or **60 fps**, and optionally preview your circular camera bubble or run the 3-second **Test my setup** check.
+2. **Crash-Safe Capture & Live Annotations**: QuickCast composites your display, window, or cropped region with your camera bubble, optional click highlights, shortcut keystroke badges, and live **Draw** annotations (**Pen**, **Arrow**, **Box**, or **Laser Fade**), flushing 1-second chunks safely to disk so an unexpected interruption can be recovered on next launch.
+3. **Hardware-Accelerated Finalization**: On **Stop**, QuickCast packages a standard MP4 using **Apple VideoToolbox** (macOS) or **NVIDIA NVENC / Intel Quick Sync / AMD AMF** (Windows) with automatic CPU fallback when needed, embeds chapter markers, and writes a matching `.txt` sidecar file when a Case ID is entered.
+4. **Non-Destructive Edit & Instant File Paste**: Trim, cut pauses, or drag-and-resize timed blur boxes to export a new `- edited.mp4` or `- clip.gif`, or click **Copy video file** to paste (`⌘V` on macOS via `NSPasteboard`, `Ctrl+V` on Windows via PowerShell `FileDropList`) straight into chat apps, email, issue trackers, Finder, or Explorer.
+
+![QuickCast Capture to Share Workflow](diagrams/workflow.svg)
 
 ---
 
-## Example Use-Cases
+## 3. Installation & Platform Setup
 
-### 1. Reproducing a Software Bug for an Issue Tracker or Support Ticket
-1. Select the **Bug report** preset (App Window, 1080p, Computer audio ON, Camera OFF) and choose the application window.
-2. Enter your ticket ID (e.g., `Case-104`) in **Case, ticket, or project ID**.
-3. Record the reproduction (`Ctrl+Shift+R`). Pause with `Ctrl+Shift+P` while waiting on slow builds or tests so the output stays one concise MP4.
-4. In the Editor, draw a timed **Blur region** over any API key or private path if needed, then attach both the `.mp4` and `.txt` sidecar to your issue.
+### 1-Click Direct Downloads (`v1.2.0`)
 
-### 2. Onboarding Guide or Feature Walkthrough
-1. Click the **Tutorial / how-to** preset (Full Display, Camera bubble ON, Click-highlight ring ON, 3s Countdown ON) and optionally enable **Keystroke overlay**.
-2. Run **Test my setup** (3s check) and drag the camera bubble to a clear corner.
-3. Record and press `Ctrl+Shift+M` at each workflow milestone to drop chapter markers.
-4. Use **Auto-trim pauses** (`1.5s`) in the Editor, give each chapter a descriptive name, and export with **Standard HD (1080p MP4 — chat & web)**.
+- **macOS Universal `.dmg`**: [`QuickCast-1.2.0-universal.dmg`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.0-universal.dmg)
+- **macOS Universal `.zip`**: [`QuickCast-1.2.0-universal.zip`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.0-universal.zip)
+- **Windows Setup `.exe` (NSIS per-user)**: [`QuickCast-Setup-1.2.0.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.0.exe)
+- **Windows Portable `.exe`**: [`QuickCast-Portable-1.2.0.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.2.0.exe)
 
-### 3. Quick Async Code or Design Review in Chat
-1. Click **Quick share** (720p compact file, camera off) and record (`Ctrl+Shift+R`).
-2. Stop (`Ctrl+Shift+R`), optionally trim the start/end, and click **Copy video file**.
-3. Switch to your desktop chat client (Slack, Microsoft Teams, Discord, etc.) and press `Ctrl+V` directly in the compose box.
-
-### 4. Sharing a Redacted Clip Over Email (< 10 MB)
-1. Use **Cut selection** in the Editor to remove long compile, install, or download waits.
-2. Add **Blur regions** over sensitive strings or internal hostnames for the timestamps where they appear.
-3. Choose **For email (720p MP4, target < 10 MB)** and click **Export edited MP4**.
-
-### 5. Looping Animated GIF for Docs & Chat
-1. Open your recording in the Editor and trim/cut the selection down to **15 seconds or less**.
-2. Choose **Animated GIF (selection 15s or less)** and click **Export GIF**.
-3. Drop the `- edited.gif` file straight into docs, wikis, or chat messages.
-
----
-
-## Settings & Troubleshooting FAQ
-
-- **No mic or camera detected**: QuickCast notifies you clearly and lets you proceed with screen-only recording.
-- **No computer audio captured**: Ensure **Include computer audio** is enabled before starting (or select **Bug report**).
-- **Double bubble or control bar visible?**: Make sure Windows 10 is fully up to date (or use Windows 11) so Windows capture exclusion works properly.
-- **Autostart & Updates**: QuickCast never autostarts with Windows and never phones home in the background. Use the manual **Check for updates** button in **Settings** whenever you want to check for a newer release.
-
----
-
-## Rebuilding from Source
+### macOS: Homebrew, Shell Script & Permissions
 
 ```bash
-npm install
-npm run test:unit
-npm run test:verify
-npm run dist
+brew tap smedikon/tap && brew trust smedikon/tap && brew install --cask smedikon/tap/quickcast
 ```
 
-`npm run dist` stages the Windows x64 `ffmpeg.exe` binary via `scripts/ensure-win-ffmpeg.js`, keeps only `en-US` Chromium locales, excludes `node_modules/` from `app.asar`, and builds `dist/QuickCast-Setup-1.1.1.exe` and `dist/QuickCast-Portable-1.1.1.exe`.
+Or via verified shell script:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/smedikon/QuickCast/main/install.sh | bash
+```
+
+| Permission | macOS System Settings Path | Required? | Fallback Behavior if Missing |
+| :--- | :--- | :--- | :--- |
+| **Screen Recording** | `System Settings → Privacy & Security → Screen Recording` | Required for video | App opens cleanly, highlights missing status, and offers **Relaunch QuickCast** when macOS requires a restart. |
+| **Camera** | `System Settings → Privacy & Security → Camera` | Optional | Screen-only recording works normally with the camera bubble disabled. |
+| **Microphone** | `System Settings → Privacy & Security → Microphone` | Optional | Silent screen or system-audio-only recording works normally. |
+| **Accessibility** | `System Settings → Privacy & Security → Accessibility` | Optional | Needed only for mouse click highlights and keystroke overlay badges. |
+
+### Windows: PowerShell, SmartScreen & WASAPI Audio
+
+```powershell
+curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.0.exe; .\QuickCast-Setup-1.2.0.exe
+```
+
+- **SmartScreen**: Unsigned open-source builds may trigger Windows SmartScreen on first launch; click **More info → Run anyway** or verify checksums against `SHA256SUMS.txt`.
+- **System Audio**: Uses native **Windows WASAPI loopback** with zero virtual audio drivers needed.
+
+---
+
+## 4. v1.2.0 Feature Reference
+
+- **Unified Cross-Platform Architecture**: Shared Electron capture, compositor, editor, and FFmpeg pipeline with OS-native bridges (`quickcast-mac-helper` / `NSPasteboard` / `VideoToolbox` on macOS; `WASAPI` / `FileDropList` / `NVENC·QSV·AMF` on Windows).
+- **Custom Region Capture**: Select **Region** in the capture source picker to drag-select any screen area with live `W x H` dimensions (`Esc` to cancel, `Enter` or mouse release to confirm).
+- **Live Pre-Recording Camera Bubble Preview**: Toggle **Camera** ON on the home deck to preview and position the circular camera bubble before recording starts.
+- **60 fps Hardware Encoding**: Toggle **30 fps** or **60 fps** on the home deck, with **Auto** hardware encoding and automatic CPU fallback.
+- **On-Screen Annotations While Recording**: Click **Draw** on the floating control bar (or press `⌘⇧D` / `Ctrl+Shift+D`) to annotate live with **Pen**, **Arrow**, **Box**, or **Laser Fade**, **Undo**, **Clear**, and `Esc` click-through.
+- **Customizable Global Hotkeys**: Rebind **Start/Stop**, **Pause/Resume**, **Chapter Marker**, and **Draw** in **Settings** with conflict checking and **Reset Defaults**.
+- **Editor Waveform, Hover Timecode & Interactive Blur**: Inspect audio amplitude peaks, hover for exact timestamps, move/resize timed blur boxes directly on the preview, auto-trim silent pauses, and import/drop external `.mp4` clips.
+
+---
+
+## 5. 5 Practical Workflows
+
+### Workflow 1: Bug Reproduction (`ISSUE-4821`)
+1. Select the **Bug report** preset (switches to **App Window**, `1080p`, computer audio ON where available).
+2. Pick the target application window (or switch to **Region** to isolate a specific panel).
+3. Enter `ISSUE-4821` in **Case or project ID**, press `⌘⇧R` (`Ctrl+Shift+R` on Windows), reproduce the issue, and stop.
+4. Click **Copy video file** and paste (`⌘V` / `Ctrl+V`) straight into your issue tracker or chat, alongside the matching `.txt` metadata sidecar.
+
+### Workflow 2: Guided Walkthrough with Pre-Positioned Camera & Live Annotations
+1. Select **Tutorial / how-to** (full screen, camera bubble ON, click highlights ON, 3s countdown ON).
+2. Drag the live camera bubble preview to the best corner before pressing Record.
+3. During recording, click **Draw** on the floating bar to circle UI elements with **Box** or **Arrow**, or use **Laser Fade** to point while speaking, then press `Esc` to resume clicking.
+4. Drop chapter markers with `⌘⇧M` (`Ctrl+Shift+M` on Windows) at each step and rename them in the Editor.
+
+### Workflow 3: Redacting Sensitive Data with Interactive Timed Blur
+1. Open any recording in the **Editor** and use the **audio waveform** and **hover timecode** to locate the exact moment sensitive text appears.
+2. Click **Draw blur region**, drag a box over the preview, and use the corner/edge handles to move or resize it.
+3. Fine-tune **From** and **To** seconds and export **Standard HD MP4 (1080p)**—your original `.mp4` remains untouched.
+
+### Workflow 4: Sub-10 MB Email Clip with Auto-Trim Pauses
+1. In the Editor's **Cuts & auto-trim pauses** panel, set **Min pause (s)** to `1.5` and click **Auto-trim pauses**.
+2. Review the detected silent intervals, click **Apply pauses as cuts**, and trim any extra intro/outro handles.
+3. Click **Export Email MP4 (720p, under 10 MB)** to produce a compact clip sized to fit under `10 MB`.
+
+### Workflow 5: Short Animated GIF for Documentation & Issue Comments
+1. Import or open a clip in the **Editor** and drag the **Trim start** / **Trim end** handles so **Kept** duration is `≤ 15.0s`.
+2. Click **Export Animated GIF (up to 15s)** to generate a `12 fps` palette-optimized `.gif` ready to drop into docs or issue comments.
+
+---
+
+## 6. Quick Reference & Output Specs
+
+| Capability | QuickCast v1.2.0 Specification |
+| :--- | :--- |
+| **Supported OS** | macOS 13+ (Universal Apple silicon + Intel) · Windows 10 / 11 (x64) |
+| **Output Format** | MP4 (H.264 + AAC 48 kHz, `30 fps` or `60 fps`, fast-start web playback) |
+| **Hardware Encoder** | Apple VideoToolbox (macOS) · NVIDIA NVENC / Intel QSV / AMD AMF (Windows) + CPU fallback |
+| **Capture Modes** | Full Display, App Window, Custom Region (`W x H` drag-select) |
+| **Live Annotations** | Pen, Arrow, Box, Laser Fade, Undo, Clear, `Esc` click-through toggle |
+| **Case ID + Sidecar** | `<ID> - QuickCast YYYY-MM-DD HHmm.mp4` + `.txt` |
+| **Default Save Folder** | `~/Movies/QuickCast` (macOS) · `Videos\QuickCast` (Windows), auto-synced |
+| **Editor Capabilities** | Waveform, Hover Timecode, Trim, Cuts, Auto-Trim Pauses, Interactive Move/Resize Blur, Chapters, GIF, Import/Drop MP4, Unsaved-Edits Guard |
+
+---
+
+## 7. Keyboard Shortcuts & Troubleshooting
+
+| Action | macOS | Windows | Works Globally? |
+| :--- | :--- | :--- | :--- |
+| Start or Stop recording | `⌘ + ⇧ + R` | `Ctrl + Shift + R` | Yes *(customizable)* |
+| Pause or Resume continuous MP4 | `⌘ + ⇧ + P` | `Ctrl + Shift + P` | Yes *(customizable)* |
+| Drop a Chapter Marker | `⌘ + ⇧ + M` | `Ctrl + Shift + M` | Yes *(customizable)* |
+| Toggle Draw Annotations | `⌘ + ⇧ + D` | `Ctrl + Shift + D` | Yes *(customizable)* |
+| Exit Draw mode / Cancel Region | `Esc` | `Esc` | When overlay is active |
+| Open Settings | `⌘ + ,` | `Ctrl + ,` | When QuickCast is focused |
+
+- **macOS Screen Recording shows "Not Granted" after enabling in System Settings**: Quit and reopen QuickCast (or click **Relaunch QuickCast** on the Permissions panel).
+- **macOS 13 Ventura computer audio**: Install the free [BlackHole 2ch](https://existential.audio/blackhole/) virtual audio driver; QuickCast detects it automatically as a fallback.
+- **Rebuilding from source**: Run `npm install && npm run dist` (produces `.dmg` + `.zip` on macOS, or Setup + Portable `.exe` on Windows). Run `npm test` and `npm run test:acceptance` to verify all automated checks.

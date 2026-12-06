@@ -1,37 +1,63 @@
-# QuickCast — Local Screen, Window & Camera Recorder for Windows
+# QuickCast — Free, Local Screen & Camera Recorder
 
-> **Looking for macOS?** Check out **[QuickCast for macOS](https://github.com/smedikon/QuickCast_Mac)** ([macOS Live Docs](https://smedikon.github.io/QuickCast_Mac/)).
+**QuickCast** (`v1.2.0`) is a free, open-source, 100% local desktop screen and camera recorder for **macOS 13+** (Universal Apple silicon + Intel) and **Windows 10 / 11 (x64)**. Record bug reports, product demos, and walkthroughs with a custom region selector, live camera bubble preview, on-screen drawing annotations (4 colors + Laser Fade), customizable global hotkeys, 60 fps hardware-accelerated capture, and a built-in non-destructive MP4 and GIF editor.
 
-QuickCast is a free, open-source, 100% offline desktop screen and camera recorder with a built-in non-destructive MP4/GIF editor for **Windows 10 and 11 (x64)**. Record bug reproductions, product demos, code walkthroughs, and how-to clips directly to standard **H.264 + AAC MP4** files that play anywhere — with zero accounts, zero cloud uploads, zero telemetry, and bundled FFmpeg.
-
-### [⬇ Download QuickCast for Windows 10 & 11 (v1.1.1 Installer)](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.1.exe)
-
-- **Portable (no-install `.exe`)**: **[QuickCast-Portable-1.1.1.exe](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.1.1.exe)** (great for locked-down PCs or USB drives)
-- **Checksums & Release Notes**: **[v1.1.1 Release (`SHA256SUMS.txt`)](https://github.com/smedikon/QuickCast/releases/latest)**
-- **Docs & License**: **[Live Docs Website](https://smedikon.github.io/QuickCast/)** · **[Full Markdown Guide](docs/DOCUMENTATION.md)** · **[Design System](DESIGN.md)** · **[MIT License](LICENSE)**
+No accounts, no cloud uploads, no telemetry, and zero network calls — everything stays on your machine.
 
 ---
 
-## Interface Preview
+## Downloads & Documentation
 
-**Main Capture Workbench**
+### 1-Click Direct Downloads (`v1.2.0`)
 
-![QuickCast Main Window](docs/screenshots/main-window-idle.png)
+| Platform | Installer / Archive | Notes |
+| :--- | :--- | :--- |
+| **macOS 13+ (Universal)** | **[`QuickCast-1.2.0-universal.dmg`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.0-universal.dmg)** | Apple silicon + Intel disk image |
+| **macOS 13+ (Universal)** | **[`QuickCast-1.2.0-universal.zip`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.0-universal.zip)** | Universal `.app` zip archive |
+| **Windows 10 / 11 (x64)** | **[`QuickCast-Setup-1.2.0.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.0.exe)** | Per-user NSIS installer (no admin required) |
+| **Windows 10 / 11 (x64)** | **[`QuickCast-Portable-1.2.0.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.2.0.exe)** | Single-file portable executable |
+
+- **[Live Website & Interactive Docs](https://smedikon.github.io/QuickCast/)** — auto-detects macOS/Windows, 1-click downloads, install commands, interactive workbench preview, and workflows
+- **[Full User Guide (`docs/DOCUMENTATION.md`)](docs/DOCUMENTATION.md)** — macOS & Windows screenshots, architecture and workflow diagrams, permissions & SmartScreen setup, and usage playbooks
+- **[Design System (`DESIGN.md`)](DESIGN.md)** · **[Contributing Guide (`CONTRIBUTING.md`)](CONTRIBUTING.md)** · **[MIT License](LICENSE)**
+
+---
+
+## What's New in v1.2.0
+
+1. **Unified macOS & Windows Codebase**: One cross-platform Electron architecture with OS-native capture, audio, hardware encoding, and clipboard bridges.
+2. **Custom Region Capture**: Choose **Full Display**, **App Window**, or **Region** on the capture deck to drag-select any area of your screen with live width and height dimensions (`Esc` to cancel, Enter or mouse release to confirm).
+3. **Live Pre-Recording Camera Bubble Preview**: Turning Camera **ON** opens the draggable circular webcam bubble right away so you can frame and position it before pressing Record, and keeps its exact position when recording begins.
+4. **Customizable Global Hotkeys**: Rebind Start/Stop (`⌘⇧R` / `Ctrl+Shift+R`), Pause/Resume (`⌘⇧P` / `Ctrl+Shift+P`), Chapter Marker (`⌘⇧M` / `Ctrl+Shift+M`), and Draw Mode (`⌘⇧D` / `Ctrl+Shift+D`) shortcuts in **Settings** with conflict detection and **Reset Defaults**.
+5. **60 fps Hardware Encoding**: Switch between **30 fps** and **60 fps** right on the recording deck, backed by **Apple VideoToolbox** on macOS and **NVIDIA NVENC / Intel Quick Sync / AMD AMF** on Windows with automatic CPU fallback.
+6. **On-Screen Annotations While Recording**: Press `⌘⇧D` / `Ctrl+Shift+D` or click **Draw** on the floating control bar to open the bottom annotation toolbar with **Pen**, **Arrow**, **Box**, **4 color swatches** (Amber, Red, Blue, White), **Laser Fade** auto-fading strokes, **Undo**, **Clear**, and **Done (`Esc`)**.
+7. **Editor & Library Upgrades**: Audio waveform, hover timecode, Set In/Out cut buttons, Copy file path, draggable/resizable timed blur handles, Save Folder auto-sync, **Import MP4** / drag-and-drop, and unsaved-edits guard.
+
+---
+
+## Visual Overview
+
+**Main Capture Workbench (macOS & Windows)**
+
+![QuickCast Main Window](docs/screenshots/mac/main-window-idle.png)
 
 <details>
-<summary>View more screenshots (Live Recording, Editor, Floating Control Bar, Settings)</summary>
+<summary>View more screenshots (Windows Workbench, Live Recording, Editor, Floating Control Bar, Permissions, Settings)</summary>
+
+**Windows Workbench**
+![QuickCast Windows Main Window](docs/screenshots/win/main-window-idle.png)
 
 **Live Recording State**
-![QuickCast Recording State](docs/screenshots/main-window-recording.png)
+![QuickCast Recording State](docs/screenshots/mac/main-window-recording.png)
 
 **Non-Destructive Editor (Waveform, Trim, Cuts &amp; Blur)**
-![QuickCast Editor View](docs/screenshots/editor-view.png)
+![QuickCast Editor View](docs/screenshots/mac/editor-view.png)
 
 **Capture-Excluded Floating Control Bar**
-![QuickCast Floating Control Bar](docs/screenshots/control-bar-recording.png)
+![QuickCast Floating Control Bar](docs/screenshots/mac/floating-controlbar.png)
 
 **Settings &amp; Global Hotkeys**
-![QuickCast Settings View](docs/screenshots/settings-modal.png)
+![QuickCast Settings Panel](docs/screenshots/mac/settings-modal.png)
 
 </details>
 
@@ -39,77 +65,63 @@ QuickCast is a free, open-source, 100% offline desktop screen and camera recorde
 
 ![QuickCast Local Architecture Diagram](docs/diagrams/architecture.svg)
 
-### Highlights
-- **Zero Setup & 3-Second Self-Test**: Opens to a single **Record** button with your last-used settings applied. Run **Test my setup (3s check)** anytime to record and play back a short mic + camera clip before a long session.
-- **Displays, Windows, Regions & Live Camera Bubble**: Capture your primary monitor, pick any attached display, track a single application window, or drag a custom **Region** crop. Toggle a live draggable circular **Camera Bubble** (`S` / `M` / `L`, mirror option) to preview your framing before recording and composite it straight into the MP4.
-- **60 fps & Hardware Encoding**: Record at **30 fps** or **60 fps** with automatic GPU encoding (NVIDIA NVENC, Intel QuickSync, AMD AMF) and seamless CPU fallback.
-- **Mic + Computer Audio (WASAPI Loopback)**: Live microphone meter, mute toggle, and **Include computer audio** toggle with zero third-party virtual audio drivers.
-- **Floating Control Bar, Annotations & Custom Hotkeys**: Capture-excluded floating bar with **Draw** annotations (**Pen**, **Arrow**, **Box**, **Laser Fade** auto-disappearing strokes) plus customizable global hotkeys (`Ctrl+Shift+R` Record, `Ctrl+Shift+P` Pause, `Ctrl+Shift+M` Chapter, `Ctrl+Shift+D` Draw).
-- **Tutorial Aids & Crash Recovery**: Optional mouse-click highlight ring, shortcut-only keystroke overlay (never logs plain typed characters/passwords), and 1-second chunked disk recovery on unexpected exit.
-- **Lightweight Non-Destructive Editor & Library Sync**: Timeline audio waveform + hover timestamp tooltip, drag-and-type trim handles, multiple middle cuts, FFmpeg **Auto-trim pauses**, draggable/resizable **Blur regions**, editable embedded **MP4 chapters**, **Import MP4** (button or drag-and-drop), save-folder auto-sync, **Standard HD (1080p MP4)** stream-copy, **For email (720p < 10 MB)**, and **Animated GIF (<= 15s)**.
+---
+
+## Installation
+
+### macOS 13+ (Apple silicon & Intel)
+
+- **Direct Download**: Download [`QuickCast-1.2.0-universal.dmg`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.0-universal.dmg) or [`QuickCast-1.2.0-universal.zip`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.0-universal.zip) and move **QuickCast.app** into **Applications**.
+- **Homebrew Cask**:
+  ```bash
+  brew tap smedikon/tap
+  brew trust smedikon/tap
+  brew install --cask smedikon/tap/quickcast
+  ```
+- **Verified Shell Script**:
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/smedikon/QuickCast/main/install.sh | bash
+  ```
+- **First-Open Gatekeeper Note**: For ad-hoc signed builds, right-click **QuickCast.app** in **Applications** → **Open** (or use **System Settings → Privacy & Security → Open Anyway**). On first launch, grant **Screen Recording** in the **macOS Permissions Check** panel (`docs/screenshots/mac/permissions-modal.png`).
+
+### Windows 10 / 11 (x64)
+
+- **NSIS Installer (Recommended)**: Download [`QuickCast-Setup-1.2.0.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.0.exe) — installs per-user without admin rights.
+- **Portable**: Download [`QuickCast-Portable-1.2.0.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.2.0.exe) — runs directly with no installation.
+- **PowerShell**:
+  ```powershell
+  curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.0.exe; .\QuickCast-Setup-1.2.0.exe
+  ```
+- **SmartScreen Note**: Unsigned open-source builds may show Windows SmartScreen on first launch; click **More info → Run anyway** or verify with `SHA256SUMS.txt`. System audio uses native **WASAPI loopback** with no extra drivers required.
 
 ---
 
-## Quick Install (Windows 10 & 11)
+## Usage & Hotkeys
 
-**Requirements**: Windows 10 or 11 (64-bit).
+*(Global hotkeys can be customized in **Settings**.)*
 
-1. Download **[`QuickCast-Setup-1.1.1.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.1.exe)** (or **[`QuickCast-Portable-1.1.1.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.1.1.exe)** for zero-install use).
-2. Double-click the `.exe`. If Windows Defender SmartScreen shows *"Windows protected your PC"* (standard for unsigned open-source software):
-   - Click **More info**
-   - Click **Run anyway**
-3. If using the installer, follow the per-user setup wizard (**no UAC administrator rights required**). Installs to `%LOCALAPPDATA%\Programs\QuickCast` with Start Menu and Desktop shortcuts.
-4. Launch **QuickCast**. Recordings default to `%USERPROFILE%\Videos\QuickCast` (configurable in **Settings**).
-5. **Clean Uninstall**: Remove anytime via **Windows Settings → Apps → Installed apps → QuickCast → Uninstall** (your saved MP4 recordings remain untouched).
-
-Or download and launch via PowerShell:
-
-```powershell
-curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.1.exe; .\QuickCast-Setup-1.1.1.exe
-```
+| Action | macOS | Windows | Scope |
+| :--- | :--- | :--- | :--- |
+| Start or Stop recording | `⌘ + ⇧ + R` | `Ctrl + Shift + R` | Global |
+| Pause or Resume (continuous MP4) | `⌘ + ⇧ + P` | `Ctrl + Shift + P` | Global |
+| Drop a Chapter Marker | `⌘ + ⇧ + M` | `Ctrl + Shift + M` | Global |
+| Toggle Draw Annotations | `⌘ + ⇧ + D` | `Ctrl + Shift + D` | Global |
+| Paste copied `.mp4` file | `⌘ + V` | `Ctrl + V` | Any app (`NSPasteboard` / `FileDropList`) |
 
 ---
 
-## Issue-Friendly Naming & Sharing
+## Rebuilding from Source
 
-Enter an optional **Case, ticket, or project ID** (such as `Case-104` or `Project-Alpha`) before recording or later via **Rename**:
-
-- **With ID**: `Case-104 - QuickCast 2026-12-01 1405.mp4` + matching `Case-104 - QuickCast 2026-12-01 1405.txt` summary sidecar (ID, timestamp, duration, recorded source title, resolution).
-- **Without ID**: `QuickCast 2026-12-01 1405.mp4`
-- **One-Click Sharing**: **Copy video file** (places the `.mp4` directly on the Windows clipboard so `Ctrl+V` attaches inside chat apps or email clients), **Copy file path**, and **Open folder**.
-
----
-
-## Global Hotkeys & Technical Notes
-
-| Control / Shortcut | Action |
-| :--- | :--- |
-| `Ctrl + Shift + R` | Start or Stop recording (works while any app is focused) |
-| `Ctrl + Shift + P` | Pause or Resume recording into one continuous MP4 |
-| `Ctrl + Shift + M` | Drop a Chapter Marker at the current timestamp |
-| `Ctrl + Shift + D` | Toggle on-screen **Draw** mode (Pen, Arrow, Box, Laser Fade) |
-| **Window Exclusion** | Windows capture exclusion hides the floating control bar, annotation toolbar, and on-screen camera bubble from recordings while compositing annotations and the bubble into the video |
-| **Network Policy** | Strictly offline (`connect-src 'none'` in UI, zero telemetry or background pings). An optional manual **Check for updates** button in Settings checks GitHub Releases only when clicked |
-
----
-
-## Building from Source
-
-Prerequisites: **Node.js 20+ (with npm)** and **Python 3** (optional, only for regenerating icons).
+Requirements: **Node.js 20+** and `npm` (plus Xcode Command Line Tools on macOS).
 
 ```bash
-# 1. Install dependencies
+git clone https://github.com/smedikon/QuickCast.git
+cd QuickCast
 npm install
-
-# 2. Optional: regenerate app icons (build/icon.ico, build/icon.png)
-npm run icons
-
-# 3. Run unit tests & FFmpeg verification suite
-npm run test:unit
-npm run test:verify
-
-# 4. Build the Windows x64 NSIS installer & Portable .exe into dist/
+npm test
+npm run test:acceptance
 npm run dist
 ```
 
-`npm run dist` stages the Windows `win32-x64` `ffmpeg.exe` binary via `scripts/ensure-win-ffmpeg.js` into `resources/bin/ffmpeg.exe`, prunes unused Electron locales, excludes dev-only dependencies from `app.asar`, and outputs `dist/QuickCast-Setup-1.1.1.exe` and `dist/QuickCast-Portable-1.1.1.exe`.
+- `npm install` runs `scripts/prepare-binaries.js` to stage FFmpeg (and compile the universal Swift helper + icons on macOS).
+- `npm run dist` builds the `.dmg` + `.zip` on macOS or the NSIS + Portable `.exe` artifacts on Windows under `dist/`.

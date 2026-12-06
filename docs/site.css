@@ -521,6 +521,7 @@ button:disabled {
 
 .feature-card {
   background-color: var(--color-paper-2);
+  color: var(--color-ink);
   border: 1px solid var(--color-rule);
   border-radius: var(--radius-md);
   padding: var(--space-4);
@@ -1326,4 +1327,44 @@ kbd {
   .btn:hover {
     transform: none;
   }
+}
+
+/* Unified OS switcher */
+.os-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  background-color: var(--color-paper-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+}
+
+.os-switch-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--color-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background-color 140ms ease-out, color 140ms ease-out, border-color 140ms ease-out;
+}
+
+.os-switch-btn:hover {
+  color: var(--color-ink);
+}
+
+.os-switch-btn.active {
+  background-color: transparent;
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+html[data-active-os="win"] [data-os-only="mac"],
+html[data-active-os="mac"] [data-os-only="win"] {
+  display: none !important;
 }

@@ -1,33 +1,39 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-active-os="mac">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; font-src 'self'; img-src 'self' https://smedikon.github.io data:;">
-  <title>QuickCast for Windows v1.1.1: Local Screen &amp; Camera Recorder</title>
-  <meta name="description" content="Free, open-source, 100% local screen and camera recorder for Windows 10 and 11 with custom region capture, 60 fps hardware encoding, live annotations, and a non-destructive MP4/GIF editor.">
+  <title>QuickCast v1.2.0: Local Screen &amp; Camera Recorder for macOS &amp; Windows</title>
+  <meta name="description" content="Free, open-source, 100% local screen and camera recorder for macOS 13+ and Windows 10/11 with custom region capture, 60 fps hardware encoding, live annotations, and a non-destructive MP4/GIF editor.">
   <link rel="canonical" href="https://smedikon.github.io/QuickCast/">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-  <meta property="og:title" content="QuickCast for Windows v1.1.1: Local Screen &amp; Camera Recorder">
-  <meta property="og:description" content="Record displays, windows, custom regions, webcam bubble, and computer audio locally into MP4s with live annotations, waveform editing, timed blur, and GIF export.">
+  <meta property="og:title" content="QuickCast v1.2.0: Local Screen &amp; Camera Recorder for macOS &amp; Windows">
+  <meta property="og:description" content="Record displays, windows, custom regions, webcam bubble, and system audio locally into universal MP4s with live annotations, audio waveform editing, timed blur, and GIF export.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://smedikon.github.io/QuickCast/">
-  <meta property="og:image" content="https://smedikon.github.io/QuickCast/screenshots/main-window-idle.png">
+  <meta property="og:image" content="https://smedikon.github.io/QuickCast/screenshots/mac/main-window-idle.png">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="QuickCast for Windows v1.1.1">
-  <meta name="twitter:description" content="Free, 100% local screen and camera recorder for Windows 10 and 11 with custom region capture, 60 fps, live annotations, and MP4/GIF editing.">
-  <meta name="twitter:image" content="https://smedikon.github.io/QuickCast/screenshots/main-window-idle.png">
+  <meta name="twitter:title" content="QuickCast v1.2.0 for macOS &amp; Windows">
+  <meta name="twitter:description" content="Free, 100% local screen and camera recorder for macOS 13+ and Windows 10/11 with custom region capture, 60 fps, live annotations, and MP4/GIF editing.">
+  <meta name="twitter:image" content="https://smedikon.github.io/QuickCast/screenshots/mac/main-window-idle.png">
   <link rel="stylesheet" href="./site.css">
+  <script>
+    (function () {
+      var plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || '';
+      document.documentElement.setAttribute('data-active-os', /win/i.test(plat) ? 'win' : 'mac');
+    })();
+  </script>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
-    "name": "QuickCast for Windows",
-    "operatingSystem": "Windows 10, Windows 11",
+    "name": "QuickCast",
+    "operatingSystem": "macOS 13+, Windows 10/11",
     "applicationCategory": "MultimediaApplication",
-    "softwareVersion": "1.1.1",
+    "softwareVersion": "1.2.0",
     "license": "https://opensource.org/licenses/MIT",
-    "downloadUrl": "https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.1.exe",
+    "downloadUrl": "https://github.com/smedikon/QuickCast/releases/latest",
     "offers": {
       "@type": "Offer",
       "price": "0",
@@ -55,7 +61,7 @@
       </div>
 
       <nav class="header-nav" aria-label="Primary sections">
-        <a class="nav-link" href="#sec-whats-new">v1.1.1</a>
+        <a class="nav-link" href="#sec-whats-new">v1.2.0</a>
         <a class="nav-link" href="#sec-install">Install</a>
         <a class="nav-link" href="#sec-arch">Pipeline</a>
         <a class="nav-link" href="#sec-playbooks">Workflows</a>
@@ -64,8 +70,11 @@
 
       <div class="header-actions">
         <input id="docFilter" class="filter-input" type="search" placeholder="Search docs…" aria-label="Search documentation sections">
-        <a class="btn btn-compact" href="https://smedikon.github.io/QuickCast_Mac/">macOS version</a>
-        <a class="btn btn-primary btn-compact" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.1.exe">Download .exe</a>
+        <div class="os-switcher" role="group" aria-label="Operating system">
+          <button class="os-switch-btn active" type="button" data-os="mac" aria-pressed="true">macOS</button>
+          <button class="os-switch-btn" type="button" data-os="win" aria-pressed="false">Windows</button>
+        </div>
+        <a id="headerDownloadBtn" class="btn btn-primary btn-compact" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.0-universal.dmg">Download .dmg</a>
         <a class="btn btn-compact" href="https://github.com/smedikon/QuickCast">GitHub</a>
       </div>
     </div>
@@ -89,8 +98,8 @@
           </summary>
           <div class="nav-group-links">
             <a class="sidebar-link active" href="#top">Overview and UI</a>
-            <a class="sidebar-link" href="#sec-whats-new">What's new in v1.1.1</a>
-            <a class="sidebar-link" href="#sec-install">Install &amp; SmartScreen</a>
+            <a class="sidebar-link" href="#sec-whats-new">What’s new in v1.2.0</a>
+            <a id="sidebarInstallLink" class="sidebar-link" href="#sec-install">Install &amp; Setup</a>
           </div>
         </details>
 
@@ -118,15 +127,15 @@
           </summary>
           <div class="nav-group-links">
             <a class="sidebar-link" href="#sec-playbooks">5 Practical Workflows</a>
-            <a class="sidebar-link" href="https://smedikon.github.io/QuickCast_Mac/">macOS Documentation</a>
+            <a class="sidebar-link" href="https://github.com/smedikon/QuickCast/blob/main/docs/DOCUMENTATION.md">Full User Guide</a>
           </div>
         </details>
       </div>
 
       <div class="sidebar-downloads">
         <h2 class="sidebar-group-title">Direct Downloads</h2>
-        <a class="btn btn-primary btn-compact" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.1.exe">Installer .exe (v1.1.1)</a>
-        <a class="btn btn-compact" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.1.1.exe">Portable .exe (v1.1.1)</a>
+        <a id="sidebarPrimaryDl" class="btn btn-primary btn-compact" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.0-universal.dmg">Download .dmg (v1.2.0)</a>
+        <a id="sidebarSecondaryDl" class="btn btn-compact" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.0-universal.zip">Download .zip (v1.2.0)</a>
       </div>
     </aside>
 
@@ -134,35 +143,35 @@
       <section id="top" class="hero-workbench" aria-label="Product overview and preview">
         <div class="hero-top-grid">
           <div class="hero-copy">
-            <span class="hero-badge">v1.1.1 Windows 10 &amp; 11 (x64)</span>
-            <h1 class="hero-title">Local Windows screen and camera recorder.</h1>
+            <span id="heroBadge" class="hero-badge">v1.2.0 Universal (macOS Apple silicon + Intel)</span>
+            <h1 id="heroTitle" class="hero-title">Local screen and camera recorder.</h1>
             <p class="hero-lead">
               Record full displays, windows, or custom regions at 30 or 60 fps with live camera preview, on-screen annotations, and a built-in MP4 and GIF editor.
             </p>
 
             <div class="hero-cta-row">
-              <a class="btn btn-primary" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.1.exe">Download Installer</a>
-              <a class="btn" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.1.1.exe">Portable .exe</a>
+              <a id="heroPrimaryDl" class="btn btn-primary" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.0-universal.dmg">Download .dmg</a>
+              <a id="heroSecondaryDl" class="btn" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.0-universal.zip">Download .zip</a>
               <a class="btn" href="https://github.com/smedikon/QuickCast">View Source</a>
             </div>
 
             <div class="hero-meta-note">
-              <span>Windows 10 &amp; 11 (64-bit)</span>
-              <span>60 fps + GPU encoding</span>
+              <span id="heroMetaOs">macOS 13+</span>
+              <span id="heroMetaEnc">60 fps + VideoToolbox</span>
               <span>MIT License</span>
             </div>
           </div>
 
-          <div class="install-console" aria-label="Quick PowerShell install">
+          <div class="install-console" aria-label="Quick terminal install">
             <div class="install-console-bar">
               <div class="console-tabs" role="tablist" aria-label="Install method">
-                <button class="console-tab active" type="button" role="tab" aria-selected="true" data-install="ps">PowerShell</button>
-                <button class="console-tab" type="button" role="tab" aria-selected="false" data-install="portable">Portable</button>
+                <button id="consoleTab1" class="console-tab active" type="button" role="tab" aria-selected="true" data-install="primary">Homebrew</button>
+                <button id="consoleTab2" class="console-tab" type="button" role="tab" aria-selected="false" data-install="secondary">Shell Script</button>
               </div>
               <button id="copyInstallBtn" class="btn btn-compact" type="button">Copy</button>
             </div>
             <div class="install-code-row">
-              <pre id="installCmdText" class="install-cmd">curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.1.exe; .\QuickCast-Setup-1.1.1.exe</pre>
+              <pre id="installCmdText" class="install-cmd">brew tap smedikon/tap &amp;&amp; brew trust smedikon/tap &amp;&amp; brew install --cask smedikon/tap/quickcast</pre>
             </div>
           </div>
         </div>
@@ -178,16 +187,17 @@
               <button class="stage-tab" type="button" role="tab" aria-selected="false" data-shot="recording">Recording</button>
               <button class="stage-tab" type="button" role="tab" aria-selected="false" data-shot="editor">Editor</button>
               <button class="stage-tab" type="button" role="tab" aria-selected="false" data-shot="hud">Floating Bar</button>
+              <button class="stage-tab" type="button" role="tab" aria-selected="false" data-shot="permissions" data-os-only="mac">Permissions</button>
               <button class="stage-tab" type="button" role="tab" aria-selected="false" data-shot="settings">Settings</button>
               <button id="stageExpandBtn" class="btn btn-compact" type="button">Expand 1:1</button>
             </div>
           </div>
           <div id="stageViewport" class="stage-viewport">
-            <img id="stageImg" src="./screenshots/main-window-idle.png" width="1280" height="960" alt="QuickCast main workbench showing capture source selector, frame rate controls, and welcome guide">
+            <img id="stageImg" src="./screenshots/mac/main-window-idle.png" width="1280" height="960" alt="QuickCast main workbench showing capture source selector, frame rate controls, and recent recordings library">
           </div>
           <div class="stage-footer-bar">
             <div id="stageCaption" class="stage-caption">
-              Workbench: full display, app window, or custom region capture, 30/60 fps, presets, and welcome guide.
+              Workbench: full display, app window, or custom region capture, 30/60 fps, presets, and recent recordings.
             </div>
             <div class="budget-calc" aria-label="Export size simulator">
               <button class="stage-tab active" type="button" data-budget="raw">24s Raw</button>
@@ -204,10 +214,10 @@
           No sections matched that query. Clear the search box to restore all sections.
         </div>
 
-        <section id="sec-whats-new" class="doc-band" data-keywords="v1.1.1 region capture camera preview hotkeys 60fps nvenc quicksync amf annotations draw pen arrow box laser fade waveform hover timecode blur move resize sync import mp4">
-          <h2 class="section-heading">What's new in QuickCast v1.1.1</h2>
+        <section id="sec-whats-new" class="doc-band" data-keywords="v1.2.0 unified macos windows region capture camera preview hotkeys 60fps videotoolbox nvenc qsv amf wasapi screencapturekit annotations draw pen arrow box laser fade waveform hover timecode blur move resize sync import mp4">
+          <h2 class="section-heading">What’s new in QuickCast v1.2.0</h2>
           <p class="section-lead">
-            Six major upgrades across capture, live drawing, and non-destructive editing, all 100% local and offline.
+            One unified cross-platform codebase for macOS 13+ and Windows 10/11, all 100% local and offline.
           </p>
 
           <div class="feature-grid">
@@ -221,29 +231,29 @@
             </article>
             <article class="feature-card">
               <h3 class="feature-card-title">On-Screen Annotations</h3>
-              <p class="feature-card-desc">Press Ctrl+Shift+D or click Draw for Pen, Arrow, Box, or Laser Fade strokes with 4 color swatches, Undo, Clear, and Esc click-through.</p>
+              <p class="feature-card-desc">Press <kbd data-hotkey="draw">⌘⇧D</kbd> or click Draw for Pen, Arrow, Box, or Laser Fade strokes with 4 color swatches, Undo, Clear, and Esc click-through.</p>
             </article>
             <article class="feature-card">
-              <h3 class="feature-card-title">60 fps &amp; GPU Encoding</h3>
-              <p class="feature-card-desc">Switch between 30 fps and 60 fps on the home deck, backed by NVENC, QuickSync, or AMF hardware encoding with CPU fallback.</p>
+              <h3 id="encCardTitle" class="feature-card-title">60 fps &amp; VideoToolbox</h3>
+              <p id="encCardDesc" class="feature-card-desc">Switch between 30 fps and 60 fps on the home deck, backed by Apple VideoToolbox hardware encoding with CPU fallback.</p>
             </article>
             <article class="feature-card">
               <h3 class="feature-card-title">Customizable Hotkeys</h3>
-              <p class="feature-card-desc">Rebind Record, Pause, Chapter, and Draw shortcuts in Settings with conflict checks and Reset defaults.</p>
+              <p class="feature-card-desc">Rebind Start/Stop, Pause/Resume, Chapter Marker, and Draw shortcuts in Settings with conflict checks and Reset Defaults.</p>
             </article>
             <article class="feature-card">
               <h3 class="feature-card-title">Editor &amp; Library Upgrades</h3>
-              <p class="feature-card-desc">Timeline audio waveform, hover timecode, Set In/Out cut buttons, draggable blur handles, Sync &amp; Refresh, and Import/Drop MP4.</p>
+              <p class="feature-card-desc">Audio waveform, hover timecode, Set In/Out cut buttons, Copy file path, draggable blur handles, Sync &amp; Refresh, and Import/Drop MP4.</p>
             </article>
           </div>
         </section>
 
-        <section id="sec-install" class="doc-band" data-keywords="install smartscreen windows defender exe portable powershell uninstall localappdata appdata">
-          <div class="band-split">
+        <section id="sec-install" class="doc-band" data-keywords="install homebrew brew trust cask curl script dmg zip gatekeeper permissions screen recording camera microphone accessibility blackhole relaunch smartscreen windows defender exe portable powershell wasapi">
+          <div class="band-split" data-os-only="mac">
             <div class="band-intro">
-              <h2 class="section-heading">Installation and SmartScreen guide</h2>
+              <h2 class="section-heading">Installation and macOS permissions</h2>
               <p class="section-lead">
-                Per-user installer requires zero admin rights. If Windows Defender SmartScreen prompts on first launch, click More info then Run anyway.
+                Download the universal .dmg or .zip directly, or install via Homebrew or the verified shell script with quarantine cleared automatically.
               </p>
             </div>
 
@@ -252,20 +262,31 @@
                 <div class="ledger-row">
                   <div class="ledger-meta">
                     <h3 class="method-title">1-Click Direct Downloads</h3>
-                    <p class="method-desc">Per-user setup or no-install portable.</p>
+                    <p class="method-desc">Drag QuickCast.app into Applications.</p>
                   </div>
                   <div class="hero-cta-row">
-                    <a class="btn btn-primary btn-compact" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.1.exe">QuickCast-Setup-1.1.1.exe</a>
-                    <a class="btn btn-compact" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.1.1.exe">QuickCast-Portable-1.1.1.exe</a>
+                    <a class="btn btn-primary btn-compact" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.0-universal.dmg">QuickCast-1.2.0-universal.dmg</a>
+                    <a class="btn btn-compact" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.0-universal.zip">QuickCast-1.2.0-universal.zip</a>
                   </div>
                 </div>
 
                 <div class="ledger-row">
                   <div class="ledger-meta">
-                    <h3 class="method-title">PowerShell Install</h3>
-                    <p class="method-desc">Downloads and starts the setup wizard.</p>
+                    <h3 class="method-title">Homebrew Cask</h3>
+                    <p class="method-desc">Upgrades cleanly via brew upgrade.</p>
                   </div>
-                  <pre class="code-block">curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.1.exe; .\QuickCast-Setup-1.1.1.exe</pre>
+                  <pre class="code-block">brew tap smedikon/tap
+brew trust smedikon/tap
+brew install --cask smedikon/tap/quickcast</pre>
+                </div>
+
+                <div class="ledger-row">
+                  <div class="ledger-meta">
+                    <h3 class="method-title">Verified Shell Script</h3>
+                    <p class="method-desc">Checks checksum before install.</p>
+                  </div>
+                  <pre class="code-block">curl -fsSL https://raw.githubusercontent.com/smedikon/QuickCast/main/install.sh \
+  | bash</pre>
                 </div>
               </div>
 
@@ -273,31 +294,110 @@
                 <table>
                   <thead>
                     <tr>
-                      <th>Item</th>
-                      <th>Default Location on Windows</th>
+                      <th>Permission</th>
+                      <th>System Settings Path</th>
+                      <th>Required</th>
+                      <th>Fallback Behavior</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><strong>Screen Recording</strong></td>
+                      <td><code>Privacy &amp; Security → Screen Recording</code></td>
+                      <td>Required</td>
+                      <td>Detects relaunch state and offers Relaunch QuickCast automatically.</td>
+                    </tr>
+                    <tr>
+                      <td><strong>Camera</strong></td>
+                      <td><code>Privacy &amp; Security → Camera</code></td>
+                      <td>Optional</td>
+                      <td>Screen-only captures continue normally without the webcam bubble.</td>
+                    </tr>
+                    <tr>
+                      <td><strong>Microphone</strong></td>
+                      <td><code>Privacy &amp; Security → Microphone</code></td>
+                      <td>Optional</td>
+                      <td>Silent screen or computer-audio captures continue cleanly.</td>
+                    </tr>
+                    <tr>
+                      <td><strong>Accessibility</strong></td>
+                      <td><code>Privacy &amp; Security → Accessibility</code></td>
+                      <td>Optional</td>
+                      <td>Used only for click highlights and keystroke overlay badges.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="band-split" data-os-only="win">
+            <div class="band-intro">
+              <h2 class="section-heading">Installation and Windows setup</h2>
+              <p class="section-lead">
+                Install per-user without admin rights using the NSIS installer, or run the single-file Portable executable from any folder or USB drive.
+              </p>
+            </div>
+
+            <div class="band-body">
+              <div class="install-ledger">
+                <div class="ledger-row">
+                  <div class="ledger-meta">
+                    <h3 class="method-title">1-Click Direct Downloads</h3>
+                    <p class="method-desc">Windows 10 / 11 (x64) · No admin rights required.</p>
+                  </div>
+                  <div class="hero-cta-row">
+                    <a class="btn btn-primary btn-compact" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.0.exe">QuickCast-Setup-1.2.0.exe</a>
+                    <a class="btn btn-compact" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.2.0.exe">QuickCast-Portable-1.2.0.exe</a>
+                  </div>
+                </div>
+
+                <div class="ledger-row">
+                  <div class="ledger-meta">
+                    <h3 class="method-title">PowerShell Installer</h3>
+                    <p class="method-desc">Downloads and launches per-user Setup.</p>
+                  </div>
+                  <pre class="code-block">curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.0.exe; .\QuickCast-Setup-1.2.0.exe</pre>
+                </div>
+
+                <div class="ledger-row">
+                  <div class="ledger-meta">
+                    <h3 class="method-title">Portable Executable</h3>
+                    <p class="method-desc">Zero installation; stores settings locally.</p>
+                  </div>
+                  <pre class="code-block">curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.2.0.exe; .\QuickCast-Portable-1.2.0.exe</pre>
+                </div>
+              </div>
+
+              <div class="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Windows Component</th>
+                      <th>Behavior</th>
                       <th>Notes</th>
                     </tr>
                   </thead>
                   <tbody>
                     <tr>
-                      <td><strong>Saved recordings</strong></td>
-                      <td><code>%USERPROFILE%\Videos\QuickCast</code></td>
-                      <td>Configurable anytime in Settings.</td>
+                      <td><strong>SmartScreen</strong></td>
+                      <td>Unsigned open-source binary</td>
+                      <td>If prompted on first launch, click <code>More info → Run anyway</code> or verify via <code>SHA256SUMS.txt</code>.</td>
                     </tr>
                     <tr>
-                      <td><strong>Installed app</strong></td>
-                      <td><code>%LOCALAPPDATA%\Programs\QuickCast</code></td>
-                      <td>Per-user install with bundled FFmpeg; no UAC prompt.</td>
+                      <td><strong>System Audio</strong></td>
+                      <td>Native WASAPI loopback</td>
+                      <td>Captures speaker/headphone output directly with no extra virtual audio drivers.</td>
                     </tr>
                     <tr>
-                      <td><strong>Settings &amp; recovery</strong></td>
-                      <td><code>%APPDATA%\quickcast</code></td>
-                      <td>Stores settings, thumbnails, and 1s crash-recovery streams.</td>
+                      <td><strong>GPU Encoding</strong></td>
+                      <td>NVENC, Quick Sync, AMF</td>
+                      <td>Auto-probes NVIDIA, Intel, and AMD hardware encoders with CPU fallback.</td>
                     </tr>
                     <tr>
-                      <td><strong>Clean uninstall</strong></td>
-                      <td><code>Settings → Apps → QuickCast</code></td>
-                      <td>Removes app cleanly while keeping all saved MP4 files.</td>
+                      <td><strong>Clipboard Paste</strong></td>
+                      <td>PowerShell <code>FileDropList</code></td>
+                      <td>One-click Copy video file lets you <code>Ctrl+V</code> MP4s straight into Teams, Slack, or Explorer.</td>
                     </tr>
                   </tbody>
                 </table>
@@ -306,20 +406,20 @@
           </div>
         </section>
 
-        <section id="sec-arch" class="doc-band" data-keywords="architecture diagram workflow nvenc quicksync amf wasapi compositing crash recovery 60fps annotations">
+        <section id="sec-arch" class="doc-band" data-keywords="architecture diagram workflow videotoolbox nvenc qsv amf wasapi screencapturekit compositing crash recovery 60fps annotations">
           <h2 class="section-heading">Local architecture and capture pipeline</h2>
-          <p class="section-lead">
-            Captures at 30 or 60 fps, composites live camera preview and screen annotations locally, writes crash-safe chunks to disk, and encodes MP4s with GPU hardware acceleration and automatic CPU fallback.
+          <p id="archLead" class="section-lead">
+            Captures at 30 or 60 fps, composites live camera preview and screen annotations locally, writes crash-safe chunks to disk, and encodes MP4s with Apple VideoToolbox (macOS) or NVENC/QSV/AMF (Windows) plus automatic CPU fallback.
           </p>
 
           <div class="diagrams-grid">
             <figure class="diagram-frame">
-              <img src="./diagrams/architecture.svg" width="1000" height="500" alt="QuickCast local Windows process and media pipeline diagram">
-              <figcaption class="diagram-caption">Local Windows app architecture across screen compositor, WASAPI audio loopback, and bundled FFmpeg engine.</figcaption>
+              <img src="./diagrams/architecture.svg" width="1000" height="500" alt="QuickCast v1.2.0 unified local process and media pipeline diagram">
+              <figcaption class="diagram-caption">Unified local app architecture across OS sources, Electron compositor, native clipboard bridge, and bundled FFmpeg engine.</figcaption>
             </figure>
             <figure class="diagram-frame">
-              <img src="./diagrams/workflow.svg" width="1000" height="420" alt="QuickCast capture to edit and export workflow diagram">
-              <figcaption class="diagram-caption">Crash-safe capture-to-share pipeline with silence removal, interactive blur, and GIF export.</figcaption>
+              <img src="./diagrams/workflow.svg" width="1000" height="420" alt="QuickCast v1.2.0 capture to edit and export workflow diagram">
+              <figcaption class="diagram-caption">Crash-safe capture-to-share pipeline with silence removal, interactive blur, GIF export, and OS file paste.</figcaption>
             </figure>
           </div>
         </section>
@@ -349,12 +449,12 @@
 
             <div class="artifact-console" role="region" aria-live="polite" aria-label="Generated workflow artifact">
               <div class="artifact-header">
-                <span id="pbArtifactTitle" class="artifact-title">BUG-1042 - QuickCast 2026-12-05 1405.txt</span>
+                <span id="pbArtifactTitle" class="artifact-title">ISSUE-4821 - QuickCast 2026-12-05 1042.txt</span>
                 <span id="pbArtifactNote" class="artifact-note">Written beside MP4 automatically</span>
               </div>
               <p id="pbArtifactSummary" class="artifact-summary">Records the target app window or custom region at 1080p and saves a matching metadata file ready for issue trackers.</p>
-              <pre id="pbArtifactCode" class="artifact-code">Case ID: BUG-1042
-Recorded: 2026-12-05T14:05:14.000Z
+              <pre id="pbArtifactCode" class="artifact-code">Case ID: ISSUE-4821
+Recorded: 2026-12-05T10:42:14.000Z
 Duration: 00:42 (42.0s)
 Source: Browser — Checkout Retry Bug
 Resolution: 1920x1080 (60 fps, H.264 + AAC)
@@ -367,7 +467,7 @@ Chapters:
           </div>
         </section>
 
-        <section id="sec-shortcuts" class="doc-band" data-keywords="hotkeys shortcuts specs wasapi clipboard paste ctrl+v waveform import">
+        <section id="sec-shortcuts" class="doc-band" data-keywords="hotkeys shortcuts specs videotoolbox nvenc qsv amf wasapi screencapturekit blackhole clipboard paste cmd+v ctrl+v waveform import">
           <div class="band-split">
             <div class="band-intro">
               <h2 class="section-heading">Hotkeys and technical specs</h2>
@@ -386,29 +486,39 @@ Chapters:
                   </thead>
                   <tbody>
                     <tr>
-                      <td><kbd>Ctrl+Shift+R</kbd> / <kbd>P</kbd> / <kbd>M</kbd> / <kbd>D</kbd></td>
-                      <td>Record, Pause continuous MP4, Chapter, or Draw</td>
+                      <td>
+                        <kbd data-hotkey="rec">⌘⇧R</kbd> /
+                        <kbd data-hotkey="pause">⌘⇧P</kbd> /
+                        <kbd data-hotkey="mark">⌘⇧M</kbd> /
+                        <kbd data-hotkey="draw">⌘⇧D</kbd>
+                      </td>
+                      <td>Start/Stop, Pause continuous MP4, drop Chapter, or toggle Draw</td>
                       <td>Customizable in Settings with conflict detection</td>
                     </tr>
                     <tr>
-                      <td><strong>Instant <code>Ctrl+V</code> File Paste</strong></td>
-                      <td>Paste MP4 straight into chat apps, email, or Explorer</td>
-                      <td>One-click Copy video file on any clip or export</td>
+                      <td><strong id="specPasteTitle">Instant <code>Cmd+V</code> File Paste</strong></td>
+                      <td id="specPasteBehavior">Paste MP4 straight into chat apps, email, or Finder</td>
+                      <td id="specPasteDetails">Native NSPasteboard file copy on any clip or export</td>
                     </tr>
                     <tr>
                       <td><strong>Video Encoding</strong></td>
                       <td>H.264 + AAC 48 kHz MP4 (30 fps or 60 fps)</td>
-                      <td>NVENC / QuickSync / AMF GPU encoding + CPU fallback</td>
+                      <td id="specEncDetails">Apple VideoToolbox hardware encoding + CPU fallback</td>
                     </tr>
                     <tr>
                       <td><strong>System Audio</strong></td>
-                      <td>Native Windows WASAPI loopback capture</td>
-                      <td>Mixes computer audio and mic with zero virtual drivers</td>
+                      <td id="specAudioBehavior">ScreenCaptureKit loopback (macOS) / native audio</td>
+                      <td id="specAudioDetails">Captures desktop audio cleanly alongside microphone mix</td>
+                    </tr>
+                    <tr>
+                      <td><strong>Capture &amp; Annotations</strong></td>
+                      <td>Full Display, App Window, or Custom Region</td>
+                      <td>Live camera preview + Pen, Arrow, Box, Laser Fade</td>
                     </tr>
                     <tr>
                       <td><strong>Editor &amp; Library</strong></td>
                       <td>Waveform, hover timecode, interactive blur, GIF</td>
-                      <td>Save folder auto-sync, Import/Drop MP4, unsaved-edits guard</td>
+                      <td>Save Folder auto-sync, Import/Drop MP4, unsaved-edits guard</td>
                     </tr>
                   </tbody>
                 </table>
@@ -427,7 +537,7 @@ Chapters:
         <button id="lightboxCloseBtn" class="btn btn-compact" type="button">Close (Esc)</button>
       </div>
       <div class="lightbox-body">
-        <img id="lightboxImg" class="lightbox-img" src="./screenshots/main-window-idle.png" alt="Expanded full-resolution screenshot">
+        <img id="lightboxImg" class="lightbox-img" src="./screenshots/mac/main-window-idle.png" alt="Expanded full-resolution screenshot">
       </div>
       <div id="lightboxCaption" class="lightbox-caption"></div>
     </div>
@@ -436,90 +546,167 @@ Chapters:
   <footer class="site-footer">
     <div class="footer-top">
       <div class="brand">
-        <span class="brand-name">QuickCast for Windows</span>
+        <span class="brand-name">QuickCast</span>
       </div>
       <div class="footer-links">
         <a href="https://github.com/smedikon/QuickCast">GitHub</a>
-        <a href="https://smedikon.github.io/QuickCast_Mac/">macOS Docs</a>
         <a href="https://github.com/smedikon/QuickCast/blob/main/docs/DOCUMENTATION.md">Full Guide</a>
-        <a href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.1.exe">Download .exe</a>
-        <a href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.1.1.exe">Portable .exe</a>
+        <a href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.0-universal.dmg">macOS .dmg</a>
+        <a href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.0-universal.zip">macOS .zip</a>
+        <a href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.0.exe">Windows Setup .exe</a>
+        <a href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.2.0.exe">Windows Portable .exe</a>
         <a href="https://github.com/smedikon/QuickCast/blob/main/LICENSE">MIT License</a>
       </div>
     </div>
     <div class="footer-meta">
-      QuickCast v1.1.1 Windows 10 &amp; 11 (x64) · 100% Local Screen &amp; Camera Recorder
+      QuickCast v1.2.0 · 100% Local Screen &amp; Camera Recorder for macOS 13+ &amp; Windows 10/11
     </div>
   </footer>
 
   <script>
-    (() => {
-      const INSTALL_COMMANDS = {
-        ps: 'curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.1.exe; .\\QuickCast-Setup-1.1.1.exe',
-        portable: 'curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.1.1.exe; .\\QuickCast-Portable-1.1.1.exe'
-      };
+    (function () {
+      const RELEASES_BASE = 'https://github.com/smedikon/QuickCast/releases/latest/download/';
 
-      const STAGE_SHOTS = {
-        idle: {
-          src: './screenshots/main-window-idle.png',
-          alt: 'QuickCast main workbench showing capture source selector, frame rate controls, and welcome guide',
-          badge: 'Ready',
-          mode: 'cool',
-          time: '00:00',
-          caption: 'Workbench: full display, app window, or custom region capture, 30/60 fps, presets, and welcome guide.'
+      const OS_CONFIG = {
+        mac: {
+          badge: 'v1.2.0 Universal (macOS Apple silicon + Intel)',
+          metaOs: 'macOS 13+',
+          metaEnc: '60 fps + VideoToolbox',
+          headerDlLabel: 'Download .dmg',
+          headerDlUrl: RELEASES_BASE + 'QuickCast-1.2.0-universal.dmg',
+          sidebarPrimaryLabel: 'Download .dmg (v1.2.0)',
+          sidebarPrimaryUrl: RELEASES_BASE + 'QuickCast-1.2.0-universal.dmg',
+          sidebarSecondaryLabel: 'Download .zip (v1.2.0)',
+          sidebarSecondaryUrl: RELEASES_BASE + 'QuickCast-1.2.0-universal.zip',
+          heroPrimaryLabel: 'Download .dmg',
+          heroPrimaryUrl: RELEASES_BASE + 'QuickCast-1.2.0-universal.dmg',
+          heroSecondaryLabel: 'Download .zip',
+          heroSecondaryUrl: RELEASES_BASE + 'QuickCast-1.2.0-universal.zip',
+          sidebarInstallLabel: 'Install & Permissions',
+          tab1Label: 'Homebrew',
+          tab2Label: 'Shell Script',
+          installCommands: {
+            primary: 'brew tap smedikon/tap && brew trust smedikon/tap && brew install --cask smedikon/tap/quickcast',
+            secondary: 'curl -fsSL https://raw.githubusercontent.com/smedikon/QuickCast/main/install.sh | bash'
+          },
+          hotkeys: { rec: '⌘⇧R', pause: '⌘⇧P', mark: '⌘⇧M', draw: '⌘⇧D' },
+          encCardTitle: '60 fps & VideoToolbox',
+          encCardDesc: 'Switch between 30 fps and 60 fps on the home deck, backed by Apple VideoToolbox hardware encoding with CPU fallback.',
+          specPasteTitle: 'Instant <code>Cmd+V</code> File Paste',
+          specPasteBehavior: 'Paste MP4 straight into chat apps, email, or Finder',
+          specPasteDetails: 'Native NSPasteboard file copy on any clip or export',
+          specEncDetails: 'Apple VideoToolbox hardware encoding + CPU fallback',
+          specAudioBehavior: 'ScreenCaptureKit loopback + microphone mix',
+          specAudioDetails: 'Captures desktop audio cleanly without extra drivers on macOS 13+',
+          shotDir: './screenshots/mac/',
+          settingsTime: 'Movies/QuickCast',
+          settingsCaption: 'Local Settings: configure save folder, VideoToolbox or CPU encoder, custom global hotkeys, and camera corner.'
         },
-        recording: {
-          src: './screenshots/main-window-recording.png',
-          alt: 'QuickCast recording state showing active timer and red Stop control',
-          badge: 'Recording',
-          mode: 'live',
-          time: '00:14',
-          caption: 'Recording: tally aperture switches to live mode with tabular timecode and Stop button.'
-        },
-        editor: {
-          src: './screenshots/editor-view.png',
-          alt: 'QuickCast non-destructive editor with audio waveform, trim handles, and interactive blur box',
-          badge: 'Editor',
-          mode: 'cool',
-          time: '00:04.0',
-          caption: 'Editor: audio waveform, Set In/Out cuts, draggable/resizable timed blur boxes, and MP4/GIF export.'
-        },
-        hud: {
-          src: './screenshots/control-bar-recording.png',
-          alt: 'Capture-excluded floating recording control bar with Draw toggle and chapter marker',
-          badge: 'Floating Bar',
-          mode: 'live',
-          time: '00:14',
-          caption: 'Floating Bar: stays on top across apps while excluded from capture; includes Draw and + Chapter.'
-        },
-        settings: {
-          src: './screenshots/settings-modal.png',
-          alt: 'QuickCast Windows Settings view with save folder, GPU encoder, and 4 customizable global hotkeys',
-          badge: 'Settings',
-          mode: 'cool',
-          time: 'v1.1.1',
-          caption: 'Settings: save folder, default FPS, GPU/CPU encoder, pause threshold, 4 global hotkeys, and manual update check.'
+        win: {
+          badge: 'v1.2.0 for Windows 10 / 11 (x64)',
+          metaOs: 'Windows 10 / 11 (x64)',
+          metaEnc: '60 fps + NVENC·QSV·AMF',
+          headerDlLabel: 'Download .exe',
+          headerDlUrl: RELEASES_BASE + 'QuickCast-Setup-1.2.0.exe',
+          sidebarPrimaryLabel: 'Installer .exe (v1.2.0)',
+          sidebarPrimaryUrl: RELEASES_BASE + 'QuickCast-Setup-1.2.0.exe',
+          sidebarSecondaryLabel: 'Portable .exe (v1.2.0)',
+          sidebarSecondaryUrl: RELEASES_BASE + 'QuickCast-Portable-1.2.0.exe',
+          heroPrimaryLabel: 'Download Installer',
+          heroPrimaryUrl: RELEASES_BASE + 'QuickCast-Setup-1.2.0.exe',
+          heroSecondaryLabel: 'Portable .exe',
+          heroSecondaryUrl: RELEASES_BASE + 'QuickCast-Portable-1.2.0.exe',
+          sidebarInstallLabel: 'Install & SmartScreen',
+          tab1Label: 'PowerShell',
+          tab2Label: 'Portable',
+          installCommands: {
+            primary: 'curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.0.exe; .\\QuickCast-Setup-1.2.0.exe',
+            secondary: 'curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.2.0.exe; .\\QuickCast-Portable-1.2.0.exe'
+          },
+          hotkeys: { rec: 'Ctrl+Shift+R', pause: 'Ctrl+Shift+P', mark: 'Ctrl+Shift+M', draw: 'Ctrl+Shift+D' },
+          encCardTitle: '60 fps & GPU Encoding',
+          encCardDesc: 'Switch between 30 fps and 60 fps on the home deck, backed by NVENC, Intel Quick Sync, and AMD AMF with CPU fallback.',
+          specPasteTitle: 'Instant <code>Ctrl+V</code> File Paste',
+          specPasteBehavior: 'Paste MP4 straight into Teams, Slack, email, or Explorer',
+          specPasteDetails: 'PowerShell FileDropList file copy on any clip or export',
+          specEncDetails: 'NVENC, Intel Quick Sync, or AMD AMF hardware encoding + CPU fallback',
+          specAudioBehavior: 'Native Windows WASAPI loopback + microphone mix',
+          specAudioDetails: 'Captures desktop audio natively with zero extra drivers',
+          shotDir: './screenshots/win/',
+          settingsTime: 'Videos\\QuickCast',
+          settingsCaption: 'Local Settings: configure save folder, GPU or CPU encoder, custom global hotkeys, and camera corner.'
         }
       };
 
       const BUDGET_STATES = {
         raw: '6.4 MB (1080p MP4)',
-        trimmed: '4.1 MB (- edited.mp4)',
-        gif: '1.8 MB (- clip.gif)'
+        trimmed: '4.2 MB (16s at 4,920 kbps)',
+        gif: '1.8 MB (12 fps palette GIF)'
+      };
+
+      const STAGE_SHOTS = {
+        idle: {
+          file: 'main-window-idle.png',
+          alt: 'QuickCast main workbench showing capture source selector, tally controls, and recent recordings library',
+          badge: 'Ready',
+          mode: 'cool',
+          time: '00:00',
+          caption: 'Workbench: full display, app window, or custom region capture, 30/60 fps, presets, and recent recordings.'
+        },
+        recording: {
+          file: 'main-window-recording.png',
+          alt: 'QuickCast live recording state with vermilion tally badge and elapsed timer',
+          badge: 'Recording',
+          mode: 'live',
+          time: '00:42',
+          caption: 'Live Recording: tally aperture displays elapsed time, Stop, Pause, and Chapter Marker controls.'
+        },
+        editor: {
+          file: 'editor-view.png',
+          alt: 'QuickCast non-destructive editor showing audio waveform, trim handles, pause cuts, blur overlay, and export controls',
+          badge: 'Non-Destructive',
+          mode: 'ok',
+          time: 'Kept 16.0s',
+          caption: 'Lightweight Editor: audio waveform, hover timecode, interactive blur handles, pause cuts, and MP4/GIF exports.'
+        },
+        hud: {
+          file: 'floating-controlbar.png',
+          alt: 'QuickCast compact always-on-top floating control bar with Draw annotation toggle',
+          badge: 'On-Top HUD',
+          mode: 'live',
+          time: '00:42',
+          caption: 'Floating Control Bar: always-on-top controls with Draw annotations (Pen, Arrow, Box, Laser Fade).'
+        },
+        permissions: {
+          file: 'permissions-modal.png',
+          alt: 'QuickCast macOS permissions check dialog showing Screen Recording, Camera, Microphone, and Accessibility status',
+          badge: 'Preflight',
+          mode: 'ok',
+          time: 'macOS TCC',
+          caption: 'Permissions Check: inspects Screen Recording, Camera, Microphone, and Accessibility with relaunch detection.'
+        },
+        settings: {
+          file: 'settings-modal.png',
+          alt: 'QuickCast settings dialog for save folder, encoder mode, default quality, bubble placement, and customizable hotkeys',
+          badge: 'Preferences',
+          mode: 'cool',
+          time: 'Movies/QuickCast',
+          caption: 'Local Settings: configure save folder, VideoToolbox or CPU encoder, custom global hotkeys, and camera corner.'
+        }
       };
 
       const WORKFLOW_ARTIFACTS = {
         bug: {
-          title: 'BUG-1042 - QuickCast 2026-12-05 1405.txt',
+          title: 'ISSUE-4821 - QuickCast 2026-12-05 1042.txt',
           note: 'Written beside MP4 automatically',
           summary: 'Records the target app window or custom region at 1080p and saves a matching metadata file ready for issue trackers.',
-          code: 'Case ID: BUG-1042\nRecorded: 2026-12-05T14:05:14.000Z\nDuration: 00:42 (42.0s)\nSource: Browser — Checkout Retry Bug\nResolution: 1920x1080 (60 fps, H.264 + AAC)\n\nChapters:\n  00:00.0  Initial cart state\n  00:18.4  Trigger timeout error\n  00:31.2  Verify retry recovery'
+          code: 'Case ID: ISSUE-4821\nRecorded: 2026-12-05T10:42:14.000Z\nDuration: 00:42 (42.0s)\nSource: Browser — Checkout Retry Bug\nResolution: 1920x1080 (60 fps, H.264 + AAC)\n\nChapters:\n  00:00.0  Initial cart state\n  00:18.4  Trigger timeout error\n  00:31.2  Verify retry recovery'
         },
         walkthrough: {
           title: 'Live camera preview + Draw annotations',
           note: 'Annotations composite directly into the MP4',
           summary: 'Position the circular camera bubble before recording, sketch with Pen/Arrow/Box or Laser Fade, and drop chapters.',
-          code: 'Pre-recording: Camera bubble preview placed at bottom-left\nLive Draw mode: Box highlight + Laser Fade pointer\nExit Draw mode: Press Esc to resume clicking\nChapters:\n  00:00.0  Overview and settings\n  00:18.4  Walkthrough steps'
+          code: 'Pre-recording: Camera bubble preview placed at bottom-right\nLive Draw mode: Box highlight + Laser Fade pointer\nExit Draw mode: Press Esc to resume clicking\nChapters:\n  00:00.0  Overview and settings\n  00:18.4  Walkthrough steps'
         },
         blur: {
           title: 'Interactive timed blur redaction',
@@ -540,6 +727,10 @@ Chapters:
           code: 'Selected range: 00:02.0 to 00:12.0 (10.0s)\nOutput settings: 12 fps, max 800px wide, looping GIF\nResult: 1.8 MB (- clip.gif)'
         }
       };
+
+      let currentOs = document.documentElement.getAttribute('data-active-os') === 'win' ? 'win' : 'mac';
+      let activeShotKey = 'idle';
+      let activeInstallTab = 'primary';
 
       const pageShell = document.getElementById('pageShell');
       const sidebarToggle = document.getElementById('sidebarToggle');
@@ -573,13 +764,14 @@ Chapters:
 
       installTabs.forEach((tab) => {
         tab.addEventListener('click', () => {
+          activeInstallTab = tab.dataset.install === 'secondary' ? 'secondary' : 'primary';
           installTabs.forEach((t) => {
             t.classList.remove('active');
             t.setAttribute('aria-selected', 'false');
           });
           tab.classList.add('active');
           tab.setAttribute('aria-selected', 'true');
-          cmdText.textContent = INSTALL_COMMANDS[tab.dataset.install] || INSTALL_COMMANDS.ps;
+          cmdText.textContent = OS_CONFIG[currentOs].installCommands[activeInstallTab];
         });
       });
 
@@ -655,36 +847,104 @@ Chapters:
         }
       }
 
+      function renderStageShot(shotKey) {
+        const entry = STAGE_SHOTS[shotKey] || STAGE_SHOTS.idle;
+        activeShotKey = STAGE_SHOTS[shotKey] ? shotKey : 'idle';
+        const cfg = OS_CONFIG[currentOs];
+        stopTicker();
+
+        stageTabs.forEach((t) => {
+          const isMatch = t.dataset.shot === activeShotKey;
+          t.classList.toggle('active', isMatch);
+          t.setAttribute('aria-selected', String(isMatch));
+        });
+
+        stageImg.src = cfg.shotDir + entry.file;
+        stageImg.alt = entry.alt;
+        if (stageViewport) {
+          stageViewport.classList.toggle('is-compact-shot', activeShotKey === 'hud');
+        }
+        stageChip.textContent = entry.badge;
+        stageChip.setAttribute('data-mode', entry.mode);
+        stageTime.textContent = activeShotKey === 'settings' ? cfg.settingsTime : entry.time;
+        stageCaption.textContent = activeShotKey === 'settings' ? cfg.settingsCaption : entry.caption;
+
+        if (activeShotKey === 'recording') {
+          let sec = 42;
+          liveTicker = setInterval(() => {
+            sec += 1;
+            const m = String(Math.floor(sec / 60)).padStart(2, '0');
+            const s = String(sec % 60).padStart(2, '0');
+            stageTime.textContent = `${m}:${s}`;
+          }, 1000);
+        }
+      }
+
       stageTabs.forEach((tab) => {
         tab.addEventListener('click', () => {
-          const entry = STAGE_SHOTS[tab.dataset.shot];
-          if (!entry) return;
-          stopTicker();
-          stageTabs.forEach((t) => {
-            t.classList.remove('active');
-            t.setAttribute('aria-selected', 'false');
-          });
-          tab.classList.add('active');
-          tab.setAttribute('aria-selected', 'true');
-          stageImg.src = entry.src;
-          stageImg.alt = entry.alt;
-          if (stageViewport) {
-            stageViewport.classList.toggle('is-compact-shot', tab.dataset.shot === 'hud');
-          }
-          stageChip.textContent = entry.badge;
-          stageChip.setAttribute('data-mode', entry.mode);
-          stageTime.textContent = entry.time;
-          stageCaption.textContent = entry.caption;
+          renderStageShot(tab.dataset.shot);
+        });
+      });
 
-          if (tab.dataset.shot === 'recording') {
-            let sec = 14;
-            liveTicker = setInterval(() => {
-              sec += 1;
-              const m = String(Math.floor(sec / 60)).padStart(2, '0');
-              const s = String(sec % 60).padStart(2, '0');
-              stageTime.textContent = `${m}:${s}`;
-            }, 1000);
+      const osSwitchBtns = Array.from(document.querySelectorAll('.os-switch-btn'));
+
+      function applyOs(osKey) {
+        currentOs = osKey === 'win' ? 'win' : 'mac';
+        document.documentElement.setAttribute('data-active-os', currentOs);
+        const cfg = OS_CONFIG[currentOs];
+
+        osSwitchBtns.forEach((btn) => {
+          const active = btn.dataset.os === currentOs;
+          btn.classList.toggle('active', active);
+          btn.setAttribute('aria-pressed', String(active));
+        });
+
+        const setLink = (id, label, href) => {
+          const el = document.getElementById(id);
+          if (el) {
+            el.textContent = label;
+            el.setAttribute('href', href);
           }
+        };
+
+        setLink('headerDownloadBtn', cfg.headerDlLabel, cfg.headerDlUrl);
+        setLink('sidebarPrimaryDl', cfg.sidebarPrimaryLabel, cfg.sidebarPrimaryUrl);
+        setLink('sidebarSecondaryDl', cfg.sidebarSecondaryLabel, cfg.sidebarSecondaryUrl);
+        setLink('heroPrimaryDl', cfg.heroPrimaryLabel, cfg.heroPrimaryUrl);
+        setLink('heroSecondaryDl', cfg.heroSecondaryLabel, cfg.heroSecondaryUrl);
+
+        document.getElementById('heroBadge').textContent = cfg.badge;
+        document.getElementById('heroMetaOs').textContent = cfg.metaOs;
+        document.getElementById('heroMetaEnc').textContent = cfg.metaEnc;
+        document.getElementById('sidebarInstallLink').textContent = cfg.sidebarInstallLabel;
+
+        document.getElementById('consoleTab1').textContent = cfg.tab1Label;
+        document.getElementById('consoleTab2').textContent = cfg.tab2Label;
+        cmdText.textContent = cfg.installCommands[activeInstallTab];
+
+        document.querySelectorAll('kbd[data-hotkey]').forEach((el) => {
+          const key = el.dataset.hotkey;
+          if (cfg.hotkeys[key]) el.textContent = cfg.hotkeys[key];
+        });
+
+        document.getElementById('encCardTitle').textContent = cfg.encCardTitle;
+        document.getElementById('encCardDesc').textContent = cfg.encCardDesc;
+        document.getElementById('specPasteTitle').innerHTML = cfg.specPasteTitle;
+        document.getElementById('specPasteBehavior').textContent = cfg.specPasteBehavior;
+        document.getElementById('specPasteDetails').textContent = cfg.specPasteDetails;
+        document.getElementById('specEncDetails').textContent = cfg.specEncDetails;
+        document.getElementById('specAudioBehavior').textContent = cfg.specAudioBehavior;
+        document.getElementById('specAudioDetails').textContent = cfg.specAudioDetails;
+
+        if (currentOs === 'win' && activeShotKey === 'permissions') {
+          activeShotKey = 'idle';
+        }
+        renderStageShot(activeShotKey);
+      }
+
+      osSwitchBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          applyOs(btn.dataset.os);
         });
       });
 
@@ -732,6 +992,8 @@ Chapters:
         });
         noMatch.classList.toggle('hidden', shown > 0 || !q);
       });
+
+      applyOs(currentOs);
     })();
   </script>
 </body>
