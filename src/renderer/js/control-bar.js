@@ -8,6 +8,7 @@ const btnMute = document.getElementById('btnMute');
 const muteLabel = document.getElementById('muteLabel');
 const btnCam = document.getElementById('btnCam');
 const camLabel = document.getElementById('camLabel');
+const btnAnnotate = document.getElementById('btnAnnotate');
 const btnChapter = document.getElementById('btnChapter');
 const btnStop = document.getElementById('btnStop');
 
@@ -44,10 +45,15 @@ window.controlBar.onStateUpdate((state) => {
     camLabel.textContent = state.cameraVisible ? 'Cam On' : 'Cam Hidden';
     btnCam.classList.toggle('is-active', Boolean(state.cameraVisible));
   }
+
+  if (btnAnnotate) {
+    btnAnnotate.classList.toggle('is-active', Boolean(state.annotateActive));
+  }
 });
 
 btnPause.addEventListener('click', () => window.controlBar.sendCommand('toggle-pause'));
 btnMute.addEventListener('click', () => window.controlBar.sendCommand('toggle-mute'));
 btnCam.addEventListener('click', () => window.controlBar.sendCommand('toggle-camera'));
+if (btnAnnotate) btnAnnotate.addEventListener('click', () => window.controlBar.sendCommand('toggle-annotate'));
 btnChapter.addEventListener('click', () => window.controlBar.sendCommand('add-chapter'));
 btnStop.addEventListener('click', () => window.controlBar.sendCommand('stop'));

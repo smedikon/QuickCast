@@ -18,7 +18,7 @@ const {
   nativeImage,
 } = require('electron');
 
-const { LocalStore, writeJsonAtomic, readJsonSafe } = require('./store');
+const { LocalStore, DEFAULT_HOTKEYS, writeJsonAtomic, readJsonSafe } = require('./store');
 const ffmpegService = require('./ffmpegService');
 const sharingService = require('./sharingService');
 const { InputOverlayHelper } = require('./inputOverlayHelper');
@@ -38,9 +38,12 @@ let store = null;
 let mainWin = null;
 let controlBarWin = null;
 let bubbleWin = null;
+let annotateWin = null;
+let annotateDrawActive = false;
 let tray = null;
 let inputHelper = null;
 let isQuitting = false;
+let hotkeyRegistrationStatus = { ok: [], failed: [] };
 
 let pendingDisplayRequest = {
   sourceId: null,
@@ -245,7 +248,7 @@ function createMainWindow() {
 
 function createControlBarWindow(displayId = null) {
   const area = getTargetDisplayBounds(displayId);
-  const width = 564;
+  const width = 640;
   const height = 64;
   const x = Math.round(area.x + (area.width - width) / 2);
   const y = Math.round(area.y + 18);
@@ -326,24 +329,117 @@ function setupDisplayMediaHandler() {
   });
 }
 
-function registerHotkeys() {
+function registerHotkeys(customHotkeys = null) {
   globalShortcut.unregisterAll();
+  const hk = { ...DEFAULT_HOTKEYS, ...(customHotkeys || store?.getSettings()?.hotkeys || {}) };
   const shortcuts = [
-    ['CommandOrControl+Shift+R', 'toggle-record'],
-    ['CommandOrControl+Shift+P', 'toggle-pause'],
-    ['CommandOrControl+Shift+M', 'add-chapter'],
+    [hk.toggleRecord, 'toggle-record'],
+    [hk.togglePause, 'toggle-pause'],
+    [hk.addChapter, 'add-chapter'],
+    [hk.toggleAnnotate, 'toggle-annotate'],
   ];
+  const ok = [];
+  const failed = [];
   for (const [accel, action] of shortcuts) {
+    if (!accel) continue;
     try {
-      globalShortcut.register(accel, () => {
+      const regOk = globalShortcut.register(accel, () => {
+        if (action === 'toggle-annotate') {
+          setAnnotateDrawMode(!annotateDrawActive);
+          return;
+        }
         if (mainWin && !mainWin.isDestroyed()) {
           mainWin.webContents.send('app:hotkey', action);
         }
       });
+      if (regOk) ok.push({ action, accelerator: accel });
+      else failed.push({ action, accelerator: accel });
     } catch {
-      // ignore if another app reserved the shortcut
+      failed.push({ action, accelerator: accel });
     }
   }
+  hotkeyRegistrationStatus = { ok, failed };
+  return hotkeyRegistrationStatus;
+}
+
+function createAnnotateWindow(displayId = null) {
+  closeAnnotateWindow();
+  const displays = screen.getAllDisplays();
+  const found = displayId ? displays.find((d) => String(d.id) === String(displayId)) : null;
+  const target = found || screen.getPrimaryDisplay();
+  const b = target.bounds;
+
+  annotateWin = new BrowserWindow({
+    x: b.x,
+    y: b.y,
+    width: b.width,
+    height: b.height,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    resizable: false,
+    movable: false,
+    hasShadow: false,
+    focusable: false,
+    backgroundColor: '#00000000',
+    webPreferences: {
+      preload: path.join(__dirname, '..', 'preload', 'annotatePreload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: false,
+    },
+  });
+
+  try {
+    annotateWin.setContentProtection(true);
+    annotateWin.setAlwaysOnTop(true, 'screen-saver');
+    annotateWin.setIgnoreMouseEvents(true, { forward: true });
+  } catch {
+    // ignore on unsupported platforms
+  }
+
+  annotateWin.on('closed', () => {
+    annotateWin = null;
+    annotateDrawActive = false;
+  });
+
+  annotateWin.loadFile(path.join(__dirname, '..', 'renderer', 'annotate-overlay.html'));
+  return annotateWin;
+}
+
+function closeAnnotateWindow() {
+  annotateDrawActive = false;
+  if (annotateWin && !annotateWin.isDestroyed()) {
+    annotateWin.close();
+  }
+  annotateWin = null;
+}
+
+function setAnnotateDrawMode(active) {
+  if (!activeRecording) {
+    annotateDrawActive = false;
+    return false;
+  }
+  annotateDrawActive = Boolean(active);
+  if (annotateWin && !annotateWin.isDestroyed()) {
+    try {
+      annotateWin.setFocusable(annotateDrawActive);
+      if (annotateDrawActive) {
+        annotateWin.setIgnoreMouseEvents(false);
+        annotateWin.showInactive();
+      } else {
+        annotateWin.setIgnoreMouseEvents(true, { forward: true });
+      }
+      annotateWin.webContents.send('annotate:mode-changed', annotateDrawActive);
+    } catch {
+      // ignore
+    }
+  }
+  if (mainWin && !mainWin.isDestroyed()) {
+    mainWin.webContents.send('annotate:mode-changed', annotateDrawActive);
+  }
+  return annotateDrawActive;
 }
 
 function parseWindowHwnd(sourceId) {
@@ -364,7 +460,14 @@ function stopActiveInputAndWatchers() {
 function registerIpcHandlers() {
   // Settings & Presets
   ipcMain.handle('settings:get', () => store.getSettings());
-  ipcMain.handle('settings:update', (_e, patch) => store.updateSettings(patch || {}));
+  ipcMain.handle('settings:update', (_e, patch) => {
+    const updated = store.updateSettings(patch || {});
+    if (patch && patch.hotkeys) {
+      registerHotkeys(updated.hotkeys);
+    }
+    return updated;
+  });
+  ipcMain.handle('settings:getHotkeyStatus', () => hotkeyRegistrationStatus);
   ipcMain.handle('settings:pickFolder', async () => {
     const res = await dialog.showOpenDialog(mainWin, {
       title: 'Choose QuickCast Recordings Folder',
@@ -429,6 +532,76 @@ function registerIpcHandlers() {
     return true;
   });
 
+  ipcMain.handle('capture:selectRegion', (_e, displayId = null) => {
+    return new Promise((resolve) => {
+      const displays = screen.getAllDisplays();
+      const found = displayId ? displays.find((d) => String(d.id) === String(displayId)) : null;
+      const target = found || screen.getPrimaryDisplay();
+      const b = target.bounds;
+
+      let settled = false;
+      const done = (val) => {
+        if (settled) return;
+        settled = true;
+        ipcMain.removeListener('region:confirm', onConfirm);
+        ipcMain.removeListener('region:cancel', onCancel);
+        if (!pickerWin.isDestroyed()) pickerWin.close();
+        resolve(val);
+      };
+
+      const pickerWin = new BrowserWindow({
+        x: b.x,
+        y: b.y,
+        width: b.width,
+        height: b.height,
+        frame: false,
+        transparent: true,
+        alwaysOnTop: true,
+        skipTaskbar: true,
+        resizable: false,
+        movable: false,
+        hasShadow: false,
+        backgroundColor: '#00000000',
+        webPreferences: {
+          preload: path.join(__dirname, '..', 'preload', 'regionPreload.js'),
+          contextIsolation: true,
+          nodeIntegration: false,
+        },
+      });
+
+      const onConfirm = (_evt, region) => {
+        if (!region) {
+          done(null);
+          return;
+        }
+        done({
+          ...region,
+          displayId: String(target.id),
+        });
+      };
+      const onCancel = () => done(null);
+
+      ipcMain.once('region:confirm', onConfirm);
+      ipcMain.once('region:cancel', onCancel);
+      pickerWin.on('closed', () => done(null));
+      pickerWin.loadFile(path.join(__dirname, '..', 'renderer', 'region-selector.html'));
+    });
+  });
+
+  ipcMain.handle('annotate:setDrawMode', (_e, active) => {
+    return setAnnotateDrawMode(Boolean(active));
+  });
+
+  ipcMain.on('annotate:strokes', (_e, strokes) => {
+    if (mainWin && !mainWin.isDestroyed()) {
+      mainWin.webContents.send('annotate:strokes-updated', Array.isArray(strokes) ? strokes : []);
+    }
+  });
+
+  ipcMain.on('annotate:exitDrawMode', () => {
+    setAnnotateDrawMode(false);
+  });
+
   ipcMain.handle('camera:syncBubbleState', (_e, state) => {
     if (!bubbleWin || bubbleWin.isDestroyed()) return false;
     const { size, position, visible } = state || {};
@@ -469,10 +642,12 @@ function registerIpcHandlers() {
       sourceType: meta?.sourceType === 'window' ? 'window' : 'screen',
       displayId: meta?.displayId || null,
       quality: meta?.quality === '720p' ? '720p' : '1080p',
+      fps: Number(meta?.fps) === 60 ? 60 : 30,
+      hardwareEncoding: meta?.hardwareEncoding === 'cpu' ? 'cpu' : 'auto',
       lowBitrateMode: Boolean(meta?.lowBitrateMode),
       width: Number(meta?.width) || 1920,
       height: Number(meta?.height) || 1080,
-      fps: 30,
+      fps: Number(meta?.fps) === 60 ? 60 : 30,
       durationSec: 0,
       chapters: [],
     };
@@ -535,7 +710,8 @@ function registerIpcHandlers() {
       }, 1500);
     }
 
-    // Show floating control bar (excluded from capture) on the target display & minimize main window
+    // Show floating control bar & annotation overlay (excluded from capture)
+    createAnnotateWindow(sessionMeta.displayId);
     createControlBarWindow(sessionMeta.displayId);
     if (mainWin && !mainWin.isDestroyed() && !mainWin.isMinimized()) {
       mainWin.minimize();
@@ -587,6 +763,7 @@ function registerIpcHandlers() {
     const rec = activeRecording;
     activeRecording = null;
     stopActiveInputAndWatchers();
+    closeAnnotateWindow();
     closeControlBarWindow();
     updateTrayMenu();
     showMainWindow();
@@ -615,6 +792,8 @@ function registerIpcHandlers() {
       outputMp4Path,
       chapters: mergedMeta.chapters || [],
       quality: mergedMeta.quality,
+      fps: mergedMeta.fps || 30,
+      hardwareEncoding: mergedMeta.hardwareEncoding || 'auto',
       lowBitrateMode: mergedMeta.lowBitrateMode,
       recoverMode: false,
       onProgress: (pct) => {
@@ -671,6 +850,7 @@ function registerIpcHandlers() {
     const rec = activeRecording;
     activeRecording = null;
     stopActiveInputAndWatchers();
+    closeAnnotateWindow();
     closeControlBarWindow();
     updateTrayMenu();
     showMainWindow();
@@ -813,6 +993,104 @@ function registerIpcHandlers() {
   // Library & Sharing
   ipcMain.handle('library:list', () => store.getLibrary());
 
+  ipcMain.handle('library:syncFolder', async () => {
+    const saveDir = store.ensureSaveFolderExists();
+    const existing = new Set(store.getLibrary().map((r) => path.resolve(r.filePath).toLowerCase()));
+    let added = 0;
+    try {
+      const files = fs.readdirSync(saveDir);
+      for (const name of files) {
+        if (!/\.mp4$/i.test(name)) continue;
+        const full = path.join(saveDir, name);
+        if (existing.has(path.resolve(full).toLowerCase())) continue;
+        try {
+          const stat = fs.statSync(full);
+          if (!stat.isFile() || stat.size < 1024) continue;
+          const probe = await ffmpegService.probeMedia(full);
+          if (!probe.hasVideo || probe.duration <= 0) continue;
+          const id = `qc-sync-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+          const thumbPath = path.join(store.thumbsDir, `${id}.jpg`);
+          await ffmpegService.generateThumbnail(full, thumbPath, probe.duration).catch(() => {});
+          store.upsertRecording({
+            id,
+            filePath: full,
+            fileName: name,
+            caseId: '',
+            createdAt: stat.birthtime?.toISOString() || stat.mtime.toISOString(),
+            duration: probe.duration,
+            sizeBytes: stat.size,
+            width: probe.width || 1920,
+            height: probe.height || 1080,
+            fps: probe.fps || 30,
+            sourceName: 'Imported MP4',
+            sourceType: 'screen',
+            chapters: probe.chapters || [],
+            thumbPath: fs.existsSync(thumbPath) ? thumbPath : null,
+            sidecarPath: null,
+            isEdited: /- edited/i.test(name),
+          });
+          added += 1;
+        } catch {
+          // ignore unreadable/non-video mp4
+        }
+      }
+    } catch {
+      // ignore folder read error
+    }
+    return { added, library: store.getLibrary() };
+  });
+
+  ipcMain.handle('library:pickImportMp4', async () => {
+    const res = await dialog.showOpenDialog(mainWin, {
+      title: 'Import MP4 Video(s) into QuickCast Library',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'MP4 Videos', extensions: ['mp4'] }],
+    });
+    if (res.canceled || !res.filePaths?.length) return [];
+    return res.filePaths;
+  });
+
+  ipcMain.handle('library:importFiles', async (_e, filePaths) => {
+    const saveDir = store.ensureSaveFolderExists();
+    const list = Array.isArray(filePaths) ? filePaths : [];
+    const imported = [];
+    for (const srcPath of list) {
+      if (!srcPath || !/\.mp4$/i.test(srcPath) || !fs.existsSync(srcPath)) continue;
+      const inSaveDir = path.resolve(path.dirname(srcPath)).toLowerCase() === path.resolve(saveDir).toLowerCase();
+      const base = path.basename(srcPath, path.extname(srcPath));
+      const destPath = inSaveDir ? srcPath : sharingService.resolveUniquePath(saveDir, base, '.mp4');
+      if (!inSaveDir) {
+        fs.copyFileSync(srcPath, destPath);
+      }
+      const stat = fs.statSync(destPath);
+      const probe = await ffmpegService.probeMedia(destPath);
+      if (!probe.hasVideo || probe.duration <= 0) continue;
+      const id = `qc-imp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const thumbPath = path.join(store.thumbsDir, `${id}.jpg`);
+      await ffmpegService.generateThumbnail(destPath, thumbPath, probe.duration).catch(() => {});
+      const saved = store.upsertRecording({
+        id,
+        filePath: destPath,
+        fileName: path.basename(destPath),
+        caseId: '',
+        createdAt: new Date().toISOString(),
+        duration: probe.duration,
+        sizeBytes: stat.size,
+        width: probe.width || 1920,
+        height: probe.height || 1080,
+        fps: probe.fps || 30,
+        sourceName: 'Imported MP4',
+        sourceType: 'screen',
+        chapters: probe.chapters || [],
+        thumbPath: fs.existsSync(thumbPath) ? thumbPath : null,
+        sidecarPath: null,
+        isEdited: false,
+      });
+      imported.push(saved);
+    }
+    return { imported, library: store.getLibrary() };
+  });
+
   ipcMain.handle('library:rename', (_e, id, payload) => {
     const rec = store.getRecordingById(id);
     if (!rec) throw new Error('Recording not found.');
@@ -884,6 +1162,10 @@ function registerIpcHandlers() {
   // Editor FFmpeg operations
   ipcMain.handle('editor:detectSilences', async (_e, filePath, thresholdSec) => {
     return ffmpegService.detectSilences(filePath, thresholdSec);
+  });
+
+  ipcMain.handle('editor:getWaveform', async (_e, filePath) => {
+    return ffmpegService.extractWaveformPeaks(filePath, 240);
   });
 
   ipcMain.handle('editor:cancelExport', () => {

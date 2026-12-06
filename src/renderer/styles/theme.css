@@ -1124,6 +1124,10 @@ button:disabled {
   cursor: crosshair;
 }
 
+.editor-blur-canvas.has-active-blurs {
+  pointer-events: auto;
+}
+
 .timeline-wrap {
   background-color: var(--color-paper-3);
   border: var(--rule-hair) solid var(--color-rule);
@@ -1136,12 +1140,58 @@ button:disabled {
 
 .timeline-track {
   position: relative;
-  height: 44px;
+  height: 52px;
   background-color: var(--color-paper);
   border: var(--rule-hair) solid var(--color-rule);
   border-radius: var(--radius-chip);
   cursor: pointer;
   overflow: visible;
+}
+
+.timeline-waveform {
+  position: absolute;
+  inset: 2px 0;
+  width: 100%;
+  height: calc(100% - 4px);
+  pointer-events: none;
+  opacity: 0.72;
+}
+
+.timeline-hover-tip {
+  position: absolute;
+  top: -28px;
+  transform: translateX(-50%);
+  background-color: var(--color-paper-2);
+  border: var(--rule-hair) solid var(--color-rule-2);
+  border-radius: var(--radius-chip);
+  padding: var(--space-1) var(--space-2);
+  font-family: var(--font-outlier);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-size: var(--text-xs);
+  color: var(--color-ink);
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 6;
+}
+
+.library-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-top: var(--space-2);
+}
+
+.library-section.is-dragover {
+  background-color: var(--color-cool-soft);
+  border-radius: var(--radius-panel);
+  padding: var(--space-3);
+  color: var(--color-ink);
+}
+
+.panel.is-dragover {
+  border-color: var(--color-cool);
+  background-color: var(--color-cool-soft);
+  color: var(--color-ink);
 }
 
 .timeline-kept-range {

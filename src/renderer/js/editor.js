@@ -25,6 +25,9 @@ window.QuickCastEditor = (() => {
     chapters: [],
     isDrawingBlur: false,
     drawDraft: null,
+    blurDrag: null, // { id, mode: 'move'|'nw'|'ne'|'sw'|'se', startX, startY, orig }
+    waveformPeaks: [],
+    hasPendingExportEdits: false,
     isExporting: false,
     exportCanceled: false,
     onBack: null,
@@ -60,7 +63,7 @@ window.QuickCastEditor = (() => {
       'btnEditorCopyFile', 'btnEditorCopyPath', 'btnEditorOpenFolder',
       'editorVideo', 'editorBlurCanvas', 'btnEditorPlay', 'editorTimeDisplay',
       'editorEditedDurDisplay', 'btnAddChapterAtPlayhead', 'btnUndoCut', 'btnResetEdits',
-      'timelineTrack', 'timelineKeptRange', 'timelineCutsLayer', 'timelineSelectionBlock',
+      'timelineTrack', 'timelineWaveform', 'timelineHoverTip', 'timelineKeptRange', 'timelineCutsLayer', 'timelineSelectionBlock',
       'timelineBlursLayer', 'timelineChaptersLayer', 'trimHandleStart', 'trimHandleEnd',
       'timelinePlayhead', 'inputTrimStart', 'inputTrimEnd', 'inputSelStart', 'inputSelEnd',
       'btnSetSelStart', 'btnSetSelEnd', 'btnCutSelection',
@@ -131,6 +134,7 @@ window.QuickCastEditor = (() => {
     ctx.clearRect(0, 0, box.cw, box.ch);
 
     const t = els.editorVideo.currentTime || 0;
+    let activeCount = 0;
     for (const b of state.blurs) {
       const active = t >= b.start && t <= b.end;
       const rx = box.dx + b.nx * box.dw;
@@ -139,12 +143,24 @@ window.QuickCastEditor = (() => {
       const rh = b.nh * box.dh;
 
       if (active) {
+        activeCount += 1;
         ctx.save();
         ctx.fillStyle = 'rgba(23, 26, 32, 0.86)';
         ctx.fillRect(rx, ry, rw, rh);
         ctx.strokeStyle = '#68B5FA';
         ctx.lineWidth = 2;
         ctx.strokeRect(rx, ry, rw, rh);
+        // Corner resize handles
+        const hs = 8;
+        ctx.fillStyle = '#EFF1F5';
+        for (const [hx, hy] of [
+          [rx, ry],
+          [rx + rw, ry],
+          [rx, ry + rh],
+          [rx + rw, ry + rh],
+        ]) {
+          ctx.fillRect(hx - hs / 2, hy - hs / 2, hs, hs);
+        }
         ctx.fillStyle = '#EFF1F5';
         ctx.font = '600 12px "Host Grotesk", "Segoe UI", sans-serif';
         ctx.fillText('Blurred', rx + 8, ry + 16);
@@ -158,6 +174,7 @@ window.QuickCastEditor = (() => {
         ctx.restore();
       }
     }
+    canvas.classList.toggle('has-active-blurs', activeCount > 0 && !state.isDrawingBlur);
 
     if (state.drawDraft) {
       const d = state.drawDraft;
@@ -358,6 +375,35 @@ window.QuickCastEditor = (() => {
     }
   }
 
+  function renderWaveformCanvas() {
+    const canvas = els.timelineWaveform;
+    if (!canvas) return;
+    const w = canvas.clientWidth || 600;
+    const h = canvas.clientHeight || 48;
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, w, h);
+    const peaks = state.waveformPeaks || [];
+    if (peaks.length === 0) return;
+
+    const barW = Math.max(1, w / peaks.length);
+    const midY = h / 2;
+    ctx.fillStyle = 'rgba(104, 181, 250, 0.42)';
+    for (let i = 0; i < peaks.length; i += 1) {
+      const amp = Math.max(0.06, peaks[i]) * (h * 0.82);
+      ctx.fillRect(i * barW, midY - amp / 2, Math.max(1, barW - 1), amp);
+    }
+  }
+
+  function hasUnsavedEdits() {
+    if (!state.record) return false;
+    const trimmed = state.trimStart > 0.05 || Math.abs(state.trimEnd - state.duration) > 0.25;
+    return trimmed || state.cuts.length > 0 || state.blurs.length > 0;
+  }
+
   function open(record, defaultSilenceThreshold = 1.5) {
     state.record = record;
     state.duration = Math.max(0.1, Number(record.duration) || 0.1);
@@ -369,9 +415,12 @@ window.QuickCastEditor = (() => {
     state.cutsUndoStack = [];
     state.pendingSilences = [];
     state.blurs = [];
+    state.waveformPeaks = [];
+    state.hasPendingExportEdits = false;
     state.chapters = Array.isArray(record.chapters) ? record.chapters.map((c) => ({ ...c })) : [];
     state.isDrawingBlur = false;
     state.drawDraft = null;
+    state.blurDrag = null;
 
     els.editorTitle.textContent = record.fileName;
     if (record.caseId) {
@@ -412,6 +461,19 @@ window.QuickCastEditor = (() => {
     els.editorView.classList.remove('hidden');
     renderTimeline();
     renderLists();
+    renderWaveformCanvas();
+    if (window.quickcast.getWaveformPeaks) {
+      const targetId = record.id;
+      window.quickcast
+        .getWaveformPeaks(record.filePath)
+        .then((peaks) => {
+          if (state.record && state.record.id === targetId && Array.isArray(peaks)) {
+            state.waveformPeaks = peaks;
+            renderWaveformCanvas();
+          }
+        })
+        .catch(() => {});
+    }
   }
 
   function releaseVideoHandle() {
@@ -434,6 +496,18 @@ window.QuickCastEditor = (() => {
 
   function bindEvents() {
     els.btnEditorBack.addEventListener('click', () => {
+      if (hasUnsavedEdits() && state.onShowDialog) {
+        state.onShowDialog({
+          title: 'Unsaved Timeline Edits',
+          message: 'You have unexported trim, cuts, or blur edits. Leave the editor without exporting?',
+          confirmText: 'Leave Editor',
+          onConfirm: () => {
+            close();
+            if (state.onBack) state.onBack();
+          },
+        });
+        return;
+      }
       close();
       if (state.onBack) state.onBack();
     });
@@ -589,6 +663,20 @@ window.QuickCastEditor = (() => {
       updatePlayheadUi();
     });
 
+    if (els.timelineHoverTip) {
+      els.timelineTrack.addEventListener('mousemove', (e) => {
+        const rect = els.timelineTrack.getBoundingClientRect();
+        const relX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+        const t = (relX / Math.max(1, rect.width)) * state.duration;
+        els.timelineHoverTip.textContent = fmtSec(t);
+        els.timelineHoverTip.style.left = `${relX}px`;
+        els.timelineHoverTip.classList.remove('hidden');
+      });
+      els.timelineTrack.addEventListener('mouseleave', () => {
+        els.timelineHoverTip.classList.add('hidden');
+      });
+    }
+
     // Exact trim numeric inputs
     els.inputTrimStart.addEventListener('change', () => {
       const val = Number(els.inputTrimStart.value) || 0;
@@ -721,29 +809,116 @@ window.QuickCastEditor = (() => {
       renderBlurOverlayCanvas();
     });
 
+    const hitTestBlur = (px, py) => {
+      const box = getVideoDisplayBox();
+      const t = els.editorVideo.currentTime || 0;
+      const pad = 9;
+      for (let i = state.blurs.length - 1; i >= 0; i -= 1) {
+        const b = state.blurs[i];
+        if (t < b.start || t > b.end) continue;
+        const rx = box.dx + b.nx * box.dw;
+        const ry = box.dy + b.ny * box.dh;
+        const rw = b.nw * box.dw;
+        const rh = b.nh * box.dh;
+        const corners = [
+          ['nw', rx, ry],
+          ['ne', rx + rw, ry],
+          ['sw', rx, ry + rh],
+          ['se', rx + rw, ry + rh],
+        ];
+        for (const [mode, cx, cy] of corners) {
+          if (Math.abs(px - cx) <= pad && Math.abs(py - cy) <= pad) {
+            return { blur: b, mode };
+          }
+        }
+        if (px >= rx && px <= rx + rw && py >= ry && py <= ry + rh) {
+          return { blur: b, mode: 'move' };
+        }
+      }
+      return null;
+    };
+
     let drawStartPt = null;
     els.editorBlurCanvas.addEventListener('mousedown', (e) => {
-      if (!state.isDrawingBlur) return;
       const rect = els.editorBlurCanvas.getBoundingClientRect();
-      drawStartPt = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-      state.drawDraft = { x: drawStartPt.x, y: drawStartPt.y, w: 0, h: 0 };
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      if (state.isDrawingBlur) {
+        drawStartPt = { x: px, y: py };
+        state.drawDraft = { x: drawStartPt.x, y: drawStartPt.y, w: 0, h: 0 };
+        return;
+      }
+      const hit = hitTestBlur(px, py);
+      if (hit) {
+        state.blurDrag = {
+          id: hit.blur.id,
+          mode: hit.mode,
+          startX: px,
+          startY: py,
+          orig: { ...hit.blur },
+        };
+      }
     });
 
     els.editorBlurCanvas.addEventListener('mousemove', (e) => {
-      if (!state.isDrawingBlur || !drawStartPt) return;
       const rect = els.editorBlurCanvas.getBoundingClientRect();
-      const cx = e.clientX - rect.left;
-      const cy = e.clientY - rect.top;
-      state.drawDraft = {
-        x: Math.min(drawStartPt.x, cx),
-        y: Math.min(drawStartPt.y, cy),
-        w: Math.abs(cx - drawStartPt.x),
-        h: Math.abs(cy - drawStartPt.y),
-      };
-      renderBlurOverlayCanvas();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+
+      if (state.blurDrag) {
+        const box = getVideoDisplayBox();
+        const dnx = (px - state.blurDrag.startX) / Math.max(1, box.dw);
+        const dny = (py - state.blurDrag.startY) / Math.max(1, box.dh);
+        const target = state.blurs.find((b) => b.id === state.blurDrag.id);
+        if (target) {
+          const o = state.blurDrag.orig;
+          if (state.blurDrag.mode === 'move') {
+            target.nx = Math.max(0, Math.min(1 - o.nw, o.nx + dnx));
+            target.ny = Math.max(0, Math.min(1 - o.nh, o.ny + dny));
+          } else {
+            let x1 = o.nx;
+            let y1 = o.ny;
+            let x2 = o.nx + o.nw;
+            let y2 = o.ny + o.nh;
+            if (state.blurDrag.mode.includes('w')) x1 = Math.max(0, Math.min(x2 - 0.03, o.nx + dnx));
+            if (state.blurDrag.mode.includes('e')) x2 = Math.min(1, Math.max(x1 + 0.03, o.nx + o.nw + dnx));
+            if (state.blurDrag.mode.includes('n')) y1 = Math.max(0, Math.min(y2 - 0.03, o.ny + dny));
+            if (state.blurDrag.mode.includes('s')) y2 = Math.min(1, Math.max(y1 + 0.03, o.ny + o.nh + dny));
+            target.nx = x1;
+            target.ny = y1;
+            target.nw = x2 - x1;
+            target.nh = y2 - y1;
+          }
+          renderBlurOverlayCanvas();
+        }
+        return;
+      }
+
+      if (state.isDrawingBlur && drawStartPt) {
+        state.drawDraft = {
+          x: Math.min(drawStartPt.x, px),
+          y: Math.min(drawStartPt.y, py),
+          w: Math.abs(px - drawStartPt.x),
+          h: Math.abs(py - drawStartPt.y),
+        };
+        renderBlurOverlayCanvas();
+        return;
+      }
+
+      if (!state.isDrawingBlur) {
+        const hit = hitTestBlur(px, py);
+        if (!hit) els.editorBlurCanvas.style.cursor = 'default';
+        else if (hit.mode === 'move') els.editorBlurCanvas.style.cursor = 'move';
+        else if (hit.mode === 'nw' || hit.mode === 'se') els.editorBlurCanvas.style.cursor = 'nwse-resize';
+        else els.editorBlurCanvas.style.cursor = 'nesw-resize';
+      }
     });
 
     window.addEventListener('mouseup', () => {
+      if (state.blurDrag) {
+        state.blurDrag = null;
+        return;
+      }
       if (!state.isDrawingBlur || !drawStartPt || !state.drawDraft) {
         drawStartPt = null;
         return;
@@ -875,6 +1050,13 @@ window.QuickCastEditor = (() => {
         if (res.record && state.onRecordUpdated) {
           state.onRecordUpdated(res.record);
         }
+        state.trimStart = 0;
+        state.trimEnd = state.duration;
+        state.cuts = [];
+        state.cutsUndoStack = [];
+        state.blurs = [];
+        renderTimeline();
+        renderLists();
       } catch (err) {
         if (state.exportCanceled) {
           state.onToast('Export canceled.');
@@ -967,5 +1149,6 @@ window.QuickCastEditor = (() => {
     open,
     close,
     pausePlayback,
+    hasUnsavedEdits,
   };
 })();

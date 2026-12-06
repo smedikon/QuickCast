@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="description" content="QuickCast on-screen annotation drawing overlay." />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; font-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'none';" />
+  <title>QuickCast Annotation Overlay</title>
+  <link rel="stylesheet" href="styles/tokens.css" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow-x: clip;
+      overflow-y: clip;
+      background: transparent;
+      font-family: var(--font-body);
+      color: var(--color-ink);
+      user-select: none;
+    }
+    canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    body.is-drawing canvas {
+      cursor: crosshair;
+    }
+    .toolbar {
+      position: fixed;
+      bottom: var(--space-5);
+      left: 50%;
+      transform: translateX(-50%);
+      background-color: var(--color-paper-2);
+      border: 1px solid var(--color-rule-2);
+      border-radius: var(--radius-round);
+      padding: var(--space-2) var(--space-3);
+      display: none;
+      align-items: center;
+      gap: var(--space-2);
+      z-index: 30;
+    }
+    body.is-drawing .toolbar {
+      display: flex;
+    }
+    .tool-btn {
+      font-family: var(--font-body);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--color-ink-2);
+      background-color: var(--color-paper-3);
+      border: 1px solid var(--color-rule-2);
+      border-radius: var(--radius-round);
+      padding: var(--space-1) var(--space-3);
+      cursor: pointer;
+    }
+    .tool-btn:focus-visible,
+    .swatch:focus-visible {
+      outline: 2px solid var(--color-focus);
+      outline-offset: 2px;
+    }
+    .tool-btn:active,
+    .swatch:active {
+      transform: translateY(1px);
+    }
+    .tool-btn.is-active {
+      background-color: var(--color-cool-soft);
+      border-color: var(--color-cool);
+      color: var(--color-cool);
+      font-weight: 600;
+    }
+    .tool-btn.btn-done {
+      background-color: var(--color-accent);
+      border-color: var(--color-accent);
+      color: var(--color-accent-ink);
+      font-weight: 600;
+    }
+    .swatch {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 2px solid var(--color-rule-2);
+      cursor: pointer;
+      padding: 0;
+    }
+    .swatch-amber { background-color: var(--color-accent); }
+    .swatch-red { background-color: var(--color-tally-dot); }
+    .swatch-blue { background-color: var(--color-cool); }
+    .swatch-white { background-color: var(--color-ink); }
+    .swatch.is-active {
+      border-color: var(--color-ink);
+      transform: scale(1.12);
+    }
+    .sep {
+      width: 1px;
+      height: 18px;
+      background-color: var(--color-rule-2);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" aria-label="On-screen annotation canvas"></canvas>
+  <div class="toolbar">
+    <button class="tool-btn is-active" data-tool="pen" type="button">Pen</button>
+    <button class="tool-btn" data-tool="arrow" type="button">Arrow</button>
+    <button class="tool-btn" data-tool="box" type="button">Box</button>
+    <span class="sep"></span>
+    <button class="swatch swatch-amber is-active" data-color="#F2B233" aria-label="Amber" type="button"></button>
+    <button class="swatch swatch-red" data-color="#EF4444" aria-label="Red" type="button"></button>
+    <button class="swatch swatch-blue" data-color="#68B5FA" aria-label="Blue" type="button"></button>
+    <button class="swatch swatch-white" data-color="#EFF1F5" aria-label="White" type="button"></button>
+    <span class="sep"></span>
+    <button id="btnLaser" class="tool-btn" type="button">Laser Fade</button>
+    <button id="btnUndo" class="tool-btn" type="button">Undo</button>
+    <button id="btnClear" class="tool-btn" type="button">Clear</button>
+    <button id="btnDone" class="tool-btn btn-done" type="button">Done (Esc)</button>
+  </div>
+  <script>
+    (() => {
+      const canvas = document.getElementById('canvas');
+      const ctx = canvas.getContext('2d');
+      const btnLaser = document.getElementById('btnLaser');
+      const btnUndo = document.getElementById('btnUndo');
+      const btnClear = document.getElementById('btnClear');
+      const btnDone = document.getElementById('btnDone');
+
+      let activeTool = 'pen';
+      let activeColor = '#F2B233';
+      let laserFade = false;
+      let isDrawingMode = false;
+      let strokes = [];
+      let draft = null;
+
+      function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      function drawStroke(s, alpha) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = s.color;
+        ctx.fillStyle = s.color;
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        const w = canvas.width;
+        const h = canvas.height;
+
+        if (s.tool === 'pen' && s.points.length > 0) {
+          ctx.beginPath();
+          ctx.moveTo(s.points[0].x * w, s.points[0].y * h);
+          for (let i = 1; i < s.points.length; i += 1) {
+            ctx.lineTo(s.points[i].x * w, s.points[i].y * h);
+          }
+          ctx.stroke();
+        } else if (s.tool === 'box') {
+          const x1 = s.start.x * w;
+          const y1 = s.start.y * h;
+          const x2 = s.end.x * w;
+          const y2 = s.end.y * h;
+          ctx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
+        } else if (s.tool === 'arrow') {
+          const x1 = s.start.x * w;
+          const y1 = s.start.y * h;
+          const x2 = s.end.x * w;
+          const y2 = s.end.y * h;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+          const angle = Math.atan2(y2 - y1, x2 - x1);
+          const head = 15;
+          ctx.beginPath();
+          ctx.moveTo(x2, y2);
+          ctx.lineTo(x2 - head * Math.cos(angle - Math.PI / 6), y2 - head * Math.sin(angle - Math.PI / 6));
+          ctx.lineTo(x2 - head * Math.cos(angle + Math.PI / 6), y2 - head * Math.sin(angle + Math.PI / 6));
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function renderLoop() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const now = Date.now();
+        let changed = false;
+        const next = [];
+        for (const s of strokes) {
+          if (s.laser) {
+            const age = now - s.createdAt;
+            if (age >= 2500) {
+              changed = true;
+              continue;
+            }
+            const alpha = age < 1600 ? 1 : Math.max(0, 1 - (age - 1600) / 900);
+            drawStroke(s, alpha);
+            next.push(s);
+          } else {
+            drawStroke(s, 1);
+            next.push(s);
+          }
+        }
+        if (changed) {
+          strokes = next;
+          window.annotateOverlay.sendStrokes(strokes);
+        }
+        if (draft) drawStroke(draft, 1);
+        requestAnimationFrame(renderLoop);
+      }
+      requestAnimationFrame(renderLoop);
+
+      function syncStrokes() {
+        window.annotateOverlay.sendStrokes(strokes);
+      }
+
+      canvas.addEventListener('mousedown', (e) => {
+        if (!isDrawingMode) return;
+        const pt = { x: e.clientX / Math.max(1, canvas.width), y: e.clientY / Math.max(1, canvas.height) };
+        draft = {
+          tool: activeTool,
+          color: activeColor,
+          laser: laserFade,
+          createdAt: Date.now(),
+          points: [pt],
+          start: pt,
+          end: pt,
+        };
+      });
+
+      canvas.addEventListener('mousemove', (e) => {
+        if (!draft) return;
+        const pt = { x: e.clientX / Math.max(1, canvas.width), y: e.clientY / Math.max(1, canvas.height) };
+        if (draft.tool === 'pen') {
+          draft.points.push(pt);
+        } else {
+          draft.end = pt;
+        }
+      });
+
+      window.addEventListener('mouseup', () => {
+        if (!draft) return;
+        draft.createdAt = Date.now();
+        strokes.push(draft);
+        draft = null;
+        syncStrokes();
+      });
+
+      document.querySelectorAll('[data-tool]').forEach((b) => {
+        b.addEventListener('click', () => {
+          activeTool = b.dataset.tool;
+          document.querySelectorAll('[data-tool]').forEach((x) => x.classList.toggle('is-active', x === b));
+        });
+      });
+
+      document.querySelectorAll('.swatch').forEach((b) => {
+        b.addEventListener('click', () => {
+          activeColor = b.dataset.color;
+          document.querySelectorAll('.swatch').forEach((x) => x.classList.toggle('is-active', x === b));
+        });
+      });
+
+      btnLaser.addEventListener('click', () => {
+        laserFade = !laserFade;
+        btnLaser.classList.toggle('is-active', laserFade);
+      });
+
+      btnUndo.addEventListener('click', () => {
+        strokes.pop();
+        syncStrokes();
+      });
+
+      btnClear.addEventListener('click', () => {
+        strokes = [];
+        syncStrokes();
+      });
+
+      btnDone.addEventListener('click', () => window.annotateOverlay.exitDrawMode());
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && isDrawingMode) window.annotateOverlay.exitDrawMode();
+      });
+
+      window.annotateOverlay.onModeChanged((active) => {
+        isDrawingMode = active;
+        document.body.classList.toggle('is-drawing', active);
+      });
+      window.annotateOverlay.onClear(() => {
+        strokes = [];
+        draft = null;
+        syncStrokes();
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -92,10 +92,19 @@ const BUILTIN_PRESETS = [
   },
 ];
 
+const DEFAULT_HOTKEYS = {
+  toggleRecord: 'CommandOrControl+Shift+R',
+  togglePause: 'CommandOrControl+Shift+P',
+  addChapter: 'CommandOrControl+Shift+M',
+  toggleAnnotate: 'CommandOrControl+Shift+D',
+};
+
 function createDefaultSettings(defaultSaveFolder) {
   return {
     saveFolder: defaultSaveFolder,
     quality: '1080p',
+    fps: 30,
+    hardwareEncoding: 'auto',
     lowBitrateMode: false,
     countdown: true,
     micEnabled: true,
@@ -114,9 +123,11 @@ function createDefaultSettings(defaultSaveFolder) {
     keystrokeOverlay: false,
     sourceType: 'screen',
     selectedSourceId: null,
+    captureRegion: null,
     activePresetId: null,
     hasSeenWelcome: false,
     silenceThresholdSec: 1.5,
+    hotkeys: { ...DEFAULT_HOTKEYS },
     customPresets: [],
   };
 }
@@ -153,8 +164,14 @@ class LocalStore {
         ...defaults.cameraPosition,
         ...(loaded && loaded.cameraPosition ? loaded.cameraPosition : {}),
       },
+      hotkeys: {
+        ...DEFAULT_HOTKEYS,
+        ...(loaded && loaded.hotkeys ? loaded.hotkeys : {}),
+      },
       customPresets: Array.isArray(loaded?.customPresets) ? loaded.customPresets : [],
     };
+    merged.fps = Number(merged.fps) === 60 ? 60 : 30;
+    merged.hardwareEncoding = merged.hardwareEncoding === 'cpu' ? 'cpu' : 'auto';
     if (!merged.saveFolder || typeof merged.saveFolder !== 'string') {
       merged.saveFolder = this.defaultSaveFolder;
     }
@@ -186,8 +203,13 @@ class LocalStore {
       cameraPosition: patch.cameraPosition
         ? { ...prev.cameraPosition, ...patch.cameraPosition }
         : prev.cameraPosition,
+      hotkeys: patch.hotkeys
+        ? { ...DEFAULT_HOTKEYS, ...(prev.hotkeys || {}), ...patch.hotkeys }
+        : prev.hotkeys || { ...DEFAULT_HOTKEYS },
       customPresets: Array.isArray(patch.customPresets) ? patch.customPresets : prev.customPresets,
     };
+    next.fps = Number(next.fps) === 60 ? 60 : 30;
+    next.hardwareEncoding = next.hardwareEncoding === 'cpu' ? 'cpu' : 'auto';
     this.settings = next;
     this.ensureSaveFolderExists();
     writeJsonAtomic(this.settingsPath, this.settings);
@@ -209,6 +231,7 @@ class LocalStore {
       settings: {
         sourceType: s.sourceType,
         quality: s.quality,
+        fps: s.fps === 60 ? 60 : 30,
         lowBitrateMode: !!s.lowBitrateMode,
         computerAudio: !!s.computerAudio,
         cameraEnabled: !!s.cameraEnabled,
@@ -301,6 +324,7 @@ class LocalStore {
 module.exports = {
   LocalStore,
   BUILTIN_PRESETS,
+  DEFAULT_HOTKEYS,
   writeJsonAtomic,
   readJsonSafe,
 };

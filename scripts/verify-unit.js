@@ -11,7 +11,7 @@ const ffmpegService = require('../src/main/ffmpegService');
 const { InputOverlayHelper, SOURCE_HASH, isStampCurrent } = require('../src/main/inputOverlayHelper');
 const { compareVersions } = require('../src/main/updateService');
 
-function run() {
+async function run() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quickcast-unit-'));
   console.log(`Running QuickCast unit tests in ${tmpDir}`);
 
@@ -92,7 +92,48 @@ function run() {
     const indexHtml = fs.readFileSync(path.join(__dirname, '../src/renderer/index.html'), 'utf8');
     assert(indexHtml.includes('btnCancelExport'), 'UI must include Cancel Export button');
     assert(indexHtml.includes('btnCheckUpdates'), 'Settings must include manual Check for updates button');
+    assert(indexHtml.includes('btnSourceRegion'), 'UI must include Region capture button');
+    assert(indexHtml.includes('btnFps60'), 'UI must include 60 fps toggle');
+    assert(indexHtml.includes('btnImportMp4'), 'Library must include Import MP4 button');
+    assert(indexHtml.includes('timelineWaveform'), 'Editor must include timelineWaveform canvas');
     console.log('✓ Recorder, Editor, and UI regression invariants verified');
+
+    // 7. v1.1.0 Store upgrade defaults & Region crop & Hardware encoder & Waveform peaks
+    const legacyDir = path.join(tmpDir, 'legacy-store');
+    fs.mkdirSync(legacyDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(legacyDir, 'settings.json'),
+      JSON.stringify({ quality: '720p', hotkeys: { toggleRecord: 'CommandOrControl+Shift+X' } }),
+      'utf8'
+    );
+    const upgradedStore = new store.LocalStore(legacyDir, path.join(tmpDir, 'videos'));
+    const upg = upgradedStore.getSettings();
+    assert.strictEqual(upg.fps, 30);
+    assert.strictEqual(upg.hardwareEncoding, 'auto');
+    assert.strictEqual(upg.hotkeys.toggleRecord, 'CommandOrControl+Shift+X');
+    assert.strictEqual(upg.hotkeys.toggleAnnotate, 'CommandOrControl+Shift+D');
+
+    const crop = ffmpegService.computeRegionCrop(1920, 1080, { nx: 0.1, ny: 0.1, nw: 0.5, nh: 0.5 });
+    assert.strictEqual(crop.w % 2, 0);
+    assert.strictEqual(crop.h % 2, 0);
+    assert(crop.w > 900 && crop.h > 500);
+
+    const enc = await ffmpegService.detectHardwareEncoder();
+    assert(['libx264', 'h264_nvenc', 'h264_qsv', 'h264_amf'].includes(enc));
+
+    const waveMp4 = path.join(tmpDir, 'wave_test.mp4');
+    await ffmpegService.runFfmpeg([
+      '-y', '-hide_banner',
+      '-f', 'lavfi', '-i', 'color=c=black:s=320x180:d=2:r=30',
+      '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2',
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', '-shortest', waveMp4,
+    ]);
+    const peaks = await ffmpegService.extractWaveformPeaks(waveMp4, 40);
+    assert.strictEqual(peaks.length, 40);
+    assert(peaks.every((p) => p >= 0 && p <= 1));
+    assert(fs.existsSync(path.join(__dirname, '../src/renderer/region-selector.html')));
+    assert(fs.existsSync(path.join(__dirname, '../src/renderer/annotate-overlay.html')));
+    console.log('✓ v1.1.0 store upgrade, region crop, encoder detection, and waveform extraction verified');
 
     console.log('\nALL UNIT TESTS PASSED!');
   } finally {
@@ -100,4 +141,7 @@ function run() {
   }
 }
 
-run();
+run().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

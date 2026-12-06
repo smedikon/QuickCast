@@ -665,14 +665,14 @@
       <div>
         <div style="display: flex; align-items: center; gap: 8px;">
           <span class="brand-name">QuickCast Docs</span>
-          <span class="pill">v1.0.1, Local Windows Studio</span>
+          <span class="pill">v1.1.0, Local Windows Studio</span>
         </div>
         <div style="font-size: 12px; color: var(--color-muted);">Screen, window, and camera capture to H.264 MP4</div>
       </div>
     </div>
     <div style="display:flex; align-items:center; gap:10px;">
       <input id="docsSearch" class="search-input" type="search" placeholder="Filter docs (SmartScreen, blur, GIF, Ctrl+Shift)..." aria-label="Filter documentation sections" />
-      <a class="btn btn-primary" style="padding:7px 12px; font-size:12px;" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.0.1.exe">Download .exe</a>
+      <a class="btn btn-primary" style="padding:7px 12px; font-size:12px;" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.0.exe">Download .exe</a>
       <a class="btn btn-secondary" style="padding:7px 12px; font-size:12px;" href="https://github.com/smedikon/QuickCast" target="_blank" rel="noopener">GitHub</a>
     </div>
   </header>
@@ -789,8 +789,8 @@
               Record bug reproductions, tool walkthroughs, and demos directly to standard <strong>H.264 + AAC MP4</strong> clips that play natively everywhere — with zero accounts, zero cloud uploads, and zero telemetry.
             </p>
             <div class="cta-row">
-              <a class="btn btn-primary" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.0.1.exe">Download Installer (.exe)</a>
-              <a class="btn btn-secondary" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.0.1.exe">Portable (.exe)</a>
+              <a class="btn btn-primary" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.0.exe">Download Installer (.exe)</a>
+              <a class="btn btn-secondary" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.1.0.exe">Portable (.exe)</a>
               <a class="btn btn-secondary" href="#use-cases">Browse use-cases</a>
             </div>
             <div class="pill">Zero accounts, zero cloud uploads, zero telemetry, bundled FFmpeg</div>
@@ -839,7 +839,7 @@
         <p><strong>Requirements:</strong> Windows 10 or 11 (64-bit). No separate codecs, Python, Node.js, or administrator privileges are required.</p>
 
         <ol>
-          <li><strong>Download the app:</strong> Grab <a href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.0.1.exe" style="color:var(--color-cool); font-weight:600;"><code>QuickCast-Setup-1.0.1.exe</code></a> (per-user installer), <a href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.0.1.exe" style="color:var(--color-cool); font-weight:600;"><code>QuickCast-Portable-1.0.1.exe</code></a> (no-install), or open the <a href="https://github.com/smedikon/QuickCast/releases/latest" target="_blank" rel="noopener" style="color:var(--color-cool);">GitHub Releases page</a> for <code>SHA256SUMS.txt</code>.</li>
+          <li><strong>Download the app:</strong> Grab <a href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.0.exe" style="color:var(--color-cool); font-weight:600;"><code>QuickCast-Setup-1.1.0.exe</code></a> (per-user installer), <a href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.1.0.exe" style="color:var(--color-cool); font-weight:600;"><code>QuickCast-Portable-1.1.0.exe</code></a> (no-install), or open the <a href="https://github.com/smedikon/QuickCast/releases/latest" target="_blank" rel="noopener" style="color:var(--color-cool);">GitHub Releases page</a> for <code>SHA256SUMS.txt</code>.</li>
           <li><strong>Launch the executable:</strong> Double-click the downloaded <code>.exe</code>.</li>
           <li>
             <strong>Bypass Windows Defender SmartScreen (first run only):</strong>
@@ -859,7 +859,7 @@
         <p style="margin-top:14px;"><strong>Optional PowerShell one-liner:</strong></p>
         <div class="copy-wrap">
           <button class="copy-btn" data-copy="cmd-ps-install">Copy</button>
-          <pre id="cmd-ps-install">curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.0.1.exe; .\QuickCast-Setup-1.0.1.exe</pre>
+          <pre id="cmd-ps-install">curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.0.exe; .\QuickCast-Setup-1.1.0.exe</pre>
         </div>
 
         <h3>Where Files Are Stored and Clean Uninstall</h3>
@@ -915,7 +915,8 @@
         <ul>
           <li><strong>Full Display:</strong> Defaults to your primary monitor automatically. When multiple monitors are connected, click <strong>Choose</strong> to pick any monitor from live thumbnails.</li>
           <li><strong>App Window:</strong> Pick a single window (for example VS Code, a terminal, a design tool, or a browser) from a live thumbnail picker. QuickCast follows the window when you <strong>move or resize</strong> it, and if that window closes mid-recording, QuickCast stops gracefully and saves what was captured.</li>
-          <li><strong>Quality:</strong> Switch between <strong>1080p</strong> and <strong>720p</strong> at <strong>30 fps</strong> (downscales larger monitors cleanly without upscaling smaller windows).</li>
+          <li><strong>Region:</strong> Drag a cropped area of your screen with a live pixel dimension readout.</li>
+          <li><strong>Quality and Frame Rate:</strong> Switch between <strong>1080p</strong> and <strong>720p</strong> at <strong>30 fps</strong> or <strong>60 fps</strong>, with automatic GPU hardware encoding and CPU fallback.</li>
         </ul>
 
         <h3>One-Click Recording Presets</h3>
@@ -964,7 +965,7 @@
             <h4>Draggable camera bubble</h4>
             <ul style="margin:0; font-size:13px;">
               <li>Shown in an always-on-top transparent circular window with a subtle blue ring.</li>
-              <li><strong>Composited into the saved MP4</strong> (for both full-screen and single-window recordings) without OS double-capture.</li>
+              <li><strong>Live preview &amp; composited into MP4:</strong> Preview your circular webcam bubble live before pressing Record, and composite it straight into the saved MP4 without OS double-capture.</li>
               <li>Choose sizes <strong>S / M / L</strong>, toggle horizontal <strong>Mirror</strong>, pick a corner preset, or drag freely anywhere on screen.</li>
               <li>Hide or show anytime mid-recording from the Floating Control Bar.</li>
             </ul>
@@ -1006,9 +1007,14 @@
               <td>Marks the active timestamp for navigation in the Editor and exported MP4 chapters.</td>
             </tr>
             <tr>
+              <td><kbd>Ctrl+Shift+D</kbd></td>
+              <td>Draw Annotations</td>
+              <td>Toggles on-screen Pen, Arrow, Box, and Laser Fade drawing mode during recording.</td>
+            </tr>
+            <tr>
               <td>Control Bar Buttons</td>
-              <td>Timer, Pause, Mic On/Muted, Cam On/Hidden, + Chapter, Stop</td>
-              <td>Stop button turns red strictly while recording.</td>
+              <td>Timer, Pause, Mic On/Muted, Cam On/Hidden, Draw, + Chapter, Stop</td>
+              <td>Stop button turns red strictly while recording. Hotkeys can be customized in Settings.</td>
             </tr>
           </tbody>
         </table>
@@ -1197,7 +1203,7 @@ npm run test:unit
 npm run test:verify
 npm run dist</pre>
         </div>
-        <p style="margin-bottom:0;"><code>npm run dist</code> runs <code>scripts/ensure-win-ffmpeg.js</code> to stage Windows x64 <code>ffmpeg.exe</code>, prunes unused Electron locales, excludes dev dependencies from <code>app.asar</code>, and builds <code>dist/QuickCast-Setup-1.0.1.exe</code> and <code>dist/QuickCast-Portable-1.0.1.exe</code> via <code>electron-builder</code>.</p>
+        <p style="margin-bottom:0;"><code>npm run dist</code> runs <code>scripts/ensure-win-ffmpeg.js</code> to stage Windows x64 <code>ffmpeg.exe</code>, prunes unused Electron locales, excludes dev dependencies from <code>app.asar</code>, and builds <code>dist/QuickCast-Setup-1.1.0.exe</code> and <code>dist/QuickCast-Portable-1.1.0.exe</code> via <code>electron-builder</code>.</p>
       </section>
     </main>
   </div>

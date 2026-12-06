@@ -19,6 +19,9 @@ contextBridge.exposeInMainWorld('quickcast', {
   getDisplays: () => ipcRenderer.invoke('capture:getDisplays'),
   setPendingDisplaySource: (sourceId, includeSystemAudio) =>
     ipcRenderer.invoke('capture:setPendingDisplaySource', sourceId, includeSystemAudio),
+  selectCaptureRegion: (displayId) => ipcRenderer.invoke('capture:selectRegion', displayId),
+  setAnnotateMode: (active) => ipcRenderer.invoke('annotate:setDrawMode', active),
+  getHotkeyStatus: () => ipcRenderer.invoke('settings:getHotkeyStatus'),
   syncCameraBubbleState: (state) => ipcRenderer.invoke('camera:syncBubbleState', state),
 
   // Recording session lifecycle & crash-safe chunk streaming
@@ -37,6 +40,9 @@ contextBridge.exposeInMainWorld('quickcast', {
 
   // Library & Sharing
   getLibrary: () => ipcRenderer.invoke('library:list'),
+  syncLibraryFolder: () => ipcRenderer.invoke('library:syncFolder'),
+  pickMp4ToImport: () => ipcRenderer.invoke('library:pickImportMp4'),
+  importMp4Files: (filePaths) => ipcRenderer.invoke('library:importFiles', filePaths),
   renameRecording: (id, payload) => ipcRenderer.invoke('library:rename', id, payload),
   deleteRecording: (id) => ipcRenderer.invoke('library:delete', id),
   updateChapters: (id, chapters) => ipcRenderer.invoke('library:updateChapters', id, chapters),
@@ -46,6 +52,7 @@ contextBridge.exposeInMainWorld('quickcast', {
 
   // Editor / FFmpeg operations
   detectSilences: (filePath, thresholdSec) => ipcRenderer.invoke('editor:detectSilences', filePath, thresholdSec),
+  getWaveformPeaks: (filePath) => ipcRenderer.invoke('editor:getWaveform', filePath),
   exportEdited: (payload) => ipcRenderer.invoke('editor:export', payload),
   cancelExport: () => ipcRenderer.invoke('editor:cancelExport'),
 
@@ -93,5 +100,15 @@ contextBridge.exposeInMainWorld('quickcast', {
     const fn = (_e, pct) => cb(pct);
     ipcRenderer.on('editor:export-progress', fn);
     return () => ipcRenderer.removeListener('editor:export-progress', fn);
+  },
+  onAnnotateStrokes: (cb) => {
+    const fn = (_e, strokes) => cb(strokes);
+    ipcRenderer.on('annotate:strokes-updated', fn);
+    return () => ipcRenderer.removeListener('annotate:strokes-updated', fn);
+  },
+  onAnnotateModeChanged: (cb) => {
+    const fn = (_e, active) => cb(Boolean(active));
+    ipcRenderer.on('annotate:mode-changed', fn);
+    return () => ipcRenderer.removeListener('annotate:mode-changed', fn);
   },
 });

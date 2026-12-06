@@ -103,8 +103,22 @@
   }
 
   function switchTab(tab) {
-    if (tab !== 'editor' && window.QuickCastEditor?.pausePlayback) {
-      window.QuickCastEditor.pausePlayback();
+    if (appState.activeTab === 'editor' && tab !== 'editor') {
+      if (window.QuickCastEditor?.hasUnsavedEdits?.()) {
+        showDialog({
+          title: 'Unsaved Timeline Edits',
+          message: 'You have unexported trim, cuts, or blur edits. Leave the editor without exporting?',
+          confirmText: 'Leave Editor',
+          onConfirm: () => {
+            window.QuickCastEditor.close();
+            switchTab(tab);
+          },
+        });
+        return;
+      }
+      if (window.QuickCastEditor?.pausePlayback) {
+        window.QuickCastEditor.pausePlayback();
+      }
     }
     appState.activeTab = tab;
     els.homeView.classList.toggle('hidden', tab !== 'home');
@@ -112,6 +126,9 @@
     els.settingsView.classList.toggle('hidden', tab !== 'settings');
     els.navHomeBtn.classList.toggle('is-active', tab === 'home' || tab === 'editor');
     els.navSettingsBtn.classList.toggle('is-active', tab === 'settings');
+    if (window.QuickCastRecorder?.syncPreviewBubble && appState.settings) {
+      window.QuickCastRecorder.syncPreviewBubble(appState.settings, tab === 'home');
+    }
   }
 
   function updateFilenamePreview() {
@@ -135,8 +152,11 @@
     // Hero & Source controls
     els.btnSourceScreen.classList.toggle('is-active', s.sourceType === 'screen');
     els.btnSourceWindow.classList.toggle('is-active', s.sourceType === 'window');
+    if (els.btnSourceRegion) els.btnSourceRegion.classList.toggle('is-active', s.sourceType === 'region');
     els.btnQual1080.classList.toggle('is-active', s.quality === '1080p');
     els.btnQual720.classList.toggle('is-active', s.quality === '720p');
+    if (els.btnFps30) els.btnFps30.classList.toggle('is-active', (s.fps || 30) === 30);
+    if (els.btnFps60) els.btnFps60.classList.toggle('is-active', s.fps === 60);
     els.toggleCountdown.checked = Boolean(s.countdown);
     els.toggleComputerAudio.checked = Boolean(s.computerAudio);
     els.toggleCamera.checked = Boolean(s.cameraEnabled);
@@ -156,16 +176,22 @@
     });
     els.cameraCornerSelect.value = s.cameraPosition?.preset || 'bottom-left';
 
-    if (appState.selectedSource) {
+    if (s.sourceType === 'region' && s.captureRegion) {
+      els.selectedSourceLabel.textContent = `Region (${s.captureRegion.width}x${s.captureRegion.height})`;
+    } else if (appState.selectedSource) {
       els.selectedSourceLabel.textContent = appState.selectedSource.name;
     } else {
       els.selectedSourceLabel.textContent =
-        s.sourceType === 'window' ? 'Click Choose to pick an application window' : 'Primary Display (auto)';
+        s.sourceType === 'window'
+          ? 'Click Choose to pick an application window'
+          : s.sourceType === 'region'
+          ? 'Click Choose to drag a screen region'
+          : 'Primary Display (auto)';
     }
 
     const parts = [
-      s.sourceType === 'window' ? 'Window' : 'Full Screen',
-      s.quality + (s.lowBitrateMode ? ' compact' : ''),
+      s.sourceType === 'window' ? 'Window' : s.sourceType === 'region' ? 'Region' : 'Full Screen',
+      `${s.quality}${s.lowBitrateMode ? ' compact' : ''} @ ${s.fps || 30} fps`,
       s.micEnabled ? 'Mic On' : 'Mic Muted',
       s.cameraEnabled ? `Camera ${s.cameraSize}` : 'Camera Off',
     ];
@@ -181,12 +207,25 @@
     // Settings view inputs
     els.settingsSaveFolder.value = s.saveFolder;
     els.settingsDefaultQuality.value = s.quality;
+    if (els.settingsDefaultFps) els.settingsDefaultFps.value = String(s.fps || 30);
+    if (els.settingsHardwareEncoder) els.settingsHardwareEncoder.value = s.hardwareEncoding || 'auto';
     els.settingsCountdown.checked = Boolean(s.countdown);
     els.settingsComputerAudio.checked = Boolean(s.computerAudio);
     els.settingsSilenceThreshold.value = String(s.silenceThresholdSec || 1.5);
     els.settingsCamSize.value = s.cameraSize || 'M';
     els.settingsCamPos.value = s.cameraPosition?.preset || 'bottom-left';
     els.settingsCamMirror.checked = Boolean(s.cameraMirror);
+
+    const fmtHk = (accel) => String(accel || '').replace(/CommandOrControl/g, 'Ctrl');
+    const hk = s.hotkeys || {};
+    if (els.hkHintRecord) els.hkHintRecord.textContent = fmtHk(hk.toggleRecord || 'CommandOrControl+Shift+R');
+    if (els.hkHintPause) els.hkHintPause.textContent = fmtHk(hk.togglePause || 'CommandOrControl+Shift+P');
+    if (els.hkHintChapter) els.hkHintChapter.textContent = fmtHk(hk.addChapter || 'CommandOrControl+Shift+M');
+    if (els.hkHintAnnotate) els.hkHintAnnotate.textContent = fmtHk(hk.toggleAnnotate || 'CommandOrControl+Shift+D');
+    if (els.hkValRecord) els.hkValRecord.textContent = fmtHk(hk.toggleRecord || 'CommandOrControl+Shift+R');
+    if (els.hkValPause) els.hkValPause.textContent = fmtHk(hk.togglePause || 'CommandOrControl+Shift+P');
+    if (els.hkValChapter) els.hkValChapter.textContent = fmtHk(hk.addChapter || 'CommandOrControl+Shift+M');
+    if (els.hkValAnnotate) els.hkValAnnotate.textContent = fmtHk(hk.toggleAnnotate || 'CommandOrControl+Shift+D');
 
     renderPresets();
   }
@@ -529,15 +568,18 @@
       'tallyGate', 'deckStateBadge', 'deckTimecode',
       'btnHeroRecord', 'heroRecordDot', 'heroRecordLabel', 'heroSummary', 'heroDeviceNotice',
       'caseIdInput', 'filenamePreview', 'btnTestSetup',
-      'btnSourceScreen', 'btnSourceWindow', 'btnChangeSource', 'selectedSourceLabel',
-      'btnQual1080', 'btnQual720', 'toggleCountdown',
+      'btnSourceScreen', 'btnSourceWindow', 'btnSourceRegion', 'btnChangeSource', 'selectedSourceLabel',
+      'btnQual1080', 'btnQual720', 'btnFps30', 'btnFps60', 'toggleCountdown',
       'micSelect', 'btnMicToggle', 'micMeterFill', 'micStatusTag', 'toggleComputerAudio',
       'toggleCamera', 'cameraSelect', 'btnCameraMirror', 'cameraCornerSelect',
       'toggleClickHighlight', 'toggleKeystrokeOverlay',
+      'hkHintRecord', 'hkHintPause', 'hkHintChapter', 'hkHintAnnotate',
+      'hkValRecord', 'hkValPause', 'hkValChapter', 'hkValAnnotate', 'btnResetHotkeys',
       'finalizeProgressBox', 'finalizeProgressLabel', 'finalizeProgressPct', 'finalizeProgressFill',
       'presetsGrid', 'btnSavePreset',
-      'libraryCount', 'librarySearchInput', 'btnRefreshLibrary', 'libraryEmpty', 'libraryGrid',
+      'librarySection', 'libraryCount', 'librarySearchInput', 'btnImportMp4', 'btnRefreshLibrary', 'libraryEmpty', 'libraryGrid',
       'settingsSaveFolder', 'btnPickSaveFolder', 'btnOpenSaveFolder', 'settingsDefaultQuality',
+      'settingsDefaultFps', 'settingsHardwareEncoder',
       'settingsCountdown', 'settingsComputerAudio', 'settingsSilenceThreshold',
       'settingsCamSize', 'settingsCamPos', 'settingsCamMirror', 'btnShowWelcomeAgain',
       'btnCheckUpdates', 'updateStatusText', 'settingsVersionLabel',
@@ -559,8 +601,14 @@
 
     renderSettingsUi();
     updateFilenamePreview();
+    if (window.quickcast.syncLibraryFolder) {
+      await window.quickcast.syncLibraryFolder().catch(() => {});
+    }
     await refreshLibrary();
     await refreshRecoveries();
+    if (window.QuickCastRecorder?.syncPreviewBubble && appState.settings) {
+      window.QuickCastRecorder.syncPreviewBubble(appState.settings, true);
+    }
 
     // Initialize Editor
     window.QuickCastEditor.init({
@@ -671,7 +719,31 @@
       await openSourcePickerModal('window');
     });
 
+    if (els.btnSourceRegion) {
+      els.btnSourceRegion.addEventListener('click', async () => {
+        const reg = await window.quickcast.selectCaptureRegion(null);
+        if (!reg) return;
+        appState.selectedSource = null;
+        appState.settings = await window.quickcast.updateSettings({
+          sourceType: 'region',
+          captureRegion: reg,
+          selectedSourceId: null,
+          activePresetId: null,
+        });
+        renderSettingsUi();
+        showToast(`Selected region (${reg.width}x${reg.height}).`);
+      });
+    }
+
     els.btnChangeSource.addEventListener('click', async () => {
+      if (appState.settings.sourceType === 'region') {
+        const reg = await window.quickcast.selectCaptureRegion(appState.settings.captureRegion?.displayId || null);
+        if (reg) {
+          appState.settings = await window.quickcast.updateSettings({ captureRegion: reg });
+          renderSettingsUi();
+        }
+        return;
+      }
       await openSourcePickerModal(appState.settings.sourceType === 'window' ? 'window' : 'screen');
     });
 
@@ -697,6 +769,19 @@
       });
       renderSettingsUi();
     });
+
+    if (els.btnFps30) {
+      els.btnFps30.addEventListener('click', async () => {
+        appState.settings = await window.quickcast.updateSettings({ fps: 30, activePresetId: null });
+        renderSettingsUi();
+      });
+    }
+    if (els.btnFps60) {
+      els.btnFps60.addEventListener('click', async () => {
+        appState.settings = await window.quickcast.updateSettings({ fps: 60, activePresetId: null });
+        renderSettingsUi();
+      });
+    }
 
     els.toggleCountdown.addEventListener('change', async () => {
       appState.settings = await window.quickcast.updateSettings({
@@ -731,12 +816,14 @@
         cameraEnabled: els.toggleCamera.checked,
       });
       renderSettingsUi();
+      await window.QuickCastRecorder.syncPreviewBubble(appState.settings, appState.activeTab === 'home');
     });
 
     els.cameraSelect.addEventListener('change', async () => {
       appState.settings = await window.quickcast.updateSettings({
         selectedCameraId: els.cameraSelect.value,
       });
+      await window.QuickCastRecorder.syncPreviewBubble(appState.settings, appState.activeTab === 'home');
     });
 
     els.btnCameraMirror.addEventListener('click', async () => {
@@ -744,6 +831,7 @@
         cameraMirror: !appState.settings.cameraMirror,
       });
       renderSettingsUi();
+      await window.QuickCastRecorder.syncPreviewBubble(appState.settings, appState.activeTab === 'home');
     });
 
     document.querySelectorAll('.cam-size-btn').forEach((btn) => {
@@ -752,6 +840,7 @@
           cameraSize: btn.dataset.size,
         });
         renderSettingsUi();
+        await window.QuickCastRecorder.syncPreviewBubble(appState.settings, appState.activeTab === 'home');
       });
     });
 
@@ -761,6 +850,7 @@
       const pos = window.QuickCastRecorder.getCornerNormalized(preset);
       appState.settings = await window.quickcast.updateSettings({ cameraPosition: pos });
       renderSettingsUi();
+      await window.QuickCastRecorder.syncPreviewBubble(appState.settings, appState.activeTab === 'home');
     });
 
     els.toggleClickHighlight.addEventListener('change', async () => {
@@ -824,9 +914,50 @@
       els.selfTestModal.classList.add('hidden');
     });
 
-    // Library search & refresh
+    // Library search, sync & import
     els.librarySearchInput.addEventListener('input', renderLibrary);
-    els.btnRefreshLibrary.addEventListener('click', refreshLibrary);
+    els.btnRefreshLibrary.addEventListener('click', async () => {
+      if (window.quickcast.syncLibraryFolder) {
+        const res = await window.quickcast.syncLibraryFolder();
+        if (res?.added > 0) showToast(`Added ${res.added} MP4 file(s) from save folder.`);
+      }
+      await refreshLibrary();
+    });
+
+    if (els.btnImportMp4) {
+      els.btnImportMp4.addEventListener('click', async () => {
+        const paths = await window.quickcast.pickMp4ToImport();
+        if (!paths || paths.length === 0) return;
+        const res = await window.quickcast.importMp4Files(paths);
+        await refreshLibrary();
+        if (res?.imported?.length > 0) {
+          showToast(`Imported ${res.imported.length} MP4 file(s).`);
+        }
+      });
+    }
+
+    if (els.librarySection) {
+      els.librarySection.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        els.librarySection.classList.add('is-dragover');
+      });
+      els.librarySection.addEventListener('dragleave', () => {
+        els.librarySection.classList.remove('is-dragover');
+      });
+      els.librarySection.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        els.librarySection.classList.remove('is-dragover');
+        const files = Array.from(e.dataTransfer?.files || [])
+          .map((f) => f.path)
+          .filter((p) => p && /\.mp4$/i.test(p));
+        if (files.length === 0) return;
+        const res = await window.quickcast.importMp4Files(files);
+        await refreshLibrary();
+        if (res?.imported?.length > 0) {
+          showToast(`Imported ${res.imported.length} MP4 file(s).`);
+        }
+      });
+    }
 
     // Settings view handlers
     els.btnPickSaveFolder.addEventListener('click', async () => {
@@ -848,6 +979,78 @@
       });
       renderSettingsUi();
     });
+
+    if (els.settingsDefaultFps) {
+      els.settingsDefaultFps.addEventListener('change', async () => {
+        appState.settings = await window.quickcast.updateSettings({
+          fps: Number(els.settingsDefaultFps.value) === 60 ? 60 : 30,
+        });
+        renderSettingsUi();
+      });
+    }
+
+    if (els.settingsHardwareEncoder) {
+      els.settingsHardwareEncoder.addEventListener('change', async () => {
+        appState.settings = await window.quickcast.updateSettings({
+          hardwareEncoding: els.settingsHardwareEncoder.value,
+        });
+        renderSettingsUi();
+      });
+    }
+
+    // Customizable Global Hotkeys
+    document.querySelectorAll('.hk-edit-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const keyName = btn.dataset.hk;
+        btn.textContent = 'Press shortcut...';
+        const onKey = async (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
+          const parts = [];
+          if (e.ctrlKey || e.metaKey) parts.push('CommandOrControl');
+          if (e.altKey) parts.push('Alt');
+          if (e.shiftKey) parts.push('Shift');
+          if (parts.length === 0) {
+            showToast('Include Ctrl, Alt, or Shift in a global shortcut.');
+            window.removeEventListener('keydown', onKey, true);
+            btn.textContent = 'Change';
+            return;
+          }
+          const k = e.key.length === 1 ? e.key.toUpperCase() : e.key;
+          parts.push(k);
+          const accel = parts.join('+');
+          window.removeEventListener('keydown', onKey, true);
+          btn.textContent = 'Change';
+          appState.settings = await window.quickcast.updateSettings({
+            hotkeys: { [keyName]: accel },
+          });
+          renderSettingsUi();
+          const status = await window.quickcast.getHotkeyStatus();
+          if (status?.failed?.some((f) => f.action === keyName || f.accelerator === accel)) {
+            showToast(`Shortcut ${accel.replace(/CommandOrControl/g, 'Ctrl')} is in use by another app.`);
+          } else {
+            showToast(`Shortcut updated to ${accel.replace(/CommandOrControl/g, 'Ctrl')}.`);
+          }
+        };
+        window.addEventListener('keydown', onKey, true);
+      });
+    });
+
+    if (els.btnResetHotkeys) {
+      els.btnResetHotkeys.addEventListener('click', async () => {
+        appState.settings = await window.quickcast.updateSettings({
+          hotkeys: {
+            toggleRecord: 'CommandOrControl+Shift+R',
+            togglePause: 'CommandOrControl+Shift+P',
+            addChapter: 'CommandOrControl+Shift+M',
+            toggleAnnotate: 'CommandOrControl+Shift+D',
+          },
+        });
+        renderSettingsUi();
+        showToast('Global hotkeys reset to defaults.');
+      });
+    }
 
     els.settingsCountdown.addEventListener('change', async () => {
       appState.settings = await window.quickcast.updateSettings({
@@ -933,8 +1136,21 @@
       else if (cmd === 'toggle-pause') window.QuickCastRecorder.togglePause();
       else if (cmd === 'toggle-mute') window.QuickCastRecorder.toggleMute();
       else if (cmd === 'toggle-camera') window.QuickCastRecorder.toggleCameraVisibility(appState.settings);
-      else if (cmd === 'add-chapter') window.QuickCastRecorder.addChapterMarker();
+      else if (cmd === 'toggle-annotate') {
+        window.quickcast.setAnnotateMode(!window.QuickCastRecorder.state.annotateActive);
+      } else if (cmd === 'add-chapter') window.QuickCastRecorder.addChapterMarker();
     });
+
+    if (window.quickcast.onAnnotateStrokes) {
+      window.quickcast.onAnnotateStrokes((strokes) => {
+        window.QuickCastRecorder.handleAnnotationStrokes(strokes);
+      });
+    }
+    if (window.quickcast.onAnnotateModeChanged) {
+      window.quickcast.onAnnotateModeChanged((active) => {
+        window.QuickCastRecorder.setAnnotateActive(active);
+      });
+    }
 
     window.quickcast.onSourceClosed((info) => {
       if (window.QuickCastRecorder.state.isRecording) {

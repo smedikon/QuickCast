@@ -2,9 +2,9 @@
 
 **QuickCast** is a free, open-source, 100% offline desktop screen and webcam recorder for **Windows 10 and 11 (x64)**. It captures full displays, single application windows, microphones, computer audio, and a draggable webcam bubble straight to standard **H.264 + AAC MP4** files with a built-in non-destructive editor — with zero cloud uploads, zero accounts, zero telemetry, and bundled FFmpeg.
 
-### [⬇ Download QuickCast v1.0.1 Installer for Windows 10 & 11 (.exe)](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.0.1.exe)
+### [⬇ Download QuickCast v1.1.0 Installer for Windows 10 & 11 (.exe)](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.0.exe)
 
-Bundled FFmpeg, per-user setup with no admin rights required · **[Portable No-Install `.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.0.1.exe)** · **[Release Notes & `SHA256SUMS.txt`](https://github.com/smedikon/QuickCast/releases/latest)**
+Bundled FFmpeg, per-user setup with no admin rights required · **[Portable No-Install `.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.1.0.exe)** · **[Release Notes & `SHA256SUMS.txt`](https://github.com/smedikon/QuickCast/releases/latest)**
 
 > [!TIP]
 > Prefer browsing in a full web layout with live search and interactive use-case tabs? Visit the **[Live QuickCast Docs](https://smedikon.github.io/QuickCast/)** or open [`docs/index.html`](index.html) locally in any browser.
@@ -62,7 +62,7 @@ QuickCast features a clean dark interface with tabular timecodes, a clear **Reco
 
 **System Requirements**: Windows 10 or 11 (64-bit). No admin privileges, Python, Node.js, or separate FFmpeg install are required.
 
-1. Download **[`QuickCast-Setup-1.0.1.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.0.1.exe)** (or **[`QuickCast-Portable-1.0.1.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.0.1.exe)** to run directly without installing).
+1. Download **[`QuickCast-Setup-1.1.0.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.0.exe)** (or **[`QuickCast-Portable-1.1.0.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.1.0.exe)** to run directly without installing).
 2. Double-click the `.exe`.
 3. **If Windows Defender SmartScreen appears** (*"Windows protected your PC"* because this open-source binary is unsigned):
    - Click **"More info"**.
@@ -73,7 +73,7 @@ QuickCast features a clean dark interface with tabular timecodes, a clear **Reco
 Or download and run directly from PowerShell:
 
 ```powershell
-curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.0.1.exe; .\QuickCast-Setup-1.0.1.exe
+curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.0.exe; .\QuickCast-Setup-1.1.0.exe
 ```
 
 ### Local Storage & Clean Uninstall
@@ -101,7 +101,8 @@ curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/Quic
 
 - **Full Display**: Defaults to your primary monitor automatically. When multiple monitors are connected, click **Choose** to pick any monitor from live thumbnails.
 - **Application Window**: Select a single window from a live thumbnail picker. QuickCast follows the window smoothly if you **move or resize** it mid-recording. If the recorded window closes mid-recording, QuickCast stops gracefully and saves everything captured up to that moment.
-- **Quality**: **1080p** or **720p** at **30 fps** (downscales larger monitors cleanly without upscaling smaller windows).
+- **Region**: Drag a cropped rectangle over any part of your screen with a live pixel size readout.
+- **Quality & Frame Rate**: **1080p** or **720p** at **30 fps** or **60 fps**, with automatic GPU hardware encoding (NVENC / QuickSync / AMF) and CPU fallback.
 
 ### One-Click & Custom Presets
 
@@ -114,7 +115,7 @@ curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/Quic
 
 ### Camera Bubble & Audio Mixing
 
-- **Draggable Camera Bubble**: Appears in an always-on-top, transparent circular window with a subtle blue ring and is **composited directly into the saved MP4** (for both full-screen and single-window captures). Supports sizes **S / M / L**, **Mirror** toggle, corner presets, free dragging, and mid-recording hide/show.
+- **Draggable Camera Bubble (with Live Preview)**: Appears in an always-on-top, transparent circular window with a subtle blue ring as soon as Camera is turned on so you can frame and position it before pressing Record, and is **composited directly into the saved MP4**. Supports sizes **S / M / L**, **Mirror** toggle, corner presets, free dragging, and mid-recording hide/show.
 - **Microphone & Computer Audio**: Includes a microphone selector, live input level meter, mute toggle, and **Include computer audio** (Windows WASAPI loopback capture) to mix system/call audio with your mic. Missing mic or camera devices trigger a plain-language notice while still allowing screen-only capture.
 
 ### Floating Control Bar, Global Hotkeys & Tutorial Aids
@@ -126,7 +127,8 @@ After an optional **3-second countdown**, QuickCast minimizes and displays a dra
 | `Ctrl + Shift + R` | Start / Stop Recording | Works while any external app is focused |
 | `Ctrl + Shift + P` | Pause / Resume | Produces **one continuous MP4** with no split clips |
 | `Ctrl + Shift + M` | Drop Chapter Marker | Appears in the Editor and embeds as MP4 chapters |
-| Control Bar Buttons | Timer, Pause, Mic Mute, Cam Show/Hide, `+ Chapter`, Stop | Active dot and Stop button turn red strictly while recording |
+| `Ctrl + Shift + D` | Toggle Draw Mode | Annotate on screen with Pen, Arrow, Box, or Laser Fade |
+| Control Bar Buttons | Timer, Pause, Mic Mute, Cam Show/Hide, Draw, `+ Chapter`, Stop | Active dot and Stop button turn red strictly while recording |
 
 - **Mouse-click highlight ring**: Animated blue and white ripple drawn into the video on left/right clicks.
 - **Keystroke overlay**: Displays shortcut combos (`Ctrl+S`, `Alt+Tab`, `F1`–`F12`, `Enter`, `Esc`) as a subtle dark pill without logging plain typed text/passwords.
@@ -158,8 +160,9 @@ Your original recording is never modified. Exporting writes a new file with `- e
 - **Trim**: Drag **Trim start / End** handles on the timeline or enter exact seconds; preview playback respects the trimmed range.
 - **Middle Cuts**: Mark ranges with **Set In** / **Set Out** and click **Cut selection** (multiple cuts supported, with **Undo last cut** and **Reset all edits**).
 - **Auto-Trim Pauses**: Click **Auto-trim pauses** (default threshold `1.5s`) to scan silent stretches via FFmpeg `silencedetect`, preview total time saved, and **Apply** or **Discard**.
-- **Blur Sensitive Content**: Click **Draw blur region**, set `From` / `To` seconds, and drag rectangles directly over tokens, customer names, hostnames, or local file paths. Multiple timed blur boxes are supported and previewed live.
-- **Chapters**: Add, jump to, rename, or delete chapter markers embedded into exported MP4s.
+- **Timeline Waveform & Hover Timestamp**: Shows the audio waveform along the timeline track and a hover timestamp tooltip to help you spot pauses and speech before cutting.
+- **Blur Sensitive Content**: Click **Draw blur region**, set `From` / `To` seconds, and drag rectangles directly over tokens, customer names, hostnames, or local file paths. Active blur boxes can be moved or resized directly on the video preview.
+- **Chapters & Import**: Add, jump to, rename, or delete chapter markers embedded into exported MP4s, and import external `.mp4` files via **Import MP4** or drag-and-drop.
 
 | Export Preset | Format | Notes |
 | :--- | :--- | :--- |
@@ -218,4 +221,4 @@ npm run test:verify
 npm run dist
 ```
 
-`npm run dist` stages the Windows x64 `ffmpeg.exe` binary via `scripts/ensure-win-ffmpeg.js`, keeps only `en-US` Chromium locales, excludes `node_modules/` from `app.asar`, and builds `dist/QuickCast-Setup-1.0.1.exe` and `dist/QuickCast-Portable-1.0.1.exe`.
+`npm run dist` stages the Windows x64 `ffmpeg.exe` binary via `scripts/ensure-win-ffmpeg.js`, keeps only `en-US` Chromium locales, excludes `node_modules/` from `app.asar`, and builds `dist/QuickCast-Setup-1.1.0.exe` and `dist/QuickCast-Portable-1.1.0.exe`.

@@ -10,18 +10,21 @@
  * - Single continuous MediaRecorder stream even across Pause/Resume, streaming chunks every 1s to Main for crash recovery
  */
 window.QuickCastRecorder = (() => {
-  const WORKER_SRC = `
-    let timer = null;
-    self.onmessage = (e) => {
-      if (e.data === 'start') {
-        if (timer) clearInterval(timer);
-        timer = setInterval(() => self.postMessage('tick'), 33);
-      } else if (e.data === 'stop') {
-        if (timer) clearInterval(timer);
-        timer = null;
-      }
-    };
-  `;
+  function buildWorkerSrc(fps) {
+    const intervalMs = Math.max(15, Math.round(1000 / (Number(fps) === 60 ? 60 : 30)));
+    return `
+      let timer = null;
+      self.onmessage = (e) => {
+        if (e.data === 'start') {
+          if (timer) clearInterval(timer);
+          timer = setInterval(() => self.postMessage('tick'), ${intervalMs});
+        } else if (e.data === 'stop') {
+          if (timer) clearInterval(timer);
+          timer = null;
+        }
+      };
+    `;
+  }
 
   const state = {
     isRecording: false,
@@ -31,6 +34,7 @@ window.QuickCastRecorder = (() => {
     cameraAvailable: false,
     micMuted: false,
     cameraVisible: false,
+    annotateActive: false,
     cameraMirror: true,
     cameraSize: 'M',
     cameraPosition: { preset: 'bottom-left', nx: 0.03, ny: 0.72 },
@@ -58,6 +62,7 @@ window.QuickCastRecorder = (() => {
     // Visual overlays during recording
     clicks: [], // { nx, ny, createdAt }
     lastKeyOverlay: null, // { combo, createdAt }
+    annotationStrokes: [], // [{ tool, color, laser, createdAt, points, start, end }]
 
     // Callbacks
     onMeterLevel: null,
@@ -273,7 +278,7 @@ window.QuickCastRecorder = (() => {
     });
   }
 
-  function closeBubbleWindow() {
+  function closeBubbleWindow(releaseStream = false) {
     if (state.bubbleWin && !state.bubbleWin.closed) {
       try {
         state.bubbleWin.close();
@@ -283,6 +288,24 @@ window.QuickCastRecorder = (() => {
     }
     state.bubbleWin = null;
     state.bubbleVideoEl = null;
+    if (releaseStream && !state.isRecording && state.recCamStream) {
+      state.recCamStream.getTracks().forEach((t) => t.stop());
+      state.recCamStream = null;
+    }
+  }
+
+  async function syncPreviewBubble(settings, isHomeView = true) {
+    if (state.isRecording) return;
+    if (!isHomeView || !settings?.cameraEnabled) {
+      state.cameraVisible = false;
+      closeBubbleWindow(true);
+      return;
+    }
+    state.cameraVisible = true;
+    await openOrUpdateBubbleWindow({
+      ...settings,
+      cameraEnabled: true,
+    });
   }
 
   function getActiveElapsedSec() {
@@ -300,6 +323,7 @@ window.QuickCastRecorder = (() => {
       micAvailable: state.micAvailable,
       cameraVisible: state.cameraVisible,
       cameraAvailable: state.cameraAvailable,
+      annotateActive: state.annotateActive,
     };
     window.quickcast.updateRecordingLiveState(payload);
     if (state.onStateChanged) state.onStateChanged(payload);
@@ -352,7 +376,7 @@ window.QuickCastRecorder = (() => {
     return state.recCamVideo;
   }
 
-  async function acquireScreenStream(sourceId, includeComputerAudio) {
+  async function acquireScreenStream(sourceId, includeComputerAudio, targetFps = 30) {
     await window.quickcast.setPendingDisplaySource(sourceId, includeComputerAudio);
     if (includeComputerAudio) {
       try {
@@ -378,7 +402,7 @@ window.QuickCastRecorder = (() => {
         mandatory: {
           chromeMediaSource: 'desktop',
           chromeMediaSourceId: sourceId,
-          maxFrameRate: 30,
+          maxFrameRate: Number(targetFps) === 60 ? 60 : 30,
         },
       },
     });
@@ -387,12 +411,21 @@ window.QuickCastRecorder = (() => {
   async function startRecording({ settings, source, caseId, countdownUi }) {
     if (state.isRecording) return;
 
+    const targetFps = Number(settings.fps) === 60 ? 60 : 30;
+    const region = settings.sourceType === 'region' ? settings.captureRegion : null;
+
     // Resolve source if not pre-picked
     let targetSource = source;
-    if (!targetSource) {
+    if (!targetSource || settings.sourceType === 'region') {
       const all = await window.quickcast.listSources();
       if (settings.sourceType === 'window') {
         targetSource = all.find((s) => s.type === 'window') || all.find((s) => s.type === 'screen');
+      } else if (region?.displayId) {
+        targetSource =
+          all.find((s) => s.type === 'screen' && String(s.displayId) === String(region.displayId)) ||
+          all.find((s) => s.type === 'screen' && s.isPrimary) ||
+          all.find((s) => s.type === 'screen') ||
+          all[0];
       } else {
         targetSource = all.find((s) => s.type === 'screen' && s.isPrimary) || all.find((s) => s.type === 'screen') || all[0];
       }
@@ -431,7 +464,7 @@ window.QuickCastRecorder = (() => {
     // Acquire screen/window stream (+ optional Windows loopback system audio)
     let screenStream;
     try {
-      screenStream = await acquireScreenStream(targetSource.id, Boolean(settings.computerAudio));
+      screenStream = await acquireScreenStream(targetSource.id, Boolean(settings.computerAudio), targetFps);
     } catch (err) {
       if (micStream) micStream.getTracks().forEach((t) => t.stop());
       if (state.recCamStream) {
@@ -461,9 +494,11 @@ window.QuickCastRecorder = (() => {
     state.recScreenStream = screenStream;
     state.recMicStream = micStream;
     state.micMuted = !settings.micEnabled;
+    state.annotateActive = false;
     state.chapters = [];
     state.clicks = [];
     state.lastKeyOverlay = null;
+    state.annotationStrokes = [];
 
     // Prepare hidden video elements for compositor
     const screenVideo = document.createElement('video');
@@ -477,13 +512,17 @@ window.QuickCastRecorder = (() => {
     }
 
     // Determine output canvas dimensions (720p or 1080p max, downscale only, even integers)
-    const rawW = screenVideo.videoWidth || 1920;
-    const rawH = screenVideo.videoHeight || 1080;
+    const fullW = screenVideo.videoWidth || 1920;
+    const fullH = screenVideo.videoHeight || 1080;
+    const cropX = region ? Math.max(0, Math.round(region.nx * fullW)) : 0;
+    const cropY = region ? Math.max(0, Math.round(region.ny * fullH)) : 0;
+    const cropW = region ? Math.max(16, Math.min(fullW - cropX, Math.round(region.nw * fullW))) : fullW;
+    const cropH = region ? Math.max(16, Math.min(fullH - cropY, Math.round(region.nh * fullH))) : fullH;
     const maxW = settings.quality === '720p' ? 1280 : 1920;
     const maxH = settings.quality === '720p' ? 720 : 1080;
-    const scale = Math.min(1, maxW / rawW, maxH / rawH);
-    const outW = Math.max(2, Math.floor((rawW * scale) / 2) * 2);
-    const outH = Math.max(2, Math.floor((rawH * scale) / 2) * 2);
+    const scale = Math.min(1, maxW / cropW, maxH / cropH);
+    const outW = Math.max(2, Math.floor((cropW * scale) / 2) * 2);
+    const outH = Math.max(2, Math.floor((cropH * scale) / 2) * 2);
 
     const canvas = document.createElement('canvas');
     canvas.width = outW;
@@ -525,10 +564,12 @@ window.QuickCastRecorder = (() => {
     const { sessionId } = await window.quickcast.beginRecordingSession({
       caseId,
       sourceId: targetSource.id,
-      sourceName: targetSource.name,
+      sourceName: region ? `Region (${outW}x${outH})` : targetSource.name,
       sourceType: targetSource.type,
       displayId: targetSource.displayId,
       quality: settings.quality,
+      fps: targetFps,
+      hardwareEncoding: settings.hardwareEncoding || 'auto',
       lowBitrateMode: settings.lowBitrateMode,
       width: outW,
       height: outH,
@@ -552,16 +593,20 @@ window.QuickCastRecorder = (() => {
       const vw = screenVideo.videoWidth || outW;
       const vh = screenVideo.videoHeight || outH;
       if (vw > 0 && vh > 0) {
-        const fitScale = Math.min(outW / vw, outH / vh);
-        const dw = vw * fitScale;
-        const dh = vh * fitScale;
+        const sx = region ? Math.max(0, Math.round(region.nx * vw)) : 0;
+        const sy = region ? Math.max(0, Math.round(region.ny * vh)) : 0;
+        const sw = region ? Math.max(16, Math.min(vw - sx, Math.round(region.nw * vw))) : vw;
+        const sh = region ? Math.max(16, Math.min(vh - sy, Math.round(region.nh * vh))) : vh;
+        const fitScale = Math.min(outW / sw, outH / sh);
+        const dw = sw * fitScale;
+        const dh = sh * fitScale;
         const dx = (outW - dw) / 2;
         const dy = (outH - dh) / 2;
         if (Math.abs(outW - dw) > 1 || Math.abs(outH - dh) > 1) {
           ctx.fillStyle = '#0F1115';
           ctx.fillRect(0, 0, outW, outH);
         }
-        ctx.drawImage(screenVideo, dx, dy, dw, dh);
+        ctx.drawImage(screenVideo, sx, sy, sw, sh, dx, dy, dw, dh);
       } else {
         ctx.fillStyle = '#0F1115';
         ctx.fillRect(0, 0, outW, outH);
@@ -569,14 +614,67 @@ window.QuickCastRecorder = (() => {
 
       const now = Date.now();
 
+      // Draw live on-screen annotations (persistent & laser-fade strokes)
+      state.annotationStrokes = state.annotationStrokes.filter((s) => !s.laser || now - s.createdAt < 2500);
+      for (const s of state.annotationStrokes) {
+        const alpha = s.laser
+          ? (now - s.createdAt < 1600 ? 1 : Math.max(0, 1 - (now - s.createdAt - 1600) / 900))
+          : 1;
+        if (alpha <= 0) continue;
+        const mapX = (nxVal) => (region ? ((nxVal - region.nx) / Math.max(0.01, region.nw)) * outW : nxVal * outW);
+        const mapY = (nyVal) => (region ? ((nyVal - region.ny) / Math.max(0.01, region.nh)) * outH : nyVal * outH);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = s.color || '#F2B233';
+        ctx.fillStyle = s.color || '#F2B233';
+        ctx.lineWidth = Math.max(3, Math.round(outH * 0.004));
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        if (s.tool === 'pen' && Array.isArray(s.points) && s.points.length > 0) {
+          ctx.beginPath();
+          ctx.moveTo(mapX(s.points[0].x), mapY(s.points[0].y));
+          for (let i = 1; i < s.points.length; i += 1) {
+            ctx.lineTo(mapX(s.points[i].x), mapY(s.points[i].y));
+          }
+          ctx.stroke();
+        } else if (s.tool === 'box' && s.start && s.end) {
+          const x1 = mapX(s.start.x);
+          const y1 = mapY(s.start.y);
+          const x2 = mapX(s.end.x);
+          const y2 = mapY(s.end.y);
+          ctx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
+        } else if (s.tool === 'arrow' && s.start && s.end) {
+          const x1 = mapX(s.start.x);
+          const y1 = mapY(s.start.y);
+          const x2 = mapX(s.end.x);
+          const y2 = mapY(s.end.y);
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+          const angle = Math.atan2(y2 - y1, x2 - x1);
+          const head = Math.max(12, Math.round(outH * 0.015));
+          ctx.beginPath();
+          ctx.moveTo(x2, y2);
+          ctx.lineTo(x2 - head * Math.cos(angle - Math.PI / 6), y2 - head * Math.sin(angle - Math.PI / 6));
+          ctx.lineTo(x2 - head * Math.cos(angle + Math.PI / 6), y2 - head * Math.sin(angle + Math.PI / 6));
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
       // Draw mouse-click highlight rings
       state.clicks = state.clicks.filter((c) => now - c.createdAt < 480);
       for (const c of state.clicks) {
         const t = (now - c.createdAt) / 480;
         const radius = 14 + t * 34;
         const alpha = 1 - t;
-        const cx = c.nx * outW;
-        const cy = c.ny * outH;
+        const relNx = region ? (c.nx - region.nx) / Math.max(0.01, region.nw) : c.nx;
+        const relNy = region ? (c.ny - region.ny) / Math.max(0.01, region.nh) : c.ny;
+        if (relNx < 0 || relNx > 1 || relNy < 0 || relNy > 1) continue;
+        const cx = relNx * outW;
+        const cy = relNy * outH;
         ctx.save();
         ctx.beginPath();
         ctx.arc(cx, cy, radius, 0, Math.PI * 2);
@@ -662,8 +760,8 @@ window.QuickCastRecorder = (() => {
 
     drawFrame();
 
-    // Unthrottled Web Worker timer at 30fps
-    const workerBlob = new Blob([WORKER_SRC], { type: 'application/javascript' });
+    // Unthrottled Web Worker timer at target fps
+    const workerBlob = new Blob([buildWorkerSrc(targetFps)], { type: 'application/javascript' });
     const workerUrl = URL.createObjectURL(workerBlob);
     const worker = new Worker(workerUrl);
     URL.revokeObjectURL(workerUrl);
@@ -672,7 +770,7 @@ window.QuickCastRecorder = (() => {
     state.worker = worker;
 
     // Combine canvas video + mixed audio into single continuous MediaRecorder
-    const canvasStream = canvas.captureStream(30);
+    const canvasStream = canvas.captureStream(targetFps);
     const mixedStream = new MediaStream([
       ...canvasStream.getVideoTracks(),
       ...dest.stream.getAudioTracks(),
@@ -813,6 +911,15 @@ window.QuickCastRecorder = (() => {
     if (pos) {
       state.cameraPosition = pos;
     }
+  }
+
+  function handleAnnotationStrokes(strokes) {
+    state.annotationStrokes = Array.isArray(strokes) ? strokes : [];
+  }
+
+  function setAnnotateActive(active) {
+    state.annotateActive = Boolean(active);
+    pushLiveState();
   }
 
   async function stopRecording(reasonNotice = null) {
@@ -967,6 +1074,7 @@ window.QuickCastRecorder = (() => {
     stopMicMeter,
     openOrUpdateBubbleWindow,
     closeBubbleWindow,
+    syncPreviewBubble,
     startRecording,
     stopRecording,
     togglePause,
@@ -975,6 +1083,8 @@ window.QuickCastRecorder = (() => {
     addChapterMarker,
     handleInputEvent,
     handleBubbleMoved,
+    handleAnnotationStrokes,
+    setAnnotateActive,
     runSelfTest,
   };
 })();

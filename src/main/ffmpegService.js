@@ -222,6 +222,66 @@ async function probeMedia(filePath) {
   };
 }
 
+let cachedHardwareEncoder = null;
+
+/**
+ * Detect a working Windows hardware H.264 encoder (NVENC / QuickSync / AMF) with CPU fallback.
+ */
+async function detectHardwareEncoder() {
+  if (cachedHardwareEncoder) return cachedHardwareEncoder;
+  if (process.platform !== 'win32') {
+    cachedHardwareEncoder = 'libx264';
+    return cachedHardwareEncoder;
+  }
+
+  try {
+    const { stdout } = await runFfmpeg(['-hide_banner', '-encoders'], { allowNonZeroExit: true });
+    const candidates = ['h264_nvenc', 'h264_qsv', 'h264_amf'].filter((enc) => stdout.includes(enc));
+    for (const enc of candidates) {
+      try {
+        const res = await runFfmpeg(
+          ['-y', '-hide_banner', '-f', 'lavfi', '-i', 'color=c=black:s=64x64:d=0.1', '-c:v', enc, '-f', 'null', '-'],
+          { allowNonZeroExit: true }
+        );
+        if (res.code === 0) {
+          cachedHardwareEncoder = enc;
+          return cachedHardwareEncoder;
+        }
+      } catch {
+        // try next hardware encoder
+      }
+    }
+  } catch {
+    // fallback to libx264
+  }
+
+  cachedHardwareEncoder = 'libx264';
+  return cachedHardwareEncoder;
+}
+
+/**
+ * Compute integer pixel crop rectangle (even dimensions) for a normalized region.
+ */
+function computeRegionCrop(srcW, srcH, region) {
+  const wTotal = Math.max(2, Number(srcW) || 1920);
+  const hTotal = Math.max(2, Number(srcH) || 1080);
+  if (!region) {
+    return { x: 0, y: 0, w: Math.floor(wTotal / 2) * 2, h: Math.floor(hTotal / 2) * 2 };
+  }
+  const nx = Math.max(0, Math.min(0.95, Number(region.nx) || 0));
+  const ny = Math.max(0, Math.min(0.95, Number(region.ny) || 0));
+  const nw = Math.max(0.05, Math.min(1 - nx, Number(region.nw) || 1));
+  const nh = Math.max(0.05, Math.min(1 - ny, Number(region.nh) || 1));
+
+  let x = Math.floor((nx * wTotal) / 2) * 2;
+  let y = Math.floor((ny * hTotal) / 2) * 2;
+  let w = Math.max(16, Math.floor((nw * wTotal) / 2) * 2);
+  let h = Math.max(16, Math.floor((nh * hTotal) / 2) * 2);
+  if (x + w > wTotal) w = Math.max(16, Math.floor((wTotal - x) / 2) * 2);
+  if (y + h > hTotal) h = Math.max(16, Math.floor((hTotal - y) / 2) * 2);
+  return { x, y, w, h };
+}
+
 /**
  * Finalize a raw WebM stream (normal or crash-recovered) into a standard H.264 + AAC MP4.
  */
@@ -230,6 +290,8 @@ async function finalizeRecording({
   outputMp4Path,
   chapters = [],
   quality = '1080p',
+  fps = 30,
+  hardwareEncoding = 'auto',
   lowBitrateMode = false,
   recoverMode = false,
   onProgress,
@@ -247,10 +309,12 @@ async function finalizeRecording({
     // Proceed even if truncated WebM header lacks duration
   }
 
+  const targetFps = Number(fps) === 60 ? 60 : 30;
+  const preferredEncoder = hardwareEncoding === 'auto' ? await detectHardwareEncoder() : 'libx264';
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quickcast-fin-'));
   const metaPath = path.join(tmpDir, 'ffmetadata.txt');
 
-  try {
+  const runFinalizePass = async (encoderName) => {
     const metaContent = buildFfmetadataContent(chapters, probe.duration);
     fs.writeFileSync(metaPath, metaContent, 'utf8');
 
@@ -264,7 +328,7 @@ async function finalizeRecording({
     args.push('-i', rawWebmPath);
 
     let metaInputIndex = 1;
-    let useSyntheticAudio = !probe.hasAudio;
+    const useSyntheticAudio = !probe.hasAudio;
 
     if (useSyntheticAudio) {
       args.push('-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000');
@@ -272,26 +336,29 @@ async function finalizeRecording({
     }
 
     args.push('-i', metaPath);
-
     args.push('-map', '0:v:0');
     args.push('-map', useSyntheticAudio ? '1:a:0' : '0:a:0?');
     args.push('-map_metadata', String(metaInputIndex));
     args.push('-map_chapters', String(metaInputIndex));
 
     const vfScale = `scale='if(gt(ih,${maxH}),-2,trunc(iw/2)*2)':'if(gt(ih,${maxH}),${maxH},trunc(ih/2)*2)'`;
+    args.push('-vf', vfScale, '-c:v', encoderName);
+
+    if (encoderName === 'h264_nvenc') {
+      args.push('-preset', 'p4', '-cq', crf);
+    } else if (encoderName === 'h264_qsv') {
+      args.push('-preset', 'veryfast', '-global_quality', crf);
+    } else if (encoderName === 'h264_amf') {
+      args.push('-quality', 'speed', '-qp_i', crf, '-qp_p', crf);
+    } else {
+      args.push('-preset', 'superfast', '-crf', crf);
+    }
+
     args.push(
-      '-vf',
-      vfScale,
-      '-c:v',
-      'libx264',
-      '-preset',
-      'superfast',
-      '-crf',
-      crf,
       '-g',
-      '30',
+      String(targetFps),
       '-r',
-      '30',
+      String(targetFps),
       '-pix_fmt',
       'yuv420p',
       '-c:a',
@@ -312,10 +379,23 @@ async function finalizeRecording({
       onProgress,
       totalDurationSec: probe.duration || 0,
     });
+  };
+
+  try {
+    try {
+      await runFinalizePass(preferredEncoder);
+    } catch (err) {
+      if (preferredEncoder !== 'libx264') {
+        await runFinalizePass('libx264');
+      } else {
+        throw err;
+      }
+    }
 
     const outProbe = await probeMedia(outputMp4Path);
     return {
       ...outProbe,
+      encoderUsed: preferredEncoder,
       sizeBytes: fs.statSync(outputMp4Path).size,
     };
   } finally {
@@ -800,9 +880,58 @@ async function exportEditedMedia({
   }
 }
 
+/**
+ * Extract normalized [0..1] amplitude peaks for timeline audio waveform rendering.
+ */
+async function extractWaveformPeaks(filePath, bins = 240) {
+  if (!filePath || !fs.existsSync(filePath)) return [];
+  const info = await probeMedia(filePath);
+  if (!info.hasAudio) return [];
+
+  const ffmpegBin = getFfmpegPath();
+  return new Promise((resolve) => {
+    const proc = spawn(
+      ffmpegBin,
+      ['-hide_banner', '-i', filePath, '-vn', '-ac', '1', '-ar', '4000', '-f', 's16le', 'pipe:1'],
+      { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }
+    );
+
+    const chunks = [];
+    proc.stdout.on('data', (c) => chunks.push(c));
+    proc.on('error', () => resolve([]));
+    proc.on('close', () => {
+      const pcm = Buffer.concat(chunks);
+      const totalSamples = Math.floor(pcm.length / 2);
+      if (totalSamples === 0) {
+        resolve([]);
+        return;
+      }
+      const targetBins = Math.max(16, Math.min(480, Number(bins) || 240));
+      const samplesPerBin = Math.max(1, Math.floor(totalSamples / targetBins));
+      const peaks = [];
+      let maxPeak = 1;
+      for (let b = 0; b < targetBins; b += 1) {
+        const start = b * samplesPerBin;
+        const end = b === targetBins - 1 ? totalSamples : Math.min(totalSamples, start + samplesPerBin);
+        let peak = 0;
+        for (let i = start; i < end; i += 1) {
+          const val = Math.abs(pcm.readInt16LE(i * 2));
+          if (val > peak) peak = val;
+        }
+        if (peak > maxPeak) maxPeak = peak;
+        peaks.push(peak);
+      }
+      resolve(peaks.map((p) => Number((p / maxPeak).toFixed(3))));
+    });
+  });
+}
+
 module.exports = {
   THUMBNAIL_PAD_COLOR,
   getFfmpegPath,
+  detectHardwareEncoder,
+  computeRegionCrop,
+  extractWaveformPeaks,
   buildFfmetadataContent,
   runFfmpeg,
   probeMedia,

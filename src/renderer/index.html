@@ -162,14 +162,21 @@
                 <div class="segmented" role="group" aria-label="Capture source mode">
                   <button id="btnSourceScreen" class="is-active flex-1">Full Display</button>
                   <button id="btnSourceWindow" class="flex-1">App Window</button>
+                  <button id="btnSourceRegion" class="flex-1">Region</button>
                 </div>
 
                 <div id="selectedSourceLabel" class="source-name-readout">Primary Display (auto)</div>
 
                 <div class="row-between">
-                  <div class="segmented" role="group" aria-label="Video resolution">
-                    <button id="btnQual1080" class="is-active">1080p</button>
-                    <button id="btnQual720">720p</button>
+                  <div class="row">
+                    <div class="segmented" role="group" aria-label="Video resolution">
+                      <button id="btnQual1080" class="is-active">1080p</button>
+                      <button id="btnQual720">720p</button>
+                    </div>
+                    <div class="segmented" role="group" aria-label="Frame rate">
+                      <button id="btnFps30" class="is-active">30 fps</button>
+                      <button id="btnFps60">60 fps</button>
+                    </div>
                   </div>
                   <label class="toggle-row" for="toggleCountdown">
                     <span>3s countdown</span>
@@ -283,13 +290,15 @@
                   </span>
                 </label>
 
-                <div class="row">
-                  <kbd>Ctrl+Shift+R</kbd>
+                <div id="homeHotkeysHint" class="row">
+                  <kbd id="hkHintRecord">Ctrl+Shift+R</kbd>
                   <span class="field-hint">Record</span>
-                  <kbd>Ctrl+Shift+P</kbd>
+                  <kbd id="hkHintPause">Ctrl+Shift+P</kbd>
                   <span class="field-hint">Pause</span>
-                  <kbd>Ctrl+Shift+M</kbd>
+                  <kbd id="hkHintChapter">Ctrl+Shift+M</kbd>
                   <span class="field-hint">Chapter</span>
+                  <kbd id="hkHintAnnotate">Ctrl+Shift+D</kbd>
+                  <span class="field-hint">Draw</span>
                 </div>
               </div>
             </div>
@@ -322,7 +331,7 @@
           </section>
 
           <!-- Recordings Library -->
-          <section class="panel">
+          <section id="librarySection" class="library-section">
             <div class="section-header">
               <div class="row">
                 <h2 class="section-title">Recordings</h2>
@@ -330,12 +339,13 @@
               </div>
               <div class="row">
                 <input id="librarySearchInput" type="search" class="library-search" placeholder="Search by name or Case ID" aria-label="Search recordings" />
-                <button id="btnRefreshLibrary" class="btn-secondary btn-sm">
+                <button id="btnImportMp4" class="btn-secondary btn-sm" type="button">Import MP4</button>
+                <button id="btnRefreshLibrary" class="btn-secondary btn-sm" type="button">
                   <svg class="icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.7"></path>
                     <polyline points="13.5,2.5 13.5,5.5 10.5,5.5"></polyline>
                   </svg>
-                  <span>Refresh</span>
+                  <span>Sync &amp; Refresh</span>
                 </button>
               </div>
             </div>
@@ -408,6 +418,7 @@
             </div>
 
             <div id="timelineTrack" class="timeline-track" title="Click to seek, drag handles to trim">
+              <canvas id="timelineWaveform" class="timeline-waveform" aria-hidden="true"></canvas>
               <div id="timelineKeptRange" class="timeline-kept-range"></div>
               <div id="timelineCutsLayer"></div>
               <div id="timelineSelectionBlock" class="timeline-selection-block hidden"></div>
@@ -416,6 +427,7 @@
               <div id="trimHandleStart" class="timeline-trim-handle" title="Drag Trim Start" tabindex="0" aria-label="Trim start handle"></div>
               <div id="trimHandleEnd" class="timeline-trim-handle" title="Drag Trim End" tabindex="0" aria-label="Trim end handle"></div>
               <div id="timelinePlayhead" class="timeline-playhead"></div>
+              <div id="timelineHoverTip" class="timeline-hover-tip hidden">00:00.0</div>
             </div>
 
             <div class="row-between">
@@ -545,8 +557,22 @@
                   <div class="row-between">
                     <label for="settingsDefaultQuality" class="field-label">Default quality</label>
                     <select id="settingsDefaultQuality">
-                      <option value="1080p">1080p (30 fps)</option>
-                      <option value="720p">720p (30 fps)</option>
+                      <option value="1080p">1080p</option>
+                      <option value="720p">720p</option>
+                    </select>
+                  </div>
+                  <div class="row-between">
+                    <label for="settingsDefaultFps" class="field-label">Default frame rate</label>
+                    <select id="settingsDefaultFps">
+                      <option value="30">30 fps</option>
+                      <option value="60">60 fps</option>
+                    </select>
+                  </div>
+                  <div class="row-between">
+                    <label for="settingsHardwareEncoder" class="field-label">Video encoder</label>
+                    <select id="settingsHardwareEncoder">
+                      <option value="auto">Auto (GPU if available)</option>
+                      <option value="cpu">CPU (libx264)</option>
                     </select>
                   </div>
                   <label class="toggle-row" for="settingsCountdown">
@@ -599,19 +625,30 @@
               </div>
 
               <div class="bay-cell">
-                <div class="group-label">Global hotkeys (work while other apps are focused)</div>
+                <div class="group-label">
+                  <span>Global hotkeys (work while other apps are focused)</span>
+                  <button id="btnResetHotkeys" class="btn-secondary btn-sm" type="button">Reset defaults</button>
+                </div>
                 <div class="hotkey-grid">
                   <div class="hotkey-row">
-                    <kbd>Ctrl+Shift+R</kbd>
-                    <span class="muted">Start or stop recording</span>
+                    <kbd id="hkValRecord">Ctrl+Shift+R</kbd>
+                    <span class="muted flex-1">Start or stop recording</span>
+                    <button class="btn-secondary btn-sm hk-edit-btn" data-hk="toggleRecord" type="button">Change</button>
                   </div>
                   <div class="hotkey-row">
-                    <kbd>Ctrl+Shift+P</kbd>
-                    <span class="muted">Pause or resume into one MP4</span>
+                    <kbd id="hkValPause">Ctrl+Shift+P</kbd>
+                    <span class="muted flex-1">Pause or resume into one MP4</span>
+                    <button class="btn-secondary btn-sm hk-edit-btn" data-hk="togglePause" type="button">Change</button>
                   </div>
                   <div class="hotkey-row">
-                    <kbd>Ctrl+Shift+M</kbd>
-                    <span class="muted">Drop chapter marker at timestamp</span>
+                    <kbd id="hkValChapter">Ctrl+Shift+M</kbd>
+                    <span class="muted flex-1">Drop chapter marker at timestamp</span>
+                    <button class="btn-secondary btn-sm hk-edit-btn" data-hk="addChapter" type="button">Change</button>
+                  </div>
+                  <div class="hotkey-row">
+                    <kbd id="hkValAnnotate">Ctrl+Shift+D</kbd>
+                    <span class="muted flex-1">Toggle screen drawing mode</span>
+                    <button class="btn-secondary btn-sm hk-edit-btn" data-hk="toggleAnnotate" type="button">Change</button>
                   </div>
                 </div>
               </div>
