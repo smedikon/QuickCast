@@ -1,5 +1,7 @@
 # QuickCast Documentation
 
+> **Looking for macOS?** See **[QuickCast for macOS](https://github.com/smedikon/QuickCast_Mac)** ([macOS Docs](https://smedikon.github.io/QuickCast_Mac/)).
+
 **QuickCast** is a free, open-source, 100% offline desktop screen and webcam recorder for **Windows 10 and 11 (x64)**. It captures full displays, single application windows, microphones, computer audio, and a draggable webcam bubble straight to standard **H.264 + AAC MP4** files with a built-in non-destructive editor — with zero cloud uploads, zero accounts, zero telemetry, and bundled FFmpeg.
 
 ### [⬇ Download QuickCast v1.1.0 Installer for Windows 10 & 11 (.exe)](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.0.exe)

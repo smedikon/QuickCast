@@ -1,5 +1,7 @@
 # QuickCast — Local Screen, Window & Camera Recorder for Windows
 
+> **Looking for macOS?** Check out **[QuickCast for macOS](https://github.com/smedikon/QuickCast_Mac)** ([macOS Live Docs](https://smedikon.github.io/QuickCast_Mac/)).
+
 QuickCast is a free, open-source, 100% offline desktop screen and camera recorder with a built-in non-destructive MP4/GIF editor for **Windows 10 and 11 (x64)**. Record bug reproductions, product demos, code walkthroughs, and how-to clips directly to standard **H.264 + AAC MP4** files that play anywhere — with zero accounts, zero cloud uploads, zero telemetry, and bundled FFmpeg.
 
 ### [⬇ Download QuickCast for Windows 10 & 11 (v1.1.0 Installer)](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.1.0.exe)

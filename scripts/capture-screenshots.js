@@ -70,6 +70,24 @@ app.whenReady().then(async () => {
       // Switch deck into active recording preview + open floating control bar
       await mainWin.webContents.executeJavaScript(`
         (() => {
+          const micSelect = document.getElementById('micSelect');
+          if (micSelect) {
+            micSelect.innerHTML = '';
+            const opt = document.createElement('option');
+            opt.value = 'default';
+            opt.textContent = 'USB Studio Microphone';
+            micSelect.appendChild(opt);
+            micSelect.value = 'default';
+          }
+          const cameraSelect = document.getElementById('cameraSelect');
+          if (cameraSelect) {
+            cameraSelect.innerHTML = '';
+            const opt = document.createElement('option');
+            opt.value = 'default';
+            opt.textContent = '1080p HD Webcam';
+            cameraSelect.appendChild(opt);
+            cameraSelect.value = 'default';
+          }
           const btn = document.getElementById('btnHeroRecord');
           const dot = document.getElementById('heroRecordDot');
           const lbl = document.getElementById('heroRecordLabel');
