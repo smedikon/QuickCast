@@ -15,6 +15,10 @@ Bundled FFmpeg, per-user setup with no admin rights required · **[Portable No-I
 
 ## Workflow Overview
 
+![QuickCast Local Architecture Diagram](diagrams/architecture.svg)
+
+![QuickCast Capture to Share Workflow](diagrams/workflow.svg)
+
 ```mermaid
 flowchart LR
   A["1. Pick Source or Preset"] --> B["2. Test Setup (3s Check)"]

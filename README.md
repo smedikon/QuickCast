@@ -35,6 +35,10 @@ QuickCast is a free, open-source, 100% offline desktop screen and camera recorde
 
 </details>
 
+### Local Architecture
+
+![QuickCast Local Architecture Diagram](docs/diagrams/architecture.svg)
+
 ### Highlights
 - **Zero Setup & 3-Second Self-Test**: Opens to a single **Record** button with your last-used settings applied. Run **Test my setup (3s check)** anytime to record and play back a short mic + camera clip before a long session.
 - **Displays, Windows, Regions & Live Camera Bubble**: Capture your primary monitor, pick any attached display, track a single application window, or drag a custom **Region** crop. Toggle a live draggable circular **Camera Bubble** (`S` / `M` / `L`, mirror option) to preview your framing before recording and composite it straight into the MP4.

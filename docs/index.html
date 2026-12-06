@@ -57,6 +57,7 @@
       <nav class="header-nav" aria-label="Primary sections">
         <a class="nav-link" href="#sec-whats-new">v1.1.1</a>
         <a class="nav-link" href="#sec-install">Install</a>
+        <a class="nav-link" href="#sec-arch">Pipeline</a>
         <a class="nav-link" href="#sec-playbooks">Workflows</a>
         <a class="nav-link" href="#sec-shortcuts">Specs</a>
       </nav>
@@ -88,7 +89,7 @@
           </summary>
           <div class="nav-group-links">
             <a class="sidebar-link active" href="#top">Overview and UI</a>
-            <a class="sidebar-link" href="#sec-whats-new">What's new in v1.1.0</a>
+            <a class="sidebar-link" href="#sec-whats-new">What's new in v1.1.1</a>
             <a class="sidebar-link" href="#sec-install">Install &amp; SmartScreen</a>
           </div>
         </details>
@@ -97,11 +98,12 @@
           <summary class="nav-group-summary">
             <span>Recording &amp; editing</span>
             <span class="nav-group-meta">
-              <span class="nav-group-count">1</span>
+              <span class="nav-group-count">2</span>
               <svg class="nav-group-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6,4 10,8 6,12"></polyline></svg>
             </span>
           </summary>
           <div class="nav-group-links">
+            <a class="sidebar-link" href="#sec-arch">Local pipeline</a>
             <a class="sidebar-link" href="#sec-shortcuts">Hotkeys &amp; Specs</a>
           </div>
         </details>
@@ -301,6 +303,24 @@
                 </table>
               </div>
             </div>
+          </div>
+        </section>
+
+        <section id="sec-arch" class="doc-band" data-keywords="architecture diagram workflow nvenc quicksync amf wasapi compositing crash recovery 60fps annotations">
+          <h2 class="section-heading">Local architecture and capture pipeline</h2>
+          <p class="section-lead">
+            Captures at 30 or 60 fps, composites live camera preview and screen annotations locally, writes crash-safe chunks to disk, and encodes MP4s with GPU hardware acceleration and automatic CPU fallback.
+          </p>
+
+          <div class="diagrams-grid">
+            <figure class="diagram-frame">
+              <img src="./diagrams/architecture.svg" width="1000" height="500" alt="QuickCast local Windows process and media pipeline diagram">
+              <figcaption class="diagram-caption">Local Windows app architecture across screen compositor, WASAPI audio loopback, and bundled FFmpeg engine.</figcaption>
+            </figure>
+            <figure class="diagram-frame">
+              <img src="./diagrams/workflow.svg" width="1000" height="420" alt="QuickCast capture to edit and export workflow diagram">
+              <figcaption class="diagram-caption">Crash-safe capture-to-share pipeline with silence removal, interactive blur, and GIF export.</figcaption>
+            </figure>
           </div>
         </section>
 
@@ -610,6 +630,12 @@ Chapters:
           openLightbox(stageImg.src, stageImg.alt, stageChip.textContent, stageCaption.textContent);
         });
       }
+      document.querySelectorAll('.diagram-frame img').forEach((img) => {
+        img.addEventListener('click', () => {
+          const cap = img.closest('figure')?.querySelector('figcaption')?.textContent || '';
+          openLightbox(img.src, img.alt, 'Architecture & Workflow Diagram', cap);
+        });
+      });
       if (lightboxCloseBtn) lightboxCloseBtn.addEventListener('click', closeLightbox);
       if (lightbox) {
         lightbox.addEventListener('click', (e) => {
