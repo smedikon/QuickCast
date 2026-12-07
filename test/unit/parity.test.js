@@ -96,7 +96,7 @@ test('v1.2.1 Parity 3: Home welcome banner, live filename preview, Editor Set In
 
 test('v1.2.1 Parity 4: DESIGN.md present and zero literal hex colors outside tokens.css', () => {
   assert.ok(fs.existsSync(path.join(ROOT, 'DESIGN.md')), 'DESIGN.md must exist');
-  const filesToCheck = ['styles.css', 'index.html', 'controlbar.html'];
+  const filesToCheck = ['styles.css', 'index.html', 'controlbar.html', 'region-selector.html'];
   for (const f of filesToCheck) {
     const content = fs.readFileSync(path.join(ROOT, 'src', 'renderer', f), 'utf8');
     const hexMatches = content.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
@@ -106,4 +106,28 @@ test('v1.2.1 Parity 4: DESIGN.md present and zero literal hex colors outside tok
   assert.match(stylesCss, /body\[data-platform="darwin"\]\s+\.app-header\s*\{[^}]*padding-left:\s*88px/);
   assert.match(stylesCss, /\.modal-card\s*>\s*\*\s*\{[^}]*flex-shrink:\s*0/);
   assert.match(stylesCss, /\.ruled-list\s*\{[^}]*flex-shrink:\s*0/);
+});
+
+test('v1.2.4 Parity 5: Workbench region inputs, Editor crop UI IDs, and strict CSP', () => {
+  const indexHtml = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'index.html'), 'utf8');
+  const requiredIds = [
+    'regionSummaryRow',
+    'regionXInput',
+    'regionYInput',
+    'regionWInput',
+    'regionHInput',
+    'selectRegionBtn',
+    'edToggleCropBtn',
+    'edResetCropBtn',
+    'cropAspectSeg',
+    'edCropReadout',
+    'cropOverlay',
+    'cropBox'
+  ];
+  for (const id of requiredIds) {
+    assert.match(indexHtml, new RegExp(`id="${id}"`), `index.html must contain #${id}`);
+  }
+  assert.match(indexHtml, /connect-src 'none'/);
+  const regHtml = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'region-selector.html'), 'utf8');
+  assert.match(regHtml, /connect-src 'none'/);
 });

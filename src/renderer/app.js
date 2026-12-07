@@ -360,7 +360,100 @@
       });
       grid.appendChild(btn);
     });
+    const chosen = state.sources.find((s) => s.id === selectedId) || state.sources[0];
+    if (state.settings.lastUsed.captureMode === 'region') {
+      restoreRegionForDisplay(chosen && chosen.display_id);
+      syncRegionControls();
+    }
     updateSummaryText();
+  }
+
+  function getActiveDisplay(explicitDisplayId) {
+    const chosen = state.sources.find((s) => s.id === state.settings?.lastUsed?.sourceId) || state.sources[0];
+    const targetId = explicitDisplayId || (chosen && chosen.display_id);
+    if (targetId != null) {
+      const matched = state.displays.find((d) => String(d.id) === String(targetId));
+      if (matched) return matched;
+    }
+    return state.displays.find((d) => d.isPrimary) || state.displays[0] || null;
+  }
+
+  function clampRegionToDisplay(region, display) {
+    if (!region) return null;
+    const bounds = (display && display.bounds) || { x: 0, y: 0, width: 1920, height: 1080 };
+    const maxW = Math.max(64, Math.floor(bounds.width) & ~1);
+    const maxH = Math.max(64, Math.floor(bounds.height) & ~1);
+    let w = Math.max(64, Math.min(maxW, Math.round(Number(region.width) || 64)));
+    let h = Math.max(64, Math.min(maxH, Math.round(Number(region.height) || 64)));
+    w = Math.max(64, w & ~1);
+    h = Math.max(64, h & ~1);
+    const x = Math.max(bounds.x, Math.min(bounds.x + bounds.width - w, Math.round(Number(region.x) ?? bounds.x)));
+    const y = Math.max(bounds.y, Math.min(bounds.y + bounds.height - h, Math.round(Number(region.y) ?? bounds.y)));
+    return {
+      x,
+      y,
+      width: w,
+      height: h,
+      displayId: (display && display.id) ?? region.displayId ?? null
+    };
+  }
+
+  function getSavedRegionForDisplay(displayId) {
+    const lu = state.settings && state.settings.lastUsed;
+    if (!lu) return null;
+    const map = lu.regionsByDisplay || {};
+    const key = displayId != null ? String(displayId) : '';
+    if (key && map[key]) return map[key];
+    if (lu.region && (displayId == null || String(lu.region.displayId) === key)) {
+      return lu.region;
+    }
+    return null;
+  }
+
+  function restoreRegionForDisplay(displayId) {
+    const disp = getActiveDisplay(displayId);
+    const saved = getSavedRegionForDisplay(disp ? disp.id : displayId);
+    state.selectedRegion = saved ? clampRegionToDisplay(saved, disp) : null;
+  }
+
+  async function persistRegionForDisplay(rect) {
+    const disp = getActiveDisplay(rect && rect.displayId);
+    const clamped = clampRegionToDisplay(rect, disp);
+    state.selectedRegion = clamped;
+    if (!clamped || typeof api.updateSettings !== 'function') return clamped;
+    const prevMap = (state.settings && state.settings.lastUsed && state.settings.lastUsed.regionsByDisplay) || {};
+    const nextMap = { ...prevMap };
+    if (clamped.displayId != null) {
+      nextMap[String(clamped.displayId)] = clamped;
+    }
+    state.settings = await api.updateSettings({
+      lastUsed: {
+        region: clamped,
+        regionsByDisplay: nextMap
+      }
+    });
+    return clamped;
+  }
+
+  function syncRegionControls() {
+    const lu = state.settings && state.settings.lastUsed;
+    const regionRow = document.getElementById('regionSummaryRow');
+    const regionText = document.getElementById('regionSummaryText');
+    const xEl = document.getElementById('regionXInput');
+    const yEl = document.getElementById('regionYInput');
+    const wEl = document.getElementById('regionWInput');
+    const hEl = document.getElementById('regionHInput');
+    if (regionRow) {
+      regionRow.classList.toggle('hidden', !lu || lu.captureMode !== 'region');
+    }
+    const r = state.selectedRegion;
+    if (xEl) xEl.value = r ? String(r.x) : '';
+    if (yEl) yEl.value = r ? String(r.y) : '';
+    if (wEl) wEl.value = r ? String(r.width) : '';
+    if (hEl) hEl.value = r ? String(r.height) : '';
+    if (regionText) {
+      regionText.textContent = r ? `${r.width} × ${r.height}` : 'No region selected';
+    }
   }
 
   function escapeHtml(str) {
@@ -533,16 +626,10 @@
     const specFpsTag = document.getElementById('specFpsTag');
     if (specFpsTag) specFpsTag.textContent = `${fps} fps`;
 
-    const regionRow = document.getElementById('regionSummaryRow');
-    const regionText = document.getElementById('regionSummaryText');
-    if (regionRow) {
-      regionRow.classList.toggle('hidden', lu.captureMode !== 'region');
+    if (lu.captureMode === 'region' && !state.selectedRegion) {
+      restoreRegionForDisplay();
     }
-    if (regionText) {
-      regionText.textContent = state.selectedRegion
-        ? `${state.selectedRegion.width} × ${state.selectedRegion.height}`
-        : 'No region selected';
-    }
+    syncRegionControls();
 
     document.querySelectorAll('#bubbleSizeSeg button').forEach((b) => {
       b.classList.toggle('active', b.dataset.size === s.bubbleSize);
@@ -558,6 +645,94 @@
     document.getElementById('emptySaveFolder').textContent = s.saveFolder;
     syncHotkeyLabels();
     updateSummaryText();
+  }
+
+  function getActiveDisplay(explicitDisplayId) {
+    const chosen = state.sources.find((s) => s.id === state.settings?.lastUsed?.sourceId) || state.sources[0];
+    const targetId = explicitDisplayId || (chosen && chosen.display_id);
+    if (targetId != null) {
+      const matched = state.displays.find((d) => String(d.id) === String(targetId));
+      if (matched) return matched;
+    }
+    return state.displays.find((d) => d.isPrimary) || state.displays[0] || null;
+  }
+
+  function clampRegionToDisplay(region, display) {
+    if (!region) return null;
+    const bounds = (display && display.bounds) || { x: 0, y: 0, width: 1920, height: 1080 };
+    const maxW = Math.max(64, Math.floor(bounds.width) & ~1);
+    const maxH = Math.max(64, Math.floor(bounds.height) & ~1);
+    let w = Math.max(64, Math.min(maxW, Math.round(Number(region.width) || 64)));
+    let h = Math.max(64, Math.min(maxH, Math.round(Number(region.height) || 64)));
+    w = Math.max(64, w & ~1);
+    h = Math.max(64, h & ~1);
+    const x = Math.max(bounds.x, Math.min(bounds.x + bounds.width - w, Math.round(Number(region.x) ?? bounds.x)));
+    const y = Math.max(bounds.y, Math.min(bounds.y + bounds.height - h, Math.round(Number(region.y) ?? bounds.y)));
+    return {
+      x,
+      y,
+      width: w,
+      height: h,
+      displayId: (display && display.id) ?? region.displayId ?? null
+    };
+  }
+
+  function getSavedRegionForDisplay(displayId) {
+    const lu = state.settings && state.settings.lastUsed;
+    if (!lu) return null;
+    const map = lu.regionsByDisplay || {};
+    const key = displayId != null ? String(displayId) : '';
+    if (key && map[key]) return map[key];
+    if (lu.region && (displayId == null || String(lu.region.displayId) === key)) {
+      return lu.region;
+    }
+    return null;
+  }
+
+  function restoreRegionForDisplay(displayId) {
+    const disp = getActiveDisplay(displayId);
+    const saved = getSavedRegionForDisplay(disp ? disp.id : displayId);
+    state.selectedRegion = saved ? clampRegionToDisplay(saved, disp) : null;
+  }
+
+  async function persistRegionForDisplay(rect) {
+    const disp = getActiveDisplay(rect && rect.displayId);
+    const clamped = clampRegionToDisplay(rect, disp);
+    state.selectedRegion = clamped;
+    if (!clamped || typeof api.updateSettings !== 'function') return clamped;
+    const prevMap = (state.settings && state.settings.lastUsed && state.settings.lastUsed.regionsByDisplay) || {};
+    const nextMap = { ...prevMap };
+    if (clamped.displayId != null) {
+      nextMap[String(clamped.displayId)] = clamped;
+    }
+    state.settings = await api.updateSettings({
+      lastUsed: {
+        region: clamped,
+        regionsByDisplay: nextMap
+      }
+    });
+    return clamped;
+  }
+
+  function syncRegionControls() {
+    const lu = state.settings && state.settings.lastUsed;
+    const regionRow = document.getElementById('regionSummaryRow');
+    const regionText = document.getElementById('regionSummaryText');
+    const xEl = document.getElementById('regionXInput');
+    const yEl = document.getElementById('regionYInput');
+    const wEl = document.getElementById('regionWInput');
+    const hEl = document.getElementById('regionHInput');
+    if (regionRow) {
+      regionRow.classList.toggle('hidden', !lu || lu.captureMode !== 'region');
+    }
+    const r = state.selectedRegion;
+    if (xEl) xEl.value = r ? String(r.x) : '';
+    if (yEl) yEl.value = r ? String(r.y) : '';
+    if (wEl) wEl.value = r ? String(r.width) : '';
+    if (hEl) hEl.value = r ? String(r.height) : '';
+    if (regionText) {
+      regionText.textContent = r ? `${r.width} × ${r.height}` : 'No region selected';
+    }
   }
 
   function renderPresets() {
@@ -1053,12 +1228,20 @@
 
   async function pickCaptureRegion(displayId) {
     if (typeof api.selectRegion !== 'function') return null;
-    const targetDisplayId = displayId || (state.displays[0] && state.displays[0].id) || null;
-    const rect = await api.selectRegion(targetDisplayId);
+    const disp = getActiveDisplay(displayId);
+    const targetDisplayId = displayId || (disp && disp.id) || null;
+    const initialRegion =
+      (state.selectedRegion && (targetDisplayId == null || String(state.selectedRegion.displayId) === String(targetDisplayId)))
+        ? state.selectedRegion
+        : getSavedRegionForDisplay(targetDisplayId);
+    const rect = await api.selectRegion({ displayId: targetDisplayId, initialRegion });
     if (rect && rect.width >= 16 && rect.height >= 16) {
-      state.selectedRegion = rect;
+      const saved = await persistRegionForDisplay({
+        ...rect,
+        displayId: rect.displayId ?? targetDisplayId
+      });
       syncHomeControlsFromSettings();
-      return rect;
+      return saved;
     }
     return null;
   }
@@ -1138,6 +1321,33 @@
         await pickCaptureRegion(chosen && chosen.display_id);
       });
     }
+
+    const onRegionInputChange = async () => {
+      const disp = getActiveDisplay();
+      const bounds = (disp && disp.bounds) || { x: 0, y: 0, width: 1920, height: 1080 };
+      const base = state.selectedRegion || {
+        x: bounds.x,
+        y: bounds.y,
+        width: Math.min(1280, bounds.width),
+        height: Math.min(720, bounds.height)
+      };
+      const rawX = document.getElementById('regionXInput')?.value;
+      const rawY = document.getElementById('regionYInput')?.value;
+      const rawW = document.getElementById('regionWInput')?.value;
+      const rawH = document.getElementById('regionHInput')?.value;
+      await persistRegionForDisplay({
+        x: rawX !== '' && rawX != null ? Number(rawX) : base.x,
+        y: rawY !== '' && rawY != null ? Number(rawY) : base.y,
+        width: rawW !== '' && rawW != null ? Number(rawW) : base.width,
+        height: rawH !== '' && rawH != null ? Number(rawH) : base.height,
+        displayId: disp ? disp.id : base.displayId
+      });
+      syncHomeControlsFromSettings();
+    };
+    ['regionXInput', 'regionYInput', 'regionWInput', 'regionHInput'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('change', onRegionInputChange);
+    });
 
     document.getElementById('qualitySeg').addEventListener('click', async (e) => {
       const btn = e.target.closest('button[data-quality]');

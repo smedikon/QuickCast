@@ -207,9 +207,17 @@
               </div>
             </div>
 
-            <div id="regionSummaryRow" class="row-inline hidden" style="justify-content:space-between;">
-              <span id="regionSummaryText" class="helper-text mono-readout">No region selected</span>
-              <button id="selectRegionBtn" class="btn-sm" type="button">Select region</button>
+            <div id="regionSummaryRow" class="region-summary-row hidden">
+              <div class="region-inputs-group">
+                <label class="region-field">X <input id="regionXInput" type="number" step="1" aria-label="Region X"></label>
+                <label class="region-field">Y <input id="regionYInput" type="number" step="1" aria-label="Region Y"></label>
+                <label class="region-field">W <input id="regionWInput" type="number" step="2" min="64" aria-label="Region width"></label>
+                <label class="region-field">H <input id="regionHInput" type="number" step="2" min="64" aria-label="Region height"></label>
+              </div>
+              <div class="row-inline">
+                <span id="regionSummaryText" class="helper-text mono-readout">No region selected</span>
+                <button id="selectRegionBtn" class="btn-sm" type="button">Edit on screen</button>
+              </div>
             </div>
 
             <div class="field-group" style="flex:1;min-height:0;">
@@ -362,6 +370,18 @@
             <div class="video-stage">
               <video id="editorVideo" preload="metadata"></video>
               <canvas id="blurOverlayCanvas" class="blur-overlay-canvas" aria-label="Blur region overlay"></canvas>
+              <div id="cropOverlay" class="crop-overlay hidden" aria-label="Crop frame overlay">
+                <div id="cropBox" class="crop-box">
+                  <div class="crop-handle nw" data-crop-handle="nw"></div>
+                  <div class="crop-handle n" data-crop-handle="n"></div>
+                  <div class="crop-handle ne" data-crop-handle="ne"></div>
+                  <div class="crop-handle e" data-crop-handle="e"></div>
+                  <div class="crop-handle se" data-crop-handle="se"></div>
+                  <div class="crop-handle s" data-crop-handle="s"></div>
+                  <div class="crop-handle sw" data-crop-handle="sw"></div>
+                  <div class="crop-handle w" data-crop-handle="w"></div>
+                </div>
+              </div>
             </div>
 
             <div class="timeline-panel">
@@ -445,6 +465,23 @@
                 </div>
               </div>
               <div id="cutsList" style="display:flex;flex-direction:column;gap:6px;"></div>
+            </div>
+
+            <div class="inspector-section">
+              <div class="bay-head">
+                <div class="inspector-title">Crop frame</div>
+                <div class="row-inline">
+                  <button id="edToggleCropBtn" class="btn-sm" type="button">Crop frame</button>
+                  <button id="edResetCropBtn" class="btn-sm" type="button">Reset crop</button>
+                </div>
+              </div>
+              <div id="cropAspectSeg" class="segmented" role="group" aria-label="Crop aspect ratio">
+                <button data-crop-aspect="original" class="active" type="button">Original</button>
+                <button data-crop-aspect="16:9" type="button">16:9</button>
+                <button data-crop-aspect="4:3" type="button">4:3</button>
+                <button data-crop-aspect="1:1" type="button">1:1</button>
+              </div>
+              <div id="edCropReadout" class="helper-text mono-readout">Full frame</div>
             </div>
 
             <div class="inspector-section">

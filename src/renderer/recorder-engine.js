@@ -216,6 +216,10 @@
         displays.find((d) => d.isPrimary) ||
         displays[0];
       this.displayBounds = matchedDisp ? matchedDisp.bounds : { x: 0, y: 0, width: 1920, height: 1080 };
+      this.displayScaleFactor =
+        (matchedDisp && Number.isFinite(matchedDisp.scaleFactor) && matchedDisp.scaleFactor > 0)
+          ? matchedDisp.scaleFactor
+          : 1;
 
       if (this.captureMode === 'window' && this.sourceId.startsWith('window:')) {
         const parts = this.sourceId.split(':');
@@ -330,15 +334,21 @@
       let targetH = rawH;
 
       if (this.captureMode === 'region' && this.region && this.region.width > 0 && this.region.height > 0) {
-        const db = this.displayBounds || { x: 0, y: 0, width: rawW, height: rawH };
-        const scaleX = rawW / Math.max(1, db.width);
-        const scaleY = rawH / Math.max(1, db.height);
+        const fallbackScale =
+          (Number.isFinite(this.region.scaleFactor) && this.region.scaleFactor > 0)
+            ? this.region.scaleFactor
+            : (this.displayScaleFactor || 1);
+        const db = this.displayBounds || { x: 0, y: 0, width: rawW / fallbackScale, height: rawH / fallbackScale };
+        const scaleX = db.width > 0 ? rawW / db.width : fallbackScale;
+        const scaleY = db.height > 0 ? rawH / db.height : fallbackScale;
         const relX = Math.max(0, this.region.x - db.x);
         const relY = Math.max(0, this.region.y - db.y);
         const sx = Math.max(0, Math.min(rawW - 16, Math.round(relX * scaleX)));
         const sy = Math.max(0, Math.min(rawH - 16, Math.round(relY * scaleY)));
-        const sw = Math.max(16, Math.min(rawW - sx, Math.round(this.region.width * scaleX)));
-        const sh = Math.max(16, Math.min(rawH - sy, Math.round(this.region.height * scaleY)));
+        const maxSw = Math.max(16, (rawW - sx) & ~1);
+        const maxSh = Math.max(16, (rawH - sy) & ~1);
+        const sw = Math.max(16, Math.min(maxSw, Math.round(this.region.width * scaleX) & ~1));
+        const sh = Math.max(16, Math.min(maxSh, Math.round(this.region.height * scaleY) & ~1));
         this.cropRect = { sx, sy, sw, sh };
         targetW = sw;
         targetH = sh;
@@ -349,8 +359,10 @@
       const maxH = this.quality === '720p' ? 720 : 1080;
       const maxW = this.quality === '720p' ? 1280 : 1920;
       const scale = Math.min(1, maxW / targetW, maxH / targetH);
-      const canvasW = Math.max(320, (Math.round(targetW * scale) & ~1));
-      const canvasH = Math.max(240, (Math.round(targetH * scale) & ~1));
+      const minW = this.cropRect ? 64 : 320;
+      const minH = this.cropRect ? 64 : 240;
+      const canvasW = Math.max(minW, Math.round(targetW * scale) & ~1);
+      const canvasH = Math.max(minH, Math.round(targetH * scale) & ~1);
 
       this.canvas = document.createElement('canvas');
       this.canvas.width = canvasW;

@@ -20,6 +20,10 @@
       this.blurs = [];
       this.chapters = [];
       this.detectedSilences = [];
+      this.crop = null;
+      this.isCropping = false;
+      this.cropAspect = 'original';
+      this.cropEditState = null;
 
       this.isDrawingBlur = false;
       this.dragMode = null; // 'trimStart' | 'trimEnd' | 'seek'
@@ -72,6 +76,13 @@
       this.blursListEl = document.getElementById('blursList');
       this.markersListEl = document.getElementById('markersList');
 
+      this.cropOverlay = document.getElementById('cropOverlay');
+      this.cropBox = document.getElementById('cropBox');
+      this.toggleCropBtn = document.getElementById('edToggleCropBtn');
+      this.resetCropBtn = document.getElementById('edResetCropBtn');
+      this.cropAspectSeg = document.getElementById('cropAspectSeg');
+      this.cropReadout = document.getElementById('edCropReadout');
+
       this.progressCard = document.getElementById('editorProgressCard');
       this.progressLabel = document.getElementById('editorProgressLabel');
       this.progressPct = document.getElementById('editorProgressPct');
@@ -102,6 +113,8 @@
         this._syncInputs();
         this._renderTimeline();
         this._renderBlurOverlay();
+        this._renderCropOverlay();
+        this._updateCropReadout();
       });
 
       this.video.addEventListener('timeupdate', () => {
@@ -220,6 +233,7 @@
         this.cuts = [];
         this.blurs = [];
         this.detectedSilences = [];
+        this._resetCrop(true);
         this.silencePreviewBox.classList.add('hidden');
         this.video.currentTime = 0;
         this._syncInputs();
@@ -279,12 +293,53 @@
         if (this.isDrawingBlur) {
           this._exitBlurDrawMode();
         } else {
+          if (this.isCropping) this._exitCropMode();
           this.isDrawingBlur = true;
           this.blurCanvas.classList.add('drawing');
           this.blurDrawHint.classList.remove('hidden');
           this.toggleDrawBlurBtn.textContent = 'Cancel draw';
         }
       });
+
+      if (this.toggleCropBtn) {
+        this.toggleCropBtn.addEventListener('click', () => {
+          if (this.isCropping) this._exitCropMode();
+          else this._enterCropMode();
+        });
+      }
+
+      if (this.resetCropBtn) {
+        this.resetCropBtn.addEventListener('click', () => {
+          this._resetCrop(false);
+        });
+      }
+
+      if (this.cropAspectSeg) {
+        this.cropAspectSeg.addEventListener('click', (e) => {
+          const btn = e.target && e.target.closest ? e.target.closest('button[data-crop-aspect]') : null;
+          if (!btn) return;
+          if (!this.isCropping) this._enterCropMode();
+          this._applyCropAspect(btn.dataset.cropAspect);
+        });
+      }
+
+      if (this.cropOverlay) {
+        this.cropOverlay.addEventListener('mousedown', (e) => {
+          if (!this.isCropping) return;
+          const handleEl = e.target && e.target.closest ? e.target.closest('[data-crop-handle]') : null;
+          const handle = (handleEl && handleEl.dataset && handleEl.dataset.cropHandle) ||
+            (e.target && e.target.dataset && e.target.dataset.cropHandle) || null;
+          const mode = handle || 'move';
+          const pt = this._getNormalizedVideoPoint(e);
+          if (!pt) return;
+          if (!this.crop) this.crop = { x: 0, y: 0, width: 1, height: 1 };
+          this.cropEditState = {
+            mode,
+            startPt: pt,
+            orig: { ...this.crop }
+          };
+        });
+      }
 
       this.blurCanvas.addEventListener('mousedown', (e) => {
         const pt = this._getNormalizedVideoPoint(e);
@@ -389,8 +444,17 @@
 
       this.blurCanvas.addEventListener('mousemove', handleBlurMove);
       this.blurCanvas.addEventListener('mouseup', handleBlurUp);
-      window.addEventListener('mousemove', handleBlurMove);
-      window.addEventListener('mouseup', handleBlurUp);
+      window.addEventListener('mousemove', (e) => {
+        handleBlurMove(e);
+        this._handleCropMove(e);
+      });
+      window.addEventListener('mouseup', () => {
+        handleBlurUp();
+        this.cropEditState = null;
+      });
+      window.addEventListener('beforeunload', () => {
+        this.releaseMediaHandle();
+      });
 
       // Chapter markers
       document.getElementById('edAddMarkerBtn').addEventListener('click', async () => {
@@ -502,11 +566,17 @@
     }
 
     releaseMediaHandle() {
-      const prevTime = this.video.currentTime || 0;
-      const wasPlaying = !this.video.paused;
-      this.video.pause();
-      this.video.src = '';
-      this.video.load();
+      const prevTime = this.video ? (this.video.currentTime || 0) : 0;
+      const wasPlaying = this.video ? !this.video.paused : false;
+      if (this.video) {
+        this.video.pause();
+        if (typeof this.video.removeAttribute === 'function') {
+          this.video.removeAttribute('src');
+        } else {
+          this.video.src = '';
+        }
+        this.video.load();
+      }
       return { prevTime, wasPlaying };
     }
 
@@ -548,6 +618,12 @@
       if (e.key === 'Escape' && this.isDrawingBlur) {
         e.preventDefault();
         this._exitBlurDrawMode();
+        return;
+      }
+
+      if (e.key === 'Escape' && this.isCropping) {
+        e.preventDefault();
+        this._exitCropMode();
         return;
       }
 
@@ -605,6 +681,7 @@
       this.blurs = [];
       this.waveformPeaks = [];
       this.hasExportedCurrentEdits = false;
+      this._resetCrop(true);
       this.chapters = Array.isArray(entry.chapters) ? [...entry.chapters] : [];
       if (probed && probed.chapters && probed.chapters.length > 0 && this.chapters.length === 0) {
         this.chapters = probed.chapters;
@@ -630,7 +707,7 @@
     hasUnsavedEdits() {
       if (!this.recording || this.hasExportedCurrentEdits) return false;
       const trimmed = this.trimStart > 0.05 || (this.duration > 0 && this.trimEnd < this.duration - 0.05);
-      return trimmed || this.cuts.length > 0 || this.blurs.length > 0;
+      return trimmed || this.cuts.length > 0 || this.blurs.length > 0 || Boolean(this.getExportCrop());
     }
 
     confirmDiscardUnsaved() {
@@ -987,6 +1064,176 @@
       }
     }
 
+    _isFullFrameCrop(crop) {
+      if (!crop) return true;
+      return crop.x <= 0.001 && crop.y <= 0.001 && crop.width >= 0.999 && crop.height >= 0.999;
+    }
+
+    getExportCrop() {
+      if (this._isFullFrameCrop(this.crop)) return null;
+      return {
+        x: Number(this.crop.x.toFixed(4)),
+        y: Number(this.crop.y.toFixed(4)),
+        width: Number(this.crop.width.toFixed(4)),
+        height: Number(this.crop.height.toFixed(4))
+      };
+    }
+
+    _enterCropMode() {
+      if (this.isDrawingBlur) this._exitBlurDrawMode();
+      this.isCropping = true;
+      if (!this.crop) {
+        this.crop = { x: 0, y: 0, width: 1, height: 1 };
+      }
+      if (this.toggleCropBtn) {
+        this.toggleCropBtn.textContent = 'Done cropping';
+        this.toggleCropBtn.classList.add('active');
+      }
+      this._renderCropOverlay();
+      this._updateCropReadout();
+    }
+
+    _exitCropMode() {
+      this.isCropping = false;
+      this.cropEditState = null;
+      if (this._isFullFrameCrop(this.crop)) {
+        this.crop = null;
+      }
+      if (this.toggleCropBtn) {
+        this.toggleCropBtn.textContent = 'Crop frame';
+        this.toggleCropBtn.classList.remove('active');
+      }
+      this._renderCropOverlay();
+      this._updateCropReadout();
+    }
+
+    _resetCrop(exitMode = false) {
+      this.cropAspect = 'original';
+      if (this.cropAspectSeg) {
+        this.cropAspectSeg.querySelectorAll('button[data-crop-aspect]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.cropAspect === 'original');
+        });
+      }
+      this.crop = (this.isCropping && !exitMode) ? { x: 0, y: 0, width: 1, height: 1 } : null;
+      if (exitMode && this.isCropping) {
+        this._exitCropMode();
+        return;
+      }
+      this._renderCropOverlay();
+      this._updateCropReadout();
+    }
+
+    _applyCropAspect(aspect) {
+      this.cropAspect = aspect || 'original';
+      if (this.cropAspectSeg) {
+        this.cropAspectSeg.querySelectorAll('button[data-crop-aspect]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.cropAspect === this.cropAspect);
+        });
+      }
+      if (this.cropAspect === 'original') {
+        this.crop = this.isCropping ? { x: 0, y: 0, width: 1, height: 1 } : null;
+      } else {
+        const [aw, ah] = this.cropAspect.split(':').map(Number);
+        const targetRatio = aw / ah;
+        const srcW = (this.video && this.video.videoWidth) || (this.recording && this.recording.width) || 1920;
+        const srcH = (this.video && this.video.videoHeight) || (this.recording && this.recording.height) || 1080;
+        const vidRatio = srcW / Math.max(1, srcH);
+        let width = 1;
+        let height = 1;
+        if (vidRatio > targetRatio) {
+          width = targetRatio / vidRatio;
+        } else {
+          height = vidRatio / targetRatio;
+        }
+        this.crop = {
+          x: Number(((1 - width) / 2).toFixed(4)),
+          y: Number(((1 - height) / 2).toFixed(4)),
+          width: Number(width.toFixed(4)),
+          height: Number(height.toFixed(4))
+        };
+      }
+      this.hasExportedCurrentEdits = false;
+      this._renderCropOverlay();
+      this._updateCropReadout();
+    }
+
+    _handleCropMove(e) {
+      if (!this.isCropping || !this.cropEditState || !this.crop) return;
+      const pt = this._getNormalizedVideoPoint(e);
+      if (!pt) return;
+      const { mode, startPt, orig } = this.cropEditState;
+      const dx = pt.x - startPt.x;
+      const dy = pt.y - startPt.y;
+      const minSize = 0.05;
+
+      if (mode === 'move') {
+        this.crop = {
+          x: Number(Math.max(0, Math.min(1 - orig.width, orig.x + dx)).toFixed(4)),
+          y: Number(Math.max(0, Math.min(1 - orig.height, orig.y + dy)).toFixed(4)),
+          width: orig.width,
+          height: orig.height
+        };
+      } else {
+        let nx = orig.x;
+        let ny = orig.y;
+        let nw = orig.width;
+        let nh = orig.height;
+        if (mode.includes('e')) nw = Math.max(minSize, Math.min(1 - nx, orig.width + dx));
+        if (mode.includes('s')) nh = Math.max(minSize, Math.min(1 - ny, orig.height + dy));
+        if (mode.includes('w')) {
+          const right = orig.x + orig.width;
+          nx = Math.max(0, Math.min(right - minSize, orig.x + dx));
+          nw = right - nx;
+        }
+        if (mode.includes('n')) {
+          const bottom = orig.y + orig.height;
+          ny = Math.max(0, Math.min(bottom - minSize, orig.y + dy));
+          nh = bottom - ny;
+        }
+        this.crop = {
+          x: Number(nx.toFixed(4)),
+          y: Number(ny.toFixed(4)),
+          width: Number(nw.toFixed(4)),
+          height: Number(nh.toFixed(4))
+        };
+      }
+      this.hasExportedCurrentEdits = false;
+      this._renderCropOverlay();
+      this._updateCropReadout();
+    }
+
+    _renderCropOverlay() {
+      if (!this.cropOverlay || !this.cropBox) return;
+      const show = this.isCropping || !this._isFullFrameCrop(this.crop);
+      this.cropOverlay.classList.toggle('hidden', !show);
+      this.cropOverlay.classList.toggle('interactive', this.isCropping);
+      if (!show) return;
+      const box = this._getDisplayedVideoBox();
+      const c = this.crop || { x: 0, y: 0, width: 1, height: 1 };
+      this.cropBox.style.left = `${box.x + c.x * box.w}px`;
+      this.cropBox.style.top = `${box.y + c.y * box.h}px`;
+      this.cropBox.style.width = `${c.width * box.w}px`;
+      this.cropBox.style.height = `${c.height * box.h}px`;
+    }
+
+    _updateCropReadout() {
+      if (!this.cropReadout) return;
+      const srcW = (this.video && this.video.videoWidth) || (this.recording && this.recording.width) || 0;
+      const srcH = (this.video && this.video.videoHeight) || (this.recording && this.recording.height) || 0;
+      const c = this.getExportCrop();
+      if (!c) {
+        this.cropReadout.textContent = srcW > 0 && srcH > 0 ? `Full frame (${srcW}×${srcH})` : 'Full frame';
+        return;
+      }
+      const wBase = srcW || 1920;
+      const hBase = srcH || 1080;
+      const px = Math.round(c.x * wBase);
+      const py = Math.round(c.y * hBase);
+      const pw = Math.max(16, Math.round(c.width * wBase) & ~1);
+      const ph = Math.max(16, Math.round(c.height * hBase) & ~1);
+      this.cropReadout.textContent = `${pw}×${ph} at (${px}, ${py})`;
+    }
+
     async _runExport(preset) {
       if (!this.recording) return;
       this.progressCard.classList.remove('hidden');
@@ -1005,6 +1252,7 @@
           cuts: this.cuts,
           blurs: this.blurs,
           chapters: this.chapters,
+          crop: this.getExportCrop(),
           preset
         });
         if (res && res.cancelled) {
@@ -1047,7 +1295,8 @@
           trimStart: this.trimStart,
           trimEnd: this.trimEnd,
           cuts: this.cuts,
-          blurs: this.blurs
+          blurs: this.blurs,
+          crop: this.getExportCrop()
         });
         if (res && res.cancelled) {
           this.showToast('GIF export cancelled.');
