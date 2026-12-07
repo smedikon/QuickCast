@@ -104,8 +104,27 @@ if (gotSingleInstanceLock) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.show();
       mainWindow.focus();
+    } else if (!isQuitting) {
+      createMainWindow();
     }
   });
+}
+
+function destroyAuxiliaryWindows() {
+  for (const win of [bubbleWindow, controlBarWindow, countdownWindow, regionSelectorWindow, annotatorWindow]) {
+    if (win && !win.isDestroyed()) {
+      try {
+        win.destroy();
+      } catch {
+        // ignore
+      }
+    }
+  }
+  bubbleWindow = null;
+  controlBarWindow = null;
+  countdownWindow = null;
+  regionSelectorWindow = null;
+  annotatorWindow = null;
 }
 
 function sendRecordingCommand(action) {
@@ -328,11 +347,39 @@ function createMainWindow() {
     if (!isQuitting && isMac && store && store.getSettings().menuBarIcon) {
       e.preventDefault();
       mainWindow.hide();
+      return;
+    }
+    if ((lifecycleGuard.getStatus() !== 'idle' || activeExportController) && !isQuitting) {
+      const choice = dialog.showMessageBoxSync(mainWindow, {
+        type: 'warning',
+        buttons: ['Stop & Quit', 'Keep Running'],
+        defaultId: 1,
+        cancelId: 1,
+        title: 'QuickCast is still active',
+        message:
+          lifecycleGuard.getStatus() !== 'idle'
+            ? 'A recording is currently in progress. Stop recording and quit QuickCast?'
+            : 'An export is currently in progress. Cancel export and quit QuickCast?'
+      });
+      if (choice === 1) {
+        e.preventDefault();
+        return;
+      }
+      isQuitting = true;
     }
   });
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    destroyAuxiliaryWindows();
+    if (inputMonitor) {
+      inputMonitor.stop();
+      inputMonitor = null;
+    }
+    if (process.platform !== 'darwin' || !store || !store.getSettings().menuBarIcon) {
+      isQuitting = true;
+      app.quit();
+    }
   });
 }
 
@@ -585,7 +632,14 @@ function hideAnnotatorWindow() {
   broadcastAnnotatorState();
 }
 
-function openRegionSelector(displayId) {
+function openRegionSelector(optsOrDisplayId) {
+  const opts =
+    optsOrDisplayId && typeof optsOrDisplayId === 'object'
+      ? optsOrDisplayId
+      : { displayId: optsOrDisplayId };
+  const displayId = opts.displayId;
+  const initialRegion = opts.initialRegion || null;
+
   const displays = screen.getAllDisplays();
   const targetDisplay =
     (displayId ? displays.find((d) => String(d.id) === String(displayId)) : null) ||
@@ -655,7 +709,8 @@ function openRegionSelector(displayId) {
         regionSelectorWindow.webContents.send('region:init', {
           displayId: String(targetDisplay.id),
           bounds: targetDisplay.bounds,
-          scaleFactor: targetDisplay.scaleFactor || 1
+          scaleFactor: targetDisplay.scaleFactor || 1,
+          initialRegion
         });
         regionSelectorWindow.show();
         regionSelectorWindow.focus();
@@ -1007,8 +1062,8 @@ function setupIPC() {
     }));
   });
 
-  ipcMain.handle('capture:selectRegion', (_, displayId) => {
-    return openRegionSelector(displayId);
+  ipcMain.handle('capture:selectRegion', (_, optsOrDisplayId) => {
+    return openRegionSelector(optsOrDisplayId);
   });
 
   ipcMain.handle('capture:getWindowInfo', (_, sourceId) => {
@@ -1536,7 +1591,7 @@ function setupIPC() {
   ipcMain.handle('editor:detectSilences', (_, payload) => ffmpegService.detectSilences(payload));
 
   ipcMain.handle('editor:export', async (_, payload) => {
-    const { recordingId, inputPath, trimStart, trimEnd, cuts, blurs, chapters, preset } = payload;
+    const { recordingId, inputPath, trimStart, trimEnd, cuts, blurs, crop, chapters, preset } = payload;
     const dir = path.dirname(inputPath);
     const origBase = path.basename(inputPath, path.extname(inputPath));
     const suffix = preset === 'email' ? ' - edited (email)' : ' - edited';
@@ -1555,6 +1610,7 @@ function setupIPC() {
         trimEnd,
         cuts,
         blurs,
+        crop,
         chapters,
         preset,
         fps: settings.fps || 30,
@@ -1620,7 +1676,7 @@ function setupIPC() {
   });
 
   ipcMain.handle('editor:exportGif', async (_, payload) => {
-    const { inputPath, trimStart, trimEnd, cuts, blurs } = payload;
+    const { inputPath, trimStart, trimEnd, cuts, blurs, crop } = payload;
     const dir = path.dirname(inputPath);
     const origBase = path.basename(inputPath, path.extname(inputPath));
     const outputPath = store.uniqueFilePath(dir, `${origBase} - clip`, '.gif');
@@ -1636,6 +1692,7 @@ function setupIPC() {
         trimEnd,
         cuts,
         blurs,
+        crop,
         signal: controller.signal,
         onProgress: (pct) => {
           if (mainWindow && !mainWindow.isDestroyed()) {
@@ -1766,7 +1823,21 @@ if (gotSingleInstanceLock) {
       inputMonitor.stop();
       inputMonitor = null;
     }
+    if (activeExportController) {
+      activeExportController.abort();
+      activeExportController = null;
+    }
+    if (activeUpdateController) {
+      activeUpdateController.abort();
+      activeUpdateController = null;
+    }
+    ffmpegService.killAllActiveProcesses();
     tempSessionManager.closeAll();
+    if (tray) {
+      tray.destroy();
+      tray = null;
+    }
+    destroyAuxiliaryWindows();
   });
 
   app.on('window-all-closed', () => {

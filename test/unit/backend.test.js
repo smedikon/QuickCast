@@ -401,3 +401,91 @@ test('9. registerHotkeysWithRegistry rejects duplicate accelerators across Quick
   assert.ok(res.conflicts.includes('startStop') || res.conflicts.includes('pauseResume'));
   assert.match(res.error, /already assigned/i);
 });
+
+test('10. FFmpeg buildCropFilter, active process tracking, and real MP4 + GIF crop dimensions', async () => {
+  assert.equal(typeof ffmpegService.killAllActiveProcesses, 'function');
+  assert.equal(typeof ffmpegService.buildCropFilter, 'function');
+
+  assert.equal(ffmpegService.buildCropFilter(null, 1920, 1080), null);
+  assert.equal(ffmpegService.buildCropFilter({ x: 0, y: 0, width: 1, height: 1 }, 1920, 1080), null);
+  assert.equal(
+    ffmpegService.buildCropFilter({ x: 0.1, y: 0.1, width: 0.5, height: 0.5 }, 320, 180),
+    'crop=160:90:32:18'
+  );
+  // Clamps to source bounds and rounds to even integers >= 16
+  assert.equal(
+    ffmpegService.buildCropFilter({ x: 301, y: 171, width: 50, height: 50 }, 320, 180),
+    'crop=20:16:300:164'
+  );
+
+  const tmpDir = makeTmpDir('qc-crop-test-');
+  const srcMp4 = path.join(tmpDir, 'source.mp4');
+  const outMp4 = path.join(tmpDir, 'cropped.mp4');
+  const outGif = path.join(tmpDir, 'cropped.gif');
+  createSampleMp4(srcMp4, { durationSec: 0.5, withTone: true });
+
+  try {
+    const mp4Res = await ffmpegService.exportEditedVideo({
+      inputPath: srcMp4,
+      outputPath: outMp4,
+      trimStart: 0,
+      trimEnd: 0.5,
+      blurs: [{ x: 0.1, y: 0.1, w: 0.2, h: 0.2, start: 0, end: 0.5 }],
+      crop: { x: 0.1, y: 0.1, width: 0.5, height: 0.5 },
+      encoderMode: 'cpu'
+    });
+    assert.equal(mp4Res.usedStreamCopy, false);
+    const mp4Probe = await ffmpegService.probeMedia(outMp4);
+    assert.equal(mp4Probe.width, 160);
+    assert.equal(mp4Probe.height, 90);
+
+    const gifRes = await ffmpegService.exportGif({
+      inputPath: srcMp4,
+      outputPath: outGif,
+      trimStart: 0,
+      trimEnd: 0.5,
+      blurs: [{ x: 0.1, y: 0.1, w: 0.2, h: 0.2, start: 0, end: 0.5 }],
+      crop: { x: 32, y: 18, width: 160, height: 90 }
+    });
+    assert.ok(gifRes.sizeBytes > 0);
+    const gifBuf = fs.readFileSync(outGif);
+    assert.equal(gifBuf.toString('ascii', 0, 3), 'GIF');
+    assert.equal(gifBuf.readUInt16LE(6), 160);
+    assert.equal(gifBuf.readUInt16LE(8), 90);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('11. Store persists lastUsed.regionsByDisplay and lastUsed.region safely across updates and reloads', () => {
+  const tmpDir = makeTmpDir('qc-region-store-');
+  const userDataDir = path.join(tmpDir, 'userData');
+  try {
+    const store1 = new LocalStore(userDataDir);
+    assert.deepEqual(store1.getSettings().lastUsed.regionsByDisplay, {});
+
+    const rect1 = { x: 10, y: 20, width: 640, height: 360, displayId: '1', scaleFactor: 2 };
+    const rect2 = { x: 50, y: 60, width: 800, height: 600, displayId: '2', scaleFactor: 1 };
+
+    store1.updateSettings({
+      lastUsed: {
+        region: rect1,
+        regionsByDisplay: { '1': rect1 }
+      }
+    });
+    store1.updateSettings({
+      lastUsed: {
+        region: rect2,
+        regionsByDisplay: { '2': rect2 }
+      }
+    });
+
+    const store2 = new LocalStore(userDataDir);
+    const loaded = store2.getSettings().lastUsed;
+    assert.deepEqual(loaded.region, rect2);
+    assert.deepEqual(loaded.regionsByDisplay['1'], rect1);
+    assert.deepEqual(loaded.regionsByDisplay['2'], rect2);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
