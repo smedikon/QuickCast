@@ -87,6 +87,19 @@ function createAbortError(message = 'Operation cancelled.') {
   return err;
 }
 
+const activeFfmpegProcesses = new Set();
+
+function killAllActiveProcesses() {
+  for (const proc of activeFfmpegProcesses) {
+    try {
+      proc.kill('SIGKILL');
+    } catch {
+      // ignore
+    }
+  }
+  activeFfmpegProcesses.clear();
+}
+
 function runFfmpeg(args, { durationSec = 0, onProgress = null, signal = null } = {}) {
   return new Promise((resolve, reject) => {
     if (signal && signal.aborted) {
@@ -95,6 +108,7 @@ function runFfmpeg(args, { durationSec = 0, onProgress = null, signal = null } =
 
     const ffmpeg = resolveFfmpegPath();
     const proc = spawn(ffmpeg, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    activeFfmpegProcesses.add(proc);
     let stderr = '';
     let stdout = '';
     let settled = false;
@@ -151,6 +165,7 @@ function runFfmpeg(args, { durationSec = 0, onProgress = null, signal = null } =
     });
 
     proc.on('error', (err) => {
+      activeFfmpegProcesses.delete(proc);
       if (settled) return;
       settled = true;
       cleanup();
@@ -158,6 +173,7 @@ function runFfmpeg(args, { durationSec = 0, onProgress = null, signal = null } =
     });
 
     proc.on('close', (code) => {
+      activeFfmpegProcesses.delete(proc);
       if (settled) return;
       settled = true;
       cleanup();
@@ -568,6 +584,43 @@ function buildBlurChain(blurs, videoW, videoH, startLabel = '[0:v]') {
   return { filters, outputLabel: prev };
 }
 
+function buildCropFilter(crop, srcW, srcH) {
+  if (!crop || typeof crop !== 'object') return null;
+  const W = Math.floor(Number(srcW) || 0);
+  const H = Math.floor(Number(srcH) || 0);
+  if (W < 16 || H < 16) return null;
+
+  const rawX = Number(crop.x);
+  const rawY = Number(crop.y);
+  const rawW = Number(crop.width !== undefined ? crop.width : crop.w);
+  const rawH = Number(crop.height !== undefined ? crop.height : crop.h);
+  if (![rawX, rawY, rawW, rawH].every(Number.isFinite) || rawW <= 0 || rawH <= 0) {
+    return null;
+  }
+
+  const isNormalized =
+    crop.normalized === true ||
+    (rawX >= 0 && rawX <= 1 && rawY >= 0 && rawY <= 1 && rawW > 0 && rawW <= 1 && rawH > 0 && rawH <= 1);
+
+  let px = isNormalized ? Math.round(rawX * W) : Math.round(rawX);
+  let py = isNormalized ? Math.round(rawY * H) : Math.round(rawY);
+  let pw = isNormalized ? Math.round(rawW * W) : Math.round(rawW);
+  let ph = isNormalized ? Math.round(rawH * H) : Math.round(rawH);
+
+  const maxEvenW = Math.floor(W / 2) * 2;
+  const maxEvenH = Math.floor(H / 2) * 2;
+
+  px = Math.max(0, Math.min(maxEvenW - 16, Math.floor(px / 2) * 2));
+  py = Math.max(0, Math.min(maxEvenH - 16, Math.floor(py / 2) * 2));
+  pw = Math.max(16, Math.min(Math.floor((W - px) / 2) * 2, Math.floor(pw / 2) * 2));
+  ph = Math.max(16, Math.min(Math.floor((H - py) / 2) * 2, Math.floor(ph / 2) * 2));
+
+  if (px === 0 && py === 0 && pw >= maxEvenW && ph >= maxEvenH) {
+    return null;
+  }
+  return `crop=${pw}:${ph}:${px}:${py}`;
+}
+
 async function exportEditedVideo({
   inputPath,
   outputPath,
@@ -575,6 +628,7 @@ async function exportEditedVideo({
   trimEnd,
   cuts = [],
   blurs = [],
+  crop = null,
   chapters = [],
   preset = 'standard',
   fps = 30,
@@ -599,10 +653,12 @@ async function exportEditedVideo({
   const remappedChapters = remapChaptersForExport(chapters, kept);
   const isStandardPreset = preset === 'standard' || preset === 'sharepoint';
   const hasBlurs = Array.isArray(blurs) && blurs.length > 0;
+  const cropFilter = buildCropFilter(crop, probe.width, probe.height);
   const isEndOnlyTrim =
     kept.length === 1 &&
     kept[0].start < 0.05 &&
     !hasBlurs &&
+    !cropFilter &&
     isStandardPreset &&
     remappedChapters.length === 0;
 
@@ -676,8 +732,9 @@ async function exportEditedVideo({
     }
 
     const targetMaxH = preset === 'email' ? 720 : 1080;
+    const cropPrefix = cropFilter ? `${cropFilter},` : '';
     segFilters.push(
-      `[vcat]scale='min(iw,trunc(iw*min(1,${targetMaxH}/ih)/2)*2)':'min(ih,trunc(ih*min(1,${targetMaxH}/ih)/2)*2)':flags=lanczos,scale=trunc(iw/2)*2:trunc(ih/2)*2[vout]`
+      `[vcat]${cropPrefix}scale='min(iw,trunc(iw*min(1,${targetMaxH}/ih)/2)*2)':'min(ih,trunc(ih*min(1,${targetMaxH}/ih)/2)*2)':flags=lanczos,scale=trunc(iw/2)*2:trunc(ih/2)*2[vout]`
     );
 
     if (remappedChapters.length > 0) {
@@ -778,7 +835,7 @@ async function exportEditedVideo({
   }
 }
 
-async function exportGif({ inputPath, outputPath, trimStart = 0, trimEnd, cuts = [], blurs = [], onProgress = null, signal = null }) {
+async function exportGif({ inputPath, outputPath, trimStart = 0, trimEnd, cuts = [], blurs = [], crop = null, onProgress = null, signal = null }) {
   if (signal && signal.aborted) {
     if (outputPath && fs.existsSync(outputPath)) {
       try { fs.unlinkSync(outputPath); } catch {}
@@ -815,8 +872,10 @@ async function exportGif({ inputPath, outputPath, trimStart = 0, trimEnd, cuts =
     segFilters.push(`${vLabels.join('')}concat=n=${vCount}:v=1:a=0[vcat]`);
   }
 
+  const cropFilter = buildCropFilter(crop, probe.width, probe.height);
+  const cropPrefix = cropFilter ? `${cropFilter},` : '';
   segFilters.push(
-    `[vcat]fps=12,scale='min(800,iw)':-1:flags=lanczos,split[s0][s1]`,
+    `[vcat]${cropPrefix}fps=12,scale='min(800,iw)':-1:flags=lanczos,split[s0][s1]`,
     `[s0]palettegen=max_colors=128:stats_mode=diff[p]`,
     `[s1][p]paletteuse=dither=bayer:bayer_scale=4[gout]`
   );
@@ -847,6 +906,8 @@ module.exports = {
   detectHardwareEncoder,
   getStandardH264Args,
   runFfmpeg,
+  killAllActiveProcesses,
+  buildCropFilter,
   probeMedia,
   finalizeRecording,
   generateThumbnail,

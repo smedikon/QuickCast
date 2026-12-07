@@ -99,7 +99,9 @@ function getDefaultSettings() {
       countdown: true,
       clickHighlight: true,
       keystrokeOverlay: false,
-      caseId: ''
+      caseId: '',
+      region: null,
+      regionsByDisplay: {}
     },
     customPresets: []
   };
@@ -276,7 +278,17 @@ class LocalStore {
         ...def,
         ...migrated,
         hotkeys: { ...DEFAULT_HOTKEYS, ...(migrated.hotkeys || {}) },
-        lastUsed: { ...def.lastUsed, ...(migrated.lastUsed || {}) },
+        lastUsed: {
+          ...def.lastUsed,
+          ...(migrated.lastUsed || {}),
+          regionsByDisplay:
+            migrated.lastUsed &&
+            migrated.lastUsed.regionsByDisplay &&
+            typeof migrated.lastUsed.regionsByDisplay === 'object' &&
+            !Array.isArray(migrated.lastUsed.regionsByDisplay)
+              ? { ...migrated.lastUsed.regionsByDisplay }
+              : {}
+        },
         customPresets: Array.isArray(migrated.customPresets) ? migrated.customPresets : []
       };
     });
@@ -316,6 +328,16 @@ class LocalStore {
     };
     if (patch.lastUsed) {
       next.lastUsed = { ...this.settings.lastUsed, ...patch.lastUsed };
+      if (
+        patch.lastUsed.regionsByDisplay &&
+        typeof patch.lastUsed.regionsByDisplay === 'object' &&
+        !Array.isArray(patch.lastUsed.regionsByDisplay)
+      ) {
+        next.lastUsed.regionsByDisplay = {
+          ...(this.settings.lastUsed.regionsByDisplay || {}),
+          ...patch.lastUsed.regionsByDisplay
+        };
+      }
     }
     if (patch.hotkeys) {
       next.hotkeys = { ...this.settings.hotkeys, ...patch.hotkeys };

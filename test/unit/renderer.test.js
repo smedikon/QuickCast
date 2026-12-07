@@ -56,6 +56,10 @@ function createMockElement101(tag = 'div', id = '') {
     setAttribute: (k, v) => {
       attrs[k] = String(v);
     },
+    removeAttribute: (k) => {
+      delete attrs[k];
+      if (k === 'src') el.src = '';
+    },
     getAttribute: (k) => attrs[k] ?? null,
     addEventListener: (ev, cb) => {
       listeners[ev] = listeners[ev] || [];
@@ -681,6 +685,10 @@ function createMockElement110(tag = 'div', id = '') {
     setAttribute: (k, v) => {
       attrs[k] = String(v);
     },
+    removeAttribute: (k) => {
+      delete attrs[k];
+      if (k === 'src') el.src = '';
+    },
     getAttribute: (k) => attrs[k] ?? null,
     addEventListener: (ev, cb) => {
       listeners[ev] = listeners[ev] || [];
@@ -816,8 +824,11 @@ test('v1.1.0 Feature 1: Custom Region selector overlay & RecorderEngine region c
   await overlay.dispatchEvent({ type: 'mousedown', clientX: 120, clientY: 80 });
   await (winListeners.mousemove?.[0]?.({ clientX: 520, clientY: 380 }) || overlay.dispatchEvent({ type: 'mousemove', clientX: 520, clientY: 380 }));
   await (winListeners.mouseup?.[0]?.({ clientX: 520, clientY: 380 }) || overlay.dispatchEvent({ type: 'mouseup', clientX: 520, clientY: 380 }));
+  if (!confirmed) {
+    await winListeners.keydown?.[0]?.({ key: 'Enter', preventDefault: () => {} });
+  }
 
-  assert.ok(confirmed, 'Releasing drag should confirm region');
+  assert.ok(confirmed, 'Confirming selection (or Enter in Adjust Mode) should confirm region');
   assert.equal(confirmed.width, 400);
   assert.equal(confirmed.height, 300);
   assert.equal(confirmed.displayId, 1);
@@ -1807,4 +1818,320 @@ test('v1.2.2 Direct In-App Update UI: Check for updates reveals Download & Updat
   assert.equal(getEl('updateProgressFill').style.width, '100%');
   assert.equal(getEl('setCancelUpdateBtn').classList.contains('hidden'), true);
   assert.match(getEl('setUpdateStatus').textContent, /Installing v1\.2\.3 and relaunching/);
+});
+
+test('v1.2.4 Workbench #regionSummaryRow: inline X/Y/W/H inputs, per-display sync, and { displayId, initialRegion }', async () => {
+  const appJs = readRenderer('app.js');
+  const els = new Map();
+  const getEl = (id) => {
+    if (!els.has(id)) els.set(id, createMockElement101('div', id));
+    return els.get(id);
+  };
+  let selectRegionArgs = null;
+  let updatedSettingsPayloads = [];
+  let settingsState = {
+    saveFolder: '/tmp/QuickCast',
+    fps: 30,
+    bubbleSize: 'M',
+    bubbleCorner: 'bottom-right',
+    hotkeys: { startStop: 'CommandOrControl+Shift+2', pauseResume: 'CommandOrControl+Shift+P', chapterMarker: 'CommandOrControl+Shift+M', toggleDraw: 'CommandOrControl+Shift+D' },
+    lastUsed: {
+      captureMode: 'region',
+      sourceId: 'screen:1:0',
+      quality: '1080p',
+      regionsByDisplay: {
+        '1': { x: 100, y: 80, width: 800, height: 600, displayId: 1 }
+      }
+    }
+  };
+  const api = new Proxy({
+    getBootstrap: async () => ({
+      platform: 'darwin',
+      version: '1.2.4',
+      capabilities: {},
+      settings: settingsState,
+      presets: [],
+      library: [],
+      permissions: { screen: { granted: true }, camera: { granted: true }, microphone: { granted: true } }
+    }),
+    getPlatformInfo: async () => ({ platform: 'darwin', version: '1.2.4', capabilities: {} }),
+    getSettings: async () => settingsState,
+    updateSettings: async (patch) => {
+      updatedSettingsPayloads.push(patch);
+      settingsState = { ...settingsState, lastUsed: { ...settingsState.lastUsed, ...(patch.lastUsed || {}) } };
+      return settingsState;
+    },
+    getPresets: async () => [],
+    getPermissions: async () => ({ screen: { granted: true }, camera: { granted: true }, microphone: { granted: true } }),
+    getSystemAudioSupport: async () => ({ nativeLoopbackSupported: true, virtualDevices: [] }),
+    getDisplays: async () => [{ id: 1, isPrimary: true, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, scaleFactor: 2 }],
+    getDesktopSources: async () => [{ id: 'screen:1:0', name: 'Built-in Display', display_id: '1', thumbnailDataUrl: '' }],
+    getLibrary: async () => [],
+    listTempSessions: async () => [],
+    checkRecoverableRecordings: async () => [],
+    selectRegion: async (args) => {
+      selectRegionArgs = args;
+      return { x: 120, y: 90, width: 640, height: 480, displayId: 1 };
+    }
+  }, {
+    get(target, prop) {
+      if (prop in target) return target[prop];
+      if (String(prop).startsWith('on')) return () => () => {};
+      return async () => ({});
+    }
+  });
+
+  class StubRecorderEngine {
+    constructor() { this.state = 'idle'; }
+    isRecording() { return false; }
+  }
+  class StubEditor {
+    pause() {}
+    hasUnsavedEdits() { return false; }
+    confirmDiscardUnsaved() { return true; }
+  }
+
+  const winListeners = {};
+  const ctx = {
+    RecorderEngine: StubRecorderEngine,
+    QuickCastEditor: StubEditor,
+    window: {
+      addEventListener: (ev, cb) => {
+        winListeners[ev] = winListeners[ev] || [];
+        winListeners[ev].push(cb);
+      },
+      quickcast: api,
+      RecorderEngine: StubRecorderEngine,
+      QuickCastEditor: StubEditor
+    },
+    document: {
+      body: createMockElement101('body'),
+      documentElement: createMockElement101('html'),
+      getElementById: getEl,
+      querySelectorAll: () => [],
+      addEventListener: () => {},
+      createElement: (tag) => createMockElement101(tag)
+    },
+    navigator: { mediaDevices: { enumerateDevices: async () => [] } },
+    setTimeout,
+    clearTimeout,
+    console
+  };
+  ctx.window.document = ctx.document;
+  vm.runInNewContext(appJs, ctx);
+  for (const cb of (winListeners.DOMContentLoaded || [])) {
+    await cb();
+  }
+
+  assert.equal(getEl('regionSummaryRow').classList.contains('hidden'), false);
+  assert.equal(getEl('regionXInput').value, '100');
+  assert.equal(getEl('regionYInput').value, '80');
+  assert.equal(getEl('regionWInput').value, '800');
+  assert.equal(getEl('regionHInput').value, '600');
+
+  // Editing width to odd 501 clamps to even 500 and persists to regionsByDisplay['1']
+  getEl('regionWInput').value = '501';
+  getEl('regionHInput').value = '40';
+  await getEl('regionWInput').dispatchEvent('change');
+  assert.equal(getEl('regionWInput').value, '500');
+  assert.equal(getEl('regionHInput').value, '64');
+  const lastPatch = updatedSettingsPayloads[updatedSettingsPayloads.length - 1];
+  assert.equal(lastPatch.lastUsed.regionsByDisplay['1'].width, 500);
+  assert.equal(lastPatch.lastUsed.regionsByDisplay['1'].height, 64);
+
+  // Clicking Edit on screen passes { displayId, initialRegion }
+  await getEl('selectRegionBtn').dispatchEvent('click');
+  assert.equal(selectRegionArgs.displayId, '1');
+  assert.equal(selectRegionArgs.initialRegion.width, 500);
+});
+
+test('v1.2.4 RecorderEngine: DPI-safe even region cropping across Windows 125%/150% and macOS Retina 2x', async () => {
+  const engineCode = readRenderer('recorder-engine.js');
+  for (const scenario of [
+    { name: 'win-125', scaleFactor: 1.25, rawW: 2400, rawH: 1350, region: { x: 100, y: 80, width: 802, height: 402, displayId: 1 } },
+    { name: 'win-150', scaleFactor: 1.5, rawW: 2880, rawH: 1620, region: { x: 150, y: 120, width: 642, height: 362, displayId: 1 } },
+    { name: 'mac-2x', scaleFactor: 2, rawW: 2880, rawH: 1800, region: { x: 50, y: 40, width: 200, height: 100, displayId: 1 } }
+  ]) {
+    const createdCanvases = [];
+    const engCtx = {
+      window: {},
+      document: {
+        createElement: (tag) => {
+          const el = createMockElement101(tag);
+          if (tag === 'video') {
+            el.videoWidth = scenario.rawW;
+            el.videoHeight = scenario.rawH;
+          }
+          if (tag === 'canvas') createdCanvases.push(el);
+          return el;
+        }
+      },
+      navigator: {
+        mediaDevices: {
+          getUserMedia: async () => ({
+            getVideoTracks: () => [{ kind: 'video', readyState: 'live', stop: () => {}, getSettings: () => ({}) }],
+            getAudioTracks: () => [],
+            getTracks: () => [{ kind: 'video', readyState: 'live', stop: () => {} }]
+          })
+        }
+      },
+      MediaRecorder: class {
+        static isTypeSupported() { return true; }
+        constructor() { this.state = 'inactive'; }
+        start() { this.state = 'recording'; }
+        stop() { this.state = 'inactive'; }
+        addEventListener() {}
+      },
+      AudioContext: class {
+        createMediaStreamDestination() { return { stream: { getAudioTracks: () => [] } }; }
+        createOscillator() { return { connect: () => {}, start: () => {} }; }
+        createGain() { return { gain: { value: 0 }, connect: () => {} }; }
+        close() {}
+      },
+      performance: { now: () => 0 },
+      MediaStream: class {
+        constructor(tracks) { this._tracks = tracks || []; }
+        getVideoTracks() { return this._tracks; }
+        getAudioTracks() { return []; }
+      },
+      Worker: class { postMessage() {} terminate() {} },
+      Blob: class {},
+      URL: { createObjectURL: () => 'blob:mock' },
+      requestAnimationFrame: () => 1,
+      cancelAnimationFrame: () => {},
+      setInterval: () => 1,
+      clearInterval: () => {},
+      Date,
+      Math,
+      Uint8Array
+    };
+    vm.runInNewContext(engineCode, engCtx);
+    const engine = new engCtx.window.RecorderEngine({
+      getDisplays: async () => [{ id: 1, isPrimary: true, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, scaleFactor: scenario.scaleFactor }],
+      prepareRecordingUI: async () => {},
+      initTempSession: async () => ({ sessionId: `s-${scenario.name}` }),
+      setRecordingState: async () => {},
+      appendTempChunk: async () => {},
+      abortTempSession: async () => {},
+      onInputEvent: () => () => {},
+      onBubbleGeometry: () => () => {}
+    });
+    await engine.start({
+      captureMode: 'region',
+      sourceId: 'screen:1:0',
+      displayId: 1,
+      region: scenario.region,
+      fps: 30,
+      quality: '1080p',
+      cameraEnabled: false,
+      micEnabled: false,
+      countdown: false
+    });
+    assert.ok(engine.cropRect, `${scenario.name}: cropRect must be set`);
+    assert.equal(engine.cropRect.sw % 2, 0, `${scenario.name}: cropRect.sw must be even`);
+    assert.equal(engine.cropRect.sh % 2, 0, `${scenario.name}: cropRect.sh must be even`);
+    assert.ok(engine.cropRect.sx + engine.cropRect.sw <= scenario.rawW, `${scenario.name}: cropRect within videoWidth`);
+    assert.ok(engine.cropRect.sy + engine.cropRect.sh <= scenario.rawH, `${scenario.name}: cropRect within videoHeight`);
+    const canvas = createdCanvases[0];
+    assert.equal(canvas.width % 2, 0, `${scenario.name}: canvas.width must be even`);
+    assert.equal(canvas.height % 2, 0, `${scenario.name}: canvas.height must be even`);
+  }
+});
+
+test('v1.2.4 Editor Crop Frame: mutual exclusivity with Blur, aspect presets, export payload, and beforeunload cleanup', async () => {
+  const editorCode = readRenderer('editor.js');
+  const els = new Map();
+  const getEl = (id) => {
+    if (!els.has(id)) els.set(id, createMockElement101('div', id));
+    return els.get(id);
+  };
+  const winListeners = {};
+  const aspectButtons = ['original', '16:9', '4:3', '1:1'].map((aspect) => {
+    const btn = createMockElement101('button');
+    btn.dataset = { cropAspect: aspect };
+    return btn;
+  });
+  getEl('cropAspectSeg').querySelectorAll = () => aspectButtons;
+
+  let exportedMp4Payload = null;
+  let exportedGifPayload = null;
+  const api = {
+    probeVideo: async () => ({ durationSec: 10, width: 1920, height: 1080, chapters: [] }),
+    getWaveform: async () => ({ peaks: [] }),
+    onProgress: () => {},
+    exportEdited: async (payload) => {
+      exportedMp4Payload = payload;
+      return { entry: { filePath: '/tmp/out.mp4', fileName: 'out.mp4', sizeBytes: 1024 * 1024, durationSec: 10 } };
+    },
+    exportGif: async (payload) => {
+      exportedGifPayload = payload;
+      return { outputPath: '/tmp/out.gif', sizeBytes: 102400, durationSec: 5 };
+    }
+  };
+  const ctx = {
+    window: {
+      addEventListener: (ev, cb) => {
+        winListeners[ev] = winListeners[ev] || [];
+        winListeners[ev].push(cb);
+      }
+    },
+    document: {
+      getElementById: getEl,
+      documentElement: createMockElement101('html'),
+      createElement: (tag) => createMockElement101(tag)
+    },
+    getComputedStyle: () => ({ getPropertyValue: () => '' }),
+    Math,
+    Date,
+    Number,
+    Array,
+    Boolean
+  };
+  ctx.window.document = ctx.document;
+  vm.runInNewContext(editorCode, ctx);
+
+  const editor = new ctx.window.QuickCastEditor(api, () => {}, () => {});
+  await editor.loadRecording({ id: 'rec1', filePath: '/tmp/in.mp4', fileName: 'in.mp4', durationSec: 10, width: 1920, height: 1080, sizeBytes: 2048 });
+  assert.equal(editor.hasUnsavedEdits(), false);
+
+  // Enter crop mode and apply 1:1 aspect preset
+  await getEl('edToggleCropBtn').dispatchEvent('click');
+  assert.equal(editor.isCropping, true);
+  await getEl('cropAspectSeg').dispatchEvent({ type: 'click', target: { closest: () => aspectButtons[3] } });
+  assert.ok(editor.getExportCrop(), '1:1 crop on 16:9 video must produce non-null normalized crop');
+  assert.equal(editor.hasUnsavedEdits(), true);
+  assert.match(getEl('edCropReadout').textContent, /720×720/);
+
+  // Mutual exclusivity: entering blur-draw exits crop mode, and vice versa
+  await getEl('edToggleDrawBlurBtn').dispatchEvent('click');
+  assert.equal(editor.isDrawingBlur, true);
+  assert.equal(editor.isCropping, false);
+  await getEl('edToggleCropBtn').dispatchEvent('click');
+  assert.equal(editor.isCropping, true);
+  assert.equal(editor.isDrawingBlur, false);
+
+  // Export MP4 & GIF include crop
+  await getEl('edExportSharePointBtn').dispatchEvent('click');
+  assert.ok(exportedMp4Payload.crop, 'exportEdited must receive crop');
+  await getEl('edExportGifBtn').dispatchEvent('click');
+  assert.ok(exportedGifPayload.crop, 'exportGif must receive crop');
+
+  // Reset crop clears crop and unsaved state
+  await getEl('edResetCropBtn').dispatchEvent('click');
+  assert.equal(editor.getExportCrop(), null);
+  assert.equal(editor.hasUnsavedEdits(), false);
+
+  // beforeunload releases video handle (pause + removeAttribute('src') + load)
+  let pausedCalled = false;
+  let removedSrc = false;
+  let loadCalled = false;
+  const vid = getEl('editorVideo');
+  vid.pause = () => { pausedCalled = true; };
+  vid.removeAttribute = (k) => { if (k === 'src') removedSrc = true; };
+  vid.load = () => { loadCalled = true; };
+  assert.ok(winListeners.beforeunload && winListeners.beforeunload.length > 0, 'beforeunload listener must be registered');
+  winListeners.beforeunload.forEach((cb) => cb());
+  assert.equal(pausedCalled, true);
+  assert.equal(removedSrc, true);
+  assert.equal(loadCalled, true);
 });
