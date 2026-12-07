@@ -287,6 +287,10 @@ async function requestPermission() {
   return { ok: true };
 }
 
+async function resetScreenPermission() {
+  return { ok: true, reset: false };
+}
+
 const WIN32_PERMISSION_SETTINGS_URLS = {
   camera: 'ms-settings:privacy-webcam',
   microphone: 'ms-settings:privacy-microphone'
@@ -443,6 +447,7 @@ module.exports = {
   getEncoderArgs,
   checkPermissions,
   requestPermission,
+  resetScreenPermission,
   openPermissionSettings,
   getWindowInfo,
   startInputMonitor,

@@ -972,6 +972,11 @@ function setupIPC() {
     return checkAllPermissions();
   });
 
+  ipcMain.handle('permissions:resetScreen', async () => {
+    await platform.resetScreenPermission({ systemPreferences, desktopCapturer });
+    return checkAllPermissions();
+  });
+
   ipcMain.handle('permissions:openSettings', async (_, kind) => {
     await platform.openPermissionSettings(kind, { shell });
     return true;

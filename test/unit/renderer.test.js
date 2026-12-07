@@ -2135,3 +2135,148 @@ test('v1.2.4 Editor Crop Frame: mutual exclusivity with Blur, aspect presets, ex
   assert.equal(removedSrc, true);
   assert.equal(loadCalled, true);
 });
+
+test('v1.2.5 Permissions modal gating & Reset & Re-request flow across darwin and win32', async () => {
+  async function bootPermissionsScenario({ platform, firstRunCompleted, permissions }) {
+    const { windowObj, document, getEl } = createDomSandbox();
+    document.body = { dataset: {} };
+    getEl('permissionsModal').classList.add('hidden');
+    getEl('permWarningBanner').classList.add('hidden');
+    getEl('permScreenHelpBanner').classList.add('hidden');
+    getEl('permScreenResetBtn').classList.add('hidden');
+
+    let resetCalls = 0;
+    let openSettingsCalls = 0;
+    const isWin = platform === 'win32';
+    const api = {
+      getBootstrap: async () => ({
+        platform,
+        version: '1.2.5',
+        capabilities: {
+          needsPermissionsFlow: !isWin,
+          hasMenuBarToggle: !isWin,
+          fileManagerLabel: isWin ? 'Open folder' : 'Reveal in Finder',
+          hardwareEncoderLabel: isWin ? 'Auto (GPU if available)' : 'Auto (VideoToolbox)',
+          systemAudioHint: ''
+        },
+        settings: {
+          saveFolder: '/tmp/QC',
+          defaultQuality: '1080p',
+          fps: 30,
+          encoderMode: 'auto',
+          silenceThresholdSec: 1.5,
+          bubbleSize: 'M',
+          bubbleCorner: 'bottom-right',
+          menuBarIcon: false,
+          countdown: false,
+          computerAudioDefault: false,
+          firstRunCompleted,
+          hotkeys: {
+            startStop: 'CommandOrControl+Shift+R',
+            pauseResume: 'CommandOrControl+Shift+P',
+            chapterMarker: 'CommandOrControl+Shift+M',
+            toggleDraw: 'CommandOrControl+Shift+D'
+          },
+          lastUsed: { captureMode: 'screen', sourceId: 'screen:1', quality: '1080p' }
+        },
+        presets: [],
+        library: [],
+        permissions
+      }),
+      getPermissionsStatus: async () => permissions,
+      resetScreenPermission: async () => {
+        resetCalls += 1;
+        return permissions;
+      },
+      openPermissionSettings: async () => {
+        openSettingsCalls += 1;
+        return true;
+      },
+      checkSystemAudioSupport: async () => ({ nativeLoopbackSupported: true, mode: isWin ? 'wasapi' : 'sck' }),
+      getDisplays: async () => [],
+      getDesktopSources: async () => [],
+      updateSettings: async (p) => ({ saveFolder: '/tmp/QC', ...p }),
+      listLibrary: async () => [],
+      checkRecoverableRecordings: async () => [],
+      setRecordingState: async () => {},
+      onProgress: () => () => {},
+      onControlCommand: () => () => {},
+      onOpenSettings: () => () => {},
+      onOpenPermissions: () => () => {}
+    };
+
+    class StubRecorderEngine {
+      constructor() { this.state = 'idle'; this.onStateChange = () => {}; this.onElapsed = () => {}; this.onNotice = () => {}; this.onAudioWarning = () => {}; }
+    }
+    class StubEditor {
+      pause() {}
+      hasUnsavedEdits() { return false; }
+    }
+
+    const ctx = {
+      window: windowObj,
+      document,
+      navigator: { mediaDevices: { enumerateDevices: async () => [] } },
+      setTimeout,
+      clearTimeout,
+      setInterval,
+      clearInterval,
+      Date,
+      Math,
+      URL,
+      Blob,
+      console
+    };
+    windowObj.quickcast = api;
+    ctx.RecorderEngine = StubRecorderEngine;
+    ctx.QuickCastEditor = StubEditor;
+    windowObj.RecorderEngine = StubRecorderEngine;
+    windowObj.QuickCastEditor = StubEditor;
+
+    vm.runInNewContext(readRenderer('app.js'), ctx);
+    await windowObj.dispatchEvent('DOMContentLoaded');
+    return { getEl, getResetCalls: () => resetCalls, getOpenSettingsCalls: () => openSettingsCalls };
+  }
+
+  // 1. After first run on macOS, if Screen Recording is granted (even if optional Camera/Mic missing), modal stays hidden
+  const macScreenOk = await bootPermissionsScenario({
+    platform: 'darwin',
+    firstRunCompleted: true,
+    permissions: {
+      screen: { status: 'granted', granted: true, needsRelaunch: false },
+      camera: { status: 'denied', granted: false },
+      microphone: { status: 'denied', granted: false }
+    }
+  });
+  assert.equal(macScreenOk.getEl('permissionsModal').classList.contains('hidden'), true);
+  assert.equal(macScreenOk.getEl('permScreenResetBtn').classList.contains('hidden'), true);
+
+  // 2. On Windows, permissions modal never opens even on first run
+  const winFirstRun = await bootPermissionsScenario({
+    platform: 'win32',
+    firstRunCompleted: false,
+    permissions: {
+      screen: { status: 'granted', granted: true, needsRelaunch: false },
+      camera: { status: 'granted', granted: true },
+      microphone: { status: 'granted', granted: true }
+    }
+  });
+  assert.equal(winFirstRun.getEl('permissionsModal').classList.contains('hidden'), true);
+
+  // 3. On macOS with Screen Recording missing, Reset & Re-request is visible and calls resetScreenPermission + opens Settings
+  const macScreenMissing = await bootPermissionsScenario({
+    platform: 'darwin',
+    firstRunCompleted: true,
+    permissions: {
+      screen: { status: 'denied', granted: false, needsRelaunch: false },
+      camera: { status: 'granted', granted: true },
+      microphone: { status: 'granted', granted: true }
+    }
+  });
+  assert.equal(macScreenMissing.getEl('permissionsModal').classList.contains('hidden'), false);
+  assert.equal(macScreenMissing.getEl('permScreenResetBtn').classList.contains('hidden'), false);
+  await macScreenMissing.getEl('permScreenResetBtn').dispatchEvent('click');
+  assert.equal(macScreenMissing.getResetCalls(), 1);
+  assert.equal(macScreenMissing.getOpenSettingsCalls(), 1);
+  assert.equal(macScreenMissing.getEl('permScreenHelpBanner').classList.contains('hidden'), false);
+});

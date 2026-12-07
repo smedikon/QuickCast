@@ -14,6 +14,7 @@ const REQUIRED_METHODS = [
   'getEncoderArgs',
   'checkPermissions',
   'requestPermission',
+  'resetScreenPermission',
   'openPermissionSettings',
   'getWindowInfo',
   'startInputMonitor',

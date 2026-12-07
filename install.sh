@@ -142,6 +142,11 @@ fi
 hdiutil detach "$MOUNT_DIR" -quiet >/dev/null 2>&1 || true
 log "QuickCast $TAG_NAME installed at $DEST_APP."
 
+if [[ "${QUICKCAST_SKIP_TCC_RESET:-0}" != "1" ]] && /usr/bin/codesign -dv "$DEST_APP" 2>&1 | grep -q "Signature=adhoc"; then
+  log "Clearing stale macOS Screen Recording entry for ad-hoc build..."
+  /usr/bin/tccutil reset ScreenCapture com.quickcast.mac >/dev/null 2>&1 || true
+fi
+
 if [[ "${QUICKCAST_NO_OPEN:-0}" != "1" ]]; then
   log "Launching QuickCast..."
   open -a "$DEST_APP"

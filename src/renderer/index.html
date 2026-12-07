@@ -529,7 +529,7 @@
             <div style="font-weight:600;">Screen Recording <span id="permScreenBadge" class="perm-badge missing">Checking...</span></div>
             <div class="helper-text" style="margin-top:3px;">
               Granted in <strong>System Settings / Privacy &amp; Security / Screen &amp; System Audio Recording</strong>.
-              If QuickCast isn't listed automatically, click <strong>+</strong> to add <strong>QuickCast.app</strong> from Applications, then quit and reopen QuickCast.
+              If you just updated an ad-hoc build and macOS still blocks capture, click <strong>Reset &amp; Re-request</strong> instead of manually removing QuickCast in System Settings.
             </div>
           </div>
           <div class="row-inline">
@@ -567,8 +567,9 @@
 
       <div id="permScreenHelpBanner" class="info-banner hidden">
         <span>
-          In <strong>System Settings → Privacy &amp; Security → Screen &amp; System Audio Recording</strong>, toggle <strong>QuickCast</strong> on. If it isn't in the list, click <strong>+</strong> and select <strong>QuickCast.app</strong> from Applications, then return here.
+          In <strong>System Settings → Privacy &amp; Security → Screen &amp; System Audio Recording</strong>, toggle <strong>QuickCast</strong> on. If it isn't in the list (or is stuck from an older build), click <strong>Reset &amp; Re-request</strong> or click <strong>+</strong> to add <strong>QuickCast.app</strong>, then return here.
         </span>
+        <button id="permScreenResetBtn" class="btn-sm hidden" type="button">Reset &amp; Re-request</button>
       </div>
 
       <div id="relaunchBanner" class="info-banner amber hidden">
@@ -776,7 +777,7 @@
           <span id="setUpdateStatus" class="helper-text"></span>
         </div>
         <div class="row-inline modal-footer-end">
-          <span id="settingsVersionLabel" class="helper-text mono-readout">QuickCast v1.2.4</span>
+          <span id="settingsVersionLabel" class="helper-text mono-readout">QuickCast v1.2.5</span>
           <button id="setCloseBtn" class="btn-primary">Done</button>
         </div>
       </div>

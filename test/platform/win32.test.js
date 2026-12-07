@@ -39,6 +39,7 @@ test('win32: checkPermissions, requestPermission, openPermissionSettings, checkS
     assert.deepEqual(perms[k], { status: 'granted', granted: true, needsRelaunch: false });
   }
   assert.deepEqual(await win32.requestPermission('screen', {}), { ok: true });
+  assert.deepEqual(await win32.resetScreenPermission({}), { ok: true, reset: false });
   assert.deepEqual(await win32.openPermissionSettings('screen', {}), { ok: true });
 
   const audio = win32.checkSystemAudioSupport();

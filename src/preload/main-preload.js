@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('quickcast', {
   relaunchApp: () => ipcRenderer.invoke('app:relaunch'),
   getPermissionsStatus: () => ipcRenderer.invoke('permissions:check'),
   requestPermission: (kind) => ipcRenderer.invoke('permissions:request', kind),
+  resetScreenPermission: () => ipcRenderer.invoke('permissions:resetScreen'),
   openPermissionSettings: (kind) => ipcRenderer.invoke('permissions:openSettings', kind),
   markFirstRunComplete: () => ipcRenderer.invoke('app:markFirstRunComplete'),
   checkForUpdates: () => ipcRenderer.invoke('app:checkForUpdates'),

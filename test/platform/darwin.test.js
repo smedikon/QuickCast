@@ -155,3 +155,32 @@ test('darwin: requestPermission("screen") awaits async native TCC request before
   assert.equal(order[0], 'native-tcc');
   assert.deepEqual(order[1], ['desktopCapturer', ['screen', 'window']]);
 });
+
+test('darwin: resetScreenPermission runs tccutil reset ScreenCapture com.quickcast.mac and re-requests screen capture', async () => {
+  const execCalls = [];
+  let nativeCalled = false;
+  let desktopCalled = false;
+  const res = await darwin.resetScreenPermission({
+    execFileImpl: (cmd, args, opts, cb) => {
+      execCalls.push({ cmd, args, opts });
+      cb(null, '', '');
+    },
+    requestScreenCapture: async () => {
+      nativeCalled = true;
+      return false;
+    },
+    desktopCapturer: {
+      async getSources() {
+        desktopCalled = true;
+        return [];
+      }
+    },
+    settleMs: 0
+  });
+  assert.deepEqual(res, { ok: true, reset: true });
+  assert.equal(execCalls.length, 1);
+  assert.equal(execCalls[0].cmd, '/usr/bin/tccutil');
+  assert.deepEqual(execCalls[0].args, ['reset', 'ScreenCapture', 'com.quickcast.mac']);
+  assert.equal(nativeCalled, true);
+  assert.equal(desktopCalled, true);
+});

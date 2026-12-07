@@ -267,6 +267,20 @@ async function requestPermission(kind, ctx = {}) {
   return { ok: true };
 }
 
+async function resetScreenPermission(ctx = {}) {
+  const execFileImpl = typeof ctx.execFileImpl === 'function' ? ctx.execFileImpl : execFile;
+  await new Promise((resolve) => {
+    execFileImpl(
+      '/usr/bin/tccutil',
+      ['reset', 'ScreenCapture', 'com.quickcast.mac'],
+      { timeout: 4000 },
+      () => resolve()
+    );
+  });
+  await requestPermission('screen', ctx);
+  return { ok: true, reset: true };
+}
+
 async function openPermissionSettings(kind, ctx = {}) {
   const url = PERMISSION_SETTINGS_URLS[kind] || PERMISSION_SETTINGS_URLS.screen;
   if (ctx.shell && typeof ctx.shell.openExternal === 'function') {
@@ -362,6 +376,7 @@ module.exports = {
   getEncoderArgs,
   checkPermissions,
   requestPermission,
+  resetScreenPermission,
   openPermissionSettings,
   getWindowInfo,
   startInputMonitor,

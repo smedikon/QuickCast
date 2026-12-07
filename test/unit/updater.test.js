@@ -558,9 +558,9 @@ test('updater: macOS zip extraction, SHA-256 verification, and swap script gener
     fs.writeFileSync(elevHelper, updater.buildMacElevatedHelperScript());
     execFileSync('/bin/bash', ['-n', elevHelper]);
 
-    // Execute the real generated macOS swap script (with QC_SKIP_OPEN=1) against our mock target bundle
+    // Execute the real generated macOS swap script (with QC_SKIP_OPEN=1 and QC_SKIP_TCC_RESET=1) against our mock target bundle
     execFileSync('/bin/bash', spawns[0].args, {
-      env: { ...process.env, QC_SKIP_OPEN: '1' }
+      env: { ...process.env, QC_SKIP_OPEN: '1', QC_SKIP_TCC_RESET: '1' }
     });
     const updatedExeContent = fs.readFileSync(path.join(targetApp, 'Contents', 'MacOS', 'QuickCast'), 'utf8');
     assert.match(updatedExeContent, /v1\.2\.3/, 'Target QuickCast.app must be atomically replaced with v1.2.3');
@@ -598,7 +598,7 @@ test('updater: macOS zip extraction, SHA-256 verification, and swap script gener
       execFileSync(
         '/bin/bash',
         [rbScript, '999999', path.join(rbWorkDir, 'nonexistent.app'), targetApp, rbWorkDir],
-        { env: { ...process.env, QC_SKIP_OPEN: '1' }, stdio: 'pipe' }
+        { env: { ...process.env, QC_SKIP_OPEN: '1', QC_SKIP_TCC_RESET: '1' }, stdio: 'pipe' }
       );
     });
     const restoredExe = fs.readFileSync(path.join(targetApp, 'Contents', 'MacOS', 'QuickCast'), 'utf8');
@@ -607,4 +607,21 @@ test('updater: macOS zip extraction, SHA-256 verification, and swap script gener
   } finally {
     fs.rmSync(tmpBase, { recursive: true, force: true });
   }
+});
+
+test('updater: macOS swap scripts conditionally reset stale ad-hoc TCC ScreenCapture only when Signature=adhoc', () => {
+  const nonElev = updater.buildMacSwapScript({ elevated: false });
+  const elev = updater.buildMacSwapScript({ elevated: true });
+  const elevHelper = updater.buildMacElevatedHelperScript();
+
+  assert.match(nonElev, /codesign -dv "\$TARGET_APP"/);
+  assert.match(nonElev, /Signature=adhoc/);
+  assert.match(nonElev, /\/usr\/bin\/tccutil reset ScreenCapture com\.quickcast\.mac/);
+
+  assert.match(elev, /codesign -dv "\$TARGET_APP"/);
+  assert.match(elev, /Signature=adhoc/);
+  assert.match(elev, /\/usr\/bin\/tccutil reset ScreenCapture com\.quickcast\.mac/);
+
+  // Elevated helper runs as root; TCC reset must run as user in outer script, NOT inside root helper
+  assert.doesNotMatch(elevHelper, /tccutil/);
 });

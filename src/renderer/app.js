@@ -3,7 +3,7 @@
 
   let state = {
     platform: 'darwin',
-    version: '1.2.4',
+    version: '1.2.5',
     capabilities: {
       needsPermissionsFlow: true,
       hasMenuBarToggle: true,
@@ -139,6 +139,10 @@
     const helpBanner = document.getElementById('permScreenHelpBanner');
     if (helpBanner && perms.screen.granted) {
       helpBanner.classList.add('hidden');
+    }
+    const resetScreenBtn = document.getElementById('permScreenResetBtn');
+    if (resetScreenBtn) {
+      resetScreenBtn.classList.toggle('hidden', Boolean(perms.screen.granted));
     }
 
     const relaunchBanner = document.getElementById('relaunchBanner');
@@ -1564,6 +1568,31 @@
       }
     });
     document.getElementById('permScreenOpenBtn').addEventListener('click', () => api.openPermissionSettings('screen'));
+    const permScreenResetBtn = document.getElementById('permScreenResetBtn');
+    if (permScreenResetBtn) {
+      permScreenResetBtn.addEventListener('click', async () => {
+        if (screenRequestInFlight || typeof api.resetScreenPermission !== 'function') return;
+        screenRequestInFlight = true;
+        permScreenResetBtn.disabled = true;
+        try {
+          let perms = await api.resetScreenPermission();
+          if (!perms.screen.granted && !perms.screen.needsRelaunch) {
+            await probeScreenCaptureRegistration();
+            perms = await refreshPermissions();
+          } else {
+            renderPermissions(perms);
+          }
+          if (!perms.screen.granted && !perms.screen.needsRelaunch) {
+            await api.openPermissionSettings('screen');
+            const helpBanner = document.getElementById('permScreenHelpBanner');
+            if (helpBanner) helpBanner.classList.remove('hidden');
+          }
+        } finally {
+          screenRequestInFlight = false;
+          permScreenResetBtn.disabled = false;
+        }
+      });
+    }
     window.addEventListener('focus', () => {
       const modal = document.getElementById('permissionsModal');
       if (state.capabilities.needsPermissionsFlow && modal && !modal.classList.contains('hidden')) {
@@ -1941,7 +1970,7 @@
         } else {
           pendingUpdate = null;
           renderUpdateBanner(null);
-          status.textContent = `Up to date (v${(res && res.currentVersion) || state.version || '1.2.4'})`;
+          status.textContent = `Up to date (v${(res && res.currentVersion) || state.version || '1.2.5'})`;
           showToast('You are running the latest version.');
         }
       } catch (err) {
@@ -2113,7 +2142,7 @@
   async function init() {
     const boot = await api.getBootstrap();
     state.platform = boot.platform || 'darwin';
-    state.version = boot.version || '1.2.4';
+    state.version = boot.version || '1.2.5';
     state.capabilities = Object.assign(
       {
         needsPermissionsFlow: state.platform === 'darwin',
@@ -2144,12 +2173,9 @@
     await populateMediaDevices();
     await refreshSources();
 
-    const permsMissing =
-      !boot.permissions.screen.granted ||
-      !boot.permissions.camera.granted ||
-      !boot.permissions.microphone.granted;
+    const screenMissing = !boot.permissions.screen.granted;
 
-    if (state.capabilities.needsPermissionsFlow && (!boot.settings.firstRunCompleted || permsMissing)) {
+    if (state.capabilities.needsPermissionsFlow && (!boot.settings.firstRunCompleted || screenMissing)) {
       document.getElementById('permissionsModal').classList.remove('hidden');
     }
 

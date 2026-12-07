@@ -19,7 +19,7 @@ test('v1.2.3 Parity 1: store & backend hotkeys include toggleDraw and settings d
 
     if (fs.existsSync(backendHelpersPath)) {
       const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-      assert.equal(pkg.version, '1.2.4');
+      assert.equal(pkg.version, '1.2.5');
       assert.equal(store.DEFAULT_HOTKEYS.toggleDraw, 'CommandOrControl+Shift+D');
       assert.equal(def.hotkeys.toggleDraw, 'CommandOrControl+Shift+D');
       assert.equal(def.silenceThresholdSec, 1.5);
@@ -87,7 +87,7 @@ test('v1.2.1 Parity 3: Home welcome banner, live filename preview, Editor Set In
   for (const id of requiredIds) {
     assert.match(indexHtml, new RegExp(`id="${id}"`), `index.html must contain #${id}`);
   }
-  assert.match(indexHtml, /QuickCast v1\.2\.4/);
+  assert.match(indexHtml, /QuickCast v1\.2\.5/);
   assert.match(indexHtml, /connect-src 'none'/);
   assert.match(indexHtml, /data-hotkey-display="pauseResume"/);
   assert.match(indexHtml, /data-hotkey-display="chapterMarker"/);
@@ -108,7 +108,7 @@ test('v1.2.1 Parity 4: DESIGN.md present and zero literal hex colors outside tok
   assert.match(stylesCss, /\.ruled-list\s*\{[^}]*flex-shrink:\s*0/);
 });
 
-test('v1.2.4 Parity 5: Workbench region inputs, Editor crop UI IDs, and strict CSP', () => {
+test('v1.2.5 Parity 5: Workbench region inputs, Editor crop UI IDs, and strict CSP', () => {
   const indexHtml = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'index.html'), 'utf8');
   const requiredIds = [
     'regionSummaryRow',

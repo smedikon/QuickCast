@@ -435,6 +435,9 @@ fi
 
 if /usr/bin/ditto "$STAGED_APP" "$TARGET_APP"; then
   /usr/bin/xattr -dr com.apple.quarantine "$TARGET_APP" 2>/dev/null || true
+  if [ "\${QC_SKIP_TCC_RESET:-0}" != "1" ] && /usr/bin/codesign -dv "$TARGET_APP" 2>&1 | /usr/bin/grep -q "Signature=adhoc"; then
+    /usr/bin/tccutil reset ScreenCapture com.quickcast.mac >/dev/null 2>&1 || true
+  fi
   rm -rf "$BACKUP_APP" 2>/dev/null || true
 else
   if [ -d "$BACKUP_APP" ]; then
@@ -480,6 +483,11 @@ end run
 APPLESCRIPT
 
 STATUS=$?
+if [ "$STATUS" -eq 0 ] && [ -d "$TARGET_APP" ] && [ "\${QC_SKIP_TCC_RESET:-0}" != "1" ]; then
+  if /usr/bin/codesign -dv "$TARGET_APP" 2>&1 | /usr/bin/grep -q "Signature=adhoc"; then
+    /usr/bin/tccutil reset ScreenCapture com.quickcast.mac >/dev/null 2>&1 || true
+  fi
+fi
 rm -rf "$WORK_DIR" 2>/dev/null || true
 if [ "\${QC_SKIP_OPEN:-0}" != "1" ] && [ -d "$TARGET_APP" ]; then
   /usr/bin/open -n "$TARGET_APP"
@@ -671,7 +679,7 @@ function launchWindowsUpdateAndRelaunch({
 
 async function downloadAndInstallUpdate({
   updateInfo,
-  currentVersion = '1.2.4',
+  currentVersion = '1.2.5',
   repo = 'smedikon/QuickCast',
   requireChecksum = true,
   platform = process.platform,
