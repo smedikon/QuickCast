@@ -1,4 +1,4 @@
-# QuickCast — User & Architecture Guide (`v1.2.3`)
+# QuickCast — User & Architecture Guide (`v1.2.4`)
 
 > **100% Local, Zero-Network Screen & Camera Recorder for macOS 13+ & Windows 10/11**  
 > Universal macOS (`Apple silicon` + `Intel`) & Windows `x64` · 30 fps & 60 fps · Hardware Encoding (`VideoToolbox` / `NVENC·QSV·AMF`) · Non-destructive MP4 & GIF Editor  
@@ -10,7 +10,7 @@
 1. [Visual Interface Tour](#1-visual-interface-tour)
 2. [Local Capture & Editing Pipeline](#2-local-capture--editing-pipeline)
 3. [Installation & Platform Setup](#3-installation--platform-setup)
-4. [v1.2.3 Feature Reference](#4-v123-feature-reference)
+4. [v1.2.4 Feature Reference](#4-v124-feature-reference)
 5. [5 Practical Workflows](#5-5-practical-workflows)
 6. [Quick Reference & Output Specs](#6-quick-reference--output-specs)
 7. [Keyboard Shortcuts & Troubleshooting](#7-keyboard-shortcuts--troubleshooting)
@@ -74,12 +74,12 @@ Everything runs locally on your machine—no external cloud servers, no telemetr
 
 ## 3. Installation & Platform Setup
 
-### 1-Click Direct Downloads (`v1.2.3`)
+### 1-Click Direct Downloads (`v1.2.4`)
 
-- **macOS Universal `.dmg`**: [`QuickCast-1.2.3-universal.dmg`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.3-universal.dmg)
-- **macOS Universal `.zip`**: [`QuickCast-1.2.3-universal.zip`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.3-universal.zip)
-- **Windows Setup `.exe` (NSIS per-user)**: [`QuickCast-Setup-1.2.3.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.3.exe)
-- **Windows Portable `.exe`**: [`QuickCast-Portable-1.2.3.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.2.3.exe)
+- **macOS Universal `.dmg`**: [`QuickCast-1.2.4-universal.dmg`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.4-universal.dmg)
+- **macOS Universal `.zip`**: [`QuickCast-1.2.4-universal.zip`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-1.2.4-universal.zip)
+- **Windows Setup `.exe` (NSIS per-user)**: [`QuickCast-Setup-1.2.4.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.4.exe)
+- **Windows Portable `.exe`**: [`QuickCast-Portable-1.2.4.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-1.2.4.exe)
 
 ### macOS: Homebrew, Shell Script & Permissions
 
@@ -105,7 +105,7 @@ curl -fsSL https://raw.githubusercontent.com/smedikon/QuickCast/main/install.sh 
 ### Windows: PowerShell, SmartScreen & WASAPI Audio
 
 ```powershell
-curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.3.exe; .\QuickCast-Setup-1.2.3.exe
+curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-1.2.4.exe; .\QuickCast-Setup-1.2.4.exe
 ```
 
 - **SmartScreen**: Unsigned open-source builds may trigger Windows SmartScreen on first launch; click **More info → Run anyway** or verify checksums against `SHA256SUMS.txt`.
@@ -113,13 +113,15 @@ curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/Quic
 
 ---
 
-## 4. v1.2.3 Feature Reference
+## 4. v1.2.4 Feature Reference
 
+- **Windows Clean-Exit & Zombie-Relaunch Fix**: Closing QuickCast destroys all auxiliary windows, stops input monitors, aborts active exports/updates, kills active FFmpeg child processes, releases `<video>` handles on `beforeunload`, and restores/recreates the main window on relaunch.
+- **Two-Phase Editable Capture Region Selector**: Dragging enters **Adjust Mode** (never auto-confirms) with 8 resize handles, drag-to-move, keyboard nudge (`Arrow` 1px / `Shift+Arrow` 10px), floating Region HUD with editable `X, Y, W, H` inputs, aspect presets (`Free`, `16:9`, `4:3`, `1:1`), fixed resolution presets (`1280x720`, `1920x1080`), inline `X, Y, W, H` inputs on the Main Workbench, per-display region memory, and DPI-safe region cropping.
+- **Non-Destructive Editor Video Crop (MP4 + GIF)**: Toggle **Crop frame** in the Editor to drag/resize an interactive 8-handle crop frame with aspect presets (`Original`, `16:9`, `4:3`, `1:1`) and live pixel readout across both MP4 and GIF exports, keeping timed blur regions aligned in source coordinates.
 - **Direct In-App Updates (macOS & Windows)**: Open **Settings → Check for updates** and click **Download & Update** to download, verify SHA-256 checksums, install, and relaunch directly.
 - **Native In-Process macOS TCC Registration**: Clicking **Request** for Screen Recording invokes `CGRequestScreenCaptureAccess()` and `ScreenCaptureKit` directly inside `QuickCast.app` (`quickcast-tcc.node`) so QuickCast appears automatically in **System Settings → Privacy & Security → Screen & System Audio Recording**.
 
 - **Unified Cross-Platform Architecture**: Shared Electron capture, compositor, editor, and FFmpeg pipeline with OS-native bridges (`quickcast-mac-helper` / `NSPasteboard` / `VideoToolbox` on macOS; `WASAPI` / `FileDropList` / `NVENC·QSV·AMF` on Windows).
-- **Custom Region Capture**: Select **Region** in the capture source picker to drag-select any screen area with live `W x H` dimensions (`Esc` to cancel, `Enter` or mouse release to confirm).
 - **Live Pre-Recording Camera Bubble Preview**: Toggle **Camera** ON on the home deck to preview and position the circular camera bubble before recording starts.
 - **60 fps Hardware Encoding**: Toggle **30 fps** or **60 fps** on the home deck, with **Auto** hardware encoding and automatic CPU fallback.
 - **On-Screen Annotations While Recording**: Click **Draw** on the floating control bar (or press `⌘⇧D` / `Ctrl+Shift+D`) to annotate live with **Pen**, **Arrow**, **Box**, or **Laser Fade**, **Undo**, **Clear**, and `Esc` click-through.
@@ -160,16 +162,16 @@ curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/Quic
 
 ## 6. Quick Reference & Output Specs
 
-| Capability | QuickCast v1.2.3 Specification |
+| Capability | QuickCast v1.2.4 Specification |
 | :--- | :--- |
 | **Supported OS** | macOS 13+ (Universal Apple silicon + Intel) · Windows 10 / 11 (x64) |
 | **Output Format** | MP4 (H.264 + AAC 48 kHz, `30 fps` or `60 fps`, fast-start web playback) |
 | **Hardware Encoder** | Apple VideoToolbox (macOS) · NVIDIA NVENC / Intel QSV / AMD AMF (Windows) + CPU fallback |
-| **Capture Modes** | Full Display, App Window, Custom Region (`W x H` drag-select) |
+| **Capture Modes** | Full Display, App Window, Two-Phase Editable Region (`Adjust Mode`, 8 handles, presets, inline `X/Y/W/H`, per-display memory) |
 | **Live Annotations** | Pen, Arrow, Box, Laser Fade, Undo, Clear, `Esc` click-through toggle |
 | **Case ID + Sidecar** | `<ID> - QuickCast YYYY-MM-DD HHmm.mp4` + `.txt` |
 | **Default Save Folder** | `~/Movies/QuickCast` (macOS) · `Videos\QuickCast` (Windows), auto-synced |
-| **Editor Capabilities** | Waveform, Hover Timecode, Trim, Cuts, Auto-Trim Pauses, Interactive Move/Resize Blur, Chapters, GIF, Import/Drop MP4, Unsaved-Edits Guard |
+| **Editor Capabilities** | Waveform, Hover Timecode, Trim, Cuts, Auto-Trim Pauses, Video Crop (MP4 + GIF), Interactive Move/Resize Blur, Chapters, Import/Drop MP4, Unsaved-Edits Guard |
 
 ---
 

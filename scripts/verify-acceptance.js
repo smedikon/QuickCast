@@ -371,6 +371,23 @@ async function main() {
   assert(recProbe.durationSec > 20 && recProbe.videoCodec === 'h264');
   console.log(`[PASS] 8. Crash recovery finalized partial WebM into ${recProbe.durationSec.toFixed(1)}s MP4`);
 
+  // 9. Non-destructive Editor MP4 crop dimensions
+  const croppedMp4 = path.join(workDir, 'cropped.mp4');
+  await ffmpegService.exportEditedVideo({
+    inputPath: checkerMp4,
+    outputPath: croppedMp4,
+    trimStart: 0,
+    trimEnd: 5,
+    cuts: [],
+    blurs: [],
+    chapters: [],
+    crop: { x: 0.25, y: 0.25, width: 0.5, height: 0.5 }
+  });
+  const cropProbe = await ffmpegService.probeMedia(croppedMp4);
+  assert.strictEqual(cropProbe.width, 320, `Expected cropped width 320, got ${cropProbe.width}`);
+  assert.strictEqual(cropProbe.height, 180, `Expected cropped height 180, got ${cropProbe.height}`);
+  console.log(`[PASS] 9. Editor MP4 crop verified: ${cropProbe.width}x${cropProbe.height}`);
+
   fs.rmSync(workDir, { recursive: true, force: true });
   console.log('=== ALL ACCEPTANCE TESTS PASSED ===');
 }

@@ -318,7 +318,7 @@ async function checkForUpdates({
     const resp = await fetchImpl(apiUrl, {
       headers: {
         Accept: 'application/vnd.github+json',
-        'User-Agent': `QuickCast/${currentVersion || '1.2.3'}`
+        'User-Agent': `QuickCast/${currentVersion || '1.2.4'}`
       },
       signal: controller.signal
     });

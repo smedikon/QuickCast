@@ -3,7 +3,7 @@
 
   let state = {
     platform: 'darwin',
-    version: '1.2.3',
+    version: '1.2.4',
     capabilities: {
       needsPermissionsFlow: true,
       hasMenuBarToggle: true,
@@ -1941,7 +1941,7 @@
         } else {
           pendingUpdate = null;
           renderUpdateBanner(null);
-          status.textContent = `Up to date (v${(res && res.currentVersion) || state.version || '1.2.3'})`;
+          status.textContent = `Up to date (v${(res && res.currentVersion) || state.version || '1.2.4'})`;
           showToast('You are running the latest version.');
         }
       } catch (err) {
@@ -2113,7 +2113,7 @@
   async function init() {
     const boot = await api.getBootstrap();
     state.platform = boot.platform || 'darwin';
-    state.version = boot.version || '1.2.3';
+    state.version = boot.version || '1.2.4';
     state.capabilities = Object.assign(
       {
         needsPermissionsFlow: state.platform === 'darwin',

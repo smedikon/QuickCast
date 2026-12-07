@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 1000 500" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="qc-arch-title qc-arch-desc" id="architecture-dark-root">
-        <title id="qc-arch-title">QuickCast v1.2.3 Unified Local Architecture</title>
+        <title id="qc-arch-title">QuickCast v1.2.4 Unified Local Architecture</title>
         <desc id="qc-arch-desc">Three-tier offline Electron architecture connecting macOS (ScreenCaptureKit, Swift helper, NSPasteboard, VideoToolbox) and Windows (WASAPI loopback, PowerShell FileDropList, NVENC/QSV/AMF) to a 30/60fps compositor, crash-safe WebM chunk writer, bundled FFmpeg engine, and local MP4 store.</desc>
         <defs>
       <style>#architecture-dark-root { --color-paper:   #0F1115;
