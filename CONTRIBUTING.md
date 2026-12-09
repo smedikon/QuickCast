@@ -52,6 +52,10 @@ npm run dist
 2. `.github/workflows/release.yml` runs parallel `build-macos` and `build-windows` jobs, publishes `QuickCast-<version>-universal.dmg`, `QuickCast-<version>-universal.zip`, `QuickCast-Setup-<version>.exe`, `QuickCast-Portable-<version>.exe`, and a combined `SHA256SUMS.txt` to the GitHub Release.
 3. Adding an optional `HOMEBREW_TAP_TOKEN` repository secret (with repo write access to `smedikon/homebrew-tap` (installed via `brew tap smedikon/tap`)) lets the workflow auto-update the Homebrew cask as well.
 
+## Code Graph (Graphify)
+
+`graphify-out/graph.json` and `graphify-out/GRAPH_REPORT.md` are a committed [Graphify](https://github.com/safishamsi/graphify) map of the codebase (built locally, nothing uploaded). Use them to answer structural questions (`graphify query "..."`, `graphify callers NAME`, `graphify path A B`). After changing code, refresh with `graphify update .` and commit both files. Other `graphify-out/` files (`graph.html`, `cache/`, `manifest.json`, `cost.json`) are local-only and ignored.
+
 ## UI & Design System Rules
 
 - All styles consume tokens from `src/renderer/tokens.css` as documented in `DESIGN.md`.
