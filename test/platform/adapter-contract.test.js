@@ -18,6 +18,7 @@ const REQUIRED_METHODS = [
   'openPermissionSettings',
   'getWindowInfo',
   'startInputMonitor',
+  'getClickContext',
   'applyCaptureExclusion',
   'checkSystemAudioSupport'
 ];

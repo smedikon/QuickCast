@@ -118,6 +118,28 @@ test('darwin: checkPermissions derives preflightOk from systemPreferences withou
   assert.equal(report.screen.granted, false);
 });
 
+test('darwin: getClickContext returns normalized context shape and falls back safely', async () => {
+  const ctx = await darwin.getClickContext(100, 200, {
+    runHelper: async () => ({
+      appName: 'Google Chrome',
+      windowTitle: 'Settings',
+      ownerPid: 4321,
+      elementLabel: 'Sign In',
+      isPasswordField: false,
+      fieldBounds: { x: 90, y: 180, width: 120, height: 32 }
+    })
+  });
+  assert.equal(ctx.appName, 'Google Chrome');
+  assert.equal(ctx.elementLabel, 'Sign In');
+  assert.equal(ctx.isPasswordField, false);
+
+  const fallback = await darwin.getClickContext(100, 200, {
+    runHelper: async () => { throw new Error('timeout'); }
+  });
+  assert.equal(fallback.elementLabel, null);
+  assert.equal(fallback.isPasswordField, false);
+});
+
 test('darwin: native quickcast-tcc.node addon resolves and exports in-process TCC APIs with clean install_name', (t) => {
   if (process.platform !== 'darwin') {
     t.skip('macOS native TCC addon test runs on darwin');

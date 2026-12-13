@@ -192,3 +192,33 @@ test('win32: getWindowInfo converts DWM physical bounds to logical DIPs and surf
   });
   assert.deepEqual(fallback, { exists: true, title: 'Fallback Window' });
 });
+
+test('win32: C# helper supports --dpi-aware=1, --click-context, and UIA password detection, and getClickContext converts DIPs', async () => {
+  assert.ok(win32.CSHARP_HELPER_SOURCE.includes('--dpi-aware=1'));
+  assert.ok(win32.CSHARP_HELPER_SOURCE.includes('--click-context'));
+  assert.ok(win32.CSHARP_HELPER_SOURCE.includes('HAS_UIA'));
+
+  const ctx = await win32.getClickContext(300, 450, {
+    runClickContextHelper: async () => ({
+      appName: 'msedge',
+      windowTitle: 'Login',
+      ownerPid: 555,
+      elementLabel: 'Password',
+      isPasswordField: true,
+      fieldBounds: { physX: 150, physY: 300, physWidth: 300, physHeight: 45 }
+    }),
+    screen: {
+      screenToDipRect: (_, r) => ({
+        x: Math.round(r.x / 1.5),
+        y: Math.round(r.y / 1.5),
+        width: Math.round(r.width / 1.5),
+        height: Math.round(r.height / 1.5)
+      })
+    }
+  });
+  assert.equal(ctx.appName, 'msedge');
+  assert.equal(ctx.isPasswordField, true);
+  assert.deepEqual(ctx.fieldBounds, { x: 100, y: 200, width: 200, height: 30 });
+  assert.match(win32.CSHARP_HELPER_SOURCE, /WindowFromPoint\(new POINT \{ X = x, Y = y \}\)/);
+  assert.match(win32.CSHARP_HELPER_SOURCE, /GetAncestor\(target, GA_ROOT\)/);
+});

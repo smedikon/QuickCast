@@ -14,8 +14,10 @@ const {
   Menu,
   Tray,
   nativeImage,
-  session
+  session,
+  safeStorage
 } = require('electron');
+const { pathToFileURL } = require('url');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -39,6 +41,26 @@ const {
   checkForUpdates
 } = require('./backend-helpers');
 const { downloadAndInstallUpdate, isTrustedRepoPageUrl } = require('./updater');
+const guideEntitlements = require('./guide/entitlements');
+const { GuideStore } = require('./guide/guide-store');
+const { SecretStore } = require('./guide/secret-store');
+const { NativeCaptureSource } = require('./guide/capture-source');
+const { GuideCaptureSession, rerenderStepImage } = require('./guide/capture-session');
+const { NullTranscriptionProvider } = require('./guide/transcription-provider');
+const { bgraToRgba } = require('./guide/image-ops');
+const { LocalSmartStepsProvider } = require('./guide/route-local');
+const { validateSmartResult, applySmartResultToGuide } = require('./guide/smart-schema');
+const { exportPromptBundle, previewPromptImport, applyPromptImport } = require('./guide/route-prompt');
+const { PROVIDER_CATALOG, isTrustedProviderKeyUrl } = require('./guide/ai-providers');
+const { ApiSmartStepsProvider, testProviderKey } = require('./guide/route-api');
+const {
+  buildGuideExportBaseName,
+  exportGuideHtml,
+  exportGuidePdf,
+  exportGuideMarkdownZip,
+  buildSkillMetadataDefaults,
+  exportGuideSkillMd
+} = require('./guide/exporters');
 
 // Single-instance lock (prevents duplicate instances on Windows/macOS)
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
@@ -60,6 +82,9 @@ if (process.platform === 'darwin') {
 }
 
 let store = null;
+let guideStore = null;
+let secretStore = null;
+let activeGuideSession = null;
 let mainWindow = null;
 let bubbleWindow = null;
 let controlBarWindow = null;
@@ -160,8 +185,34 @@ function destroyAuxiliaryWindows() {
 }
 
 function sendRecordingCommand(action) {
-  if (action === 'toggle-record' && !lifecycleGuard.canToggleRecord()) {
+  if (action === 'toggle-guide') {
+    if (activeGuideSession && activeGuideSession.state !== 'idle') {
+      stopGuideSessionAndNotify().catch(() => {});
+      return true;
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('recording:command', { action: 'toggle-guide' });
+      return true;
+    }
     return false;
+  }
+  if (activeGuideSession && activeGuideSession.state !== 'idle') {
+    if (action === 'toggle-pause') {
+      activeGuideSession.togglePause();
+      return true;
+    }
+    if (action === 'stop') {
+      stopGuideSessionAndNotify().catch(() => {});
+      return true;
+    }
+  }
+  if (action === 'toggle-record') {
+    if (activeGuideSession && activeGuideSession.state !== 'idle') {
+      return false;
+    }
+    if (!lifecycleGuard.canToggleRecord()) {
+      return false;
+    }
   }
   if (action === 'toggle-draw') {
     if (recordingState.status === 'recording' || recordingState.status === 'paused') {
@@ -563,9 +614,9 @@ function hideBubbleWindow() {
   }
 }
 
-function createOrShowControlBar(targetDisplay = null) {
+function createOrShowControlBar(targetDisplay = null, customWidth = null) {
   const disp = targetDisplay || activeTargetDisplay || screen.getPrimaryDisplay();
-  const bounds = computeControlBarBounds(disp, CONTROL_BAR_WIDTH_COLLAPSED, 54);
+  const bounds = computeControlBarBounds(disp, customWidth || CONTROL_BAR_WIDTH_COLLAPSED, 54);
 
   if (!controlBarWindow || controlBarWindow.isDestroyed()) {
     controlBarWindow = new BrowserWindow({
@@ -591,14 +642,20 @@ function createOrShowControlBar(targetDisplay = null) {
     controlBarWindow.loadFile(path.join(__dirname, '..', 'renderer', 'controlbar.html'));
     controlBarWindow.once('ready-to-show', () => {
       if (controlBarWindow && !controlBarWindow.isDestroyed()) {
-        controlBarWindow.webContents.send('controlbar:state', recordingState);
+        const payload = (activeGuideSession && activeGuideSession.state !== 'idle')
+          ? activeGuideSession.getStatePayload()
+          : recordingState;
+        controlBarWindow.webContents.send('controlbar:state', payload);
         controlBarWindow.showInactive();
       }
     });
   } else {
     controlBarWindow.setBounds(bounds);
     platform.applyCaptureExclusion(controlBarWindow, true);
-    controlBarWindow.webContents.send('controlbar:state', recordingState);
+    const payload = (activeGuideSession && activeGuideSession.state !== 'idle')
+      ? activeGuideSession.getStatePayload()
+      : recordingState;
+    controlBarWindow.webContents.send('controlbar:state', payload);
     controlBarWindow.showInactive();
   }
 }
@@ -1692,6 +1749,9 @@ function setupIPC() {
   });
 
   ipcMain.handle('recording:prepareUI', async (_, opts = {}) => {
+    if (activeGuideSession && activeGuideSession.state !== 'idle') {
+      throw new Error('Stop the active Guide capture session before starting a video recording.');
+    }
     if (lifecycleGuard.getStatus() === 'finalizing') {
       throw new Error('Recording is currently finalizing.');
     }
@@ -2114,6 +2174,16 @@ function setupIPC() {
   });
 
   ipcMain.on('controlbar:action', (_, action) => {
+    if (activeGuideSession && activeGuideSession.state !== 'idle') {
+      if (action === 'toggle-pause') {
+        activeGuideSession.togglePause();
+        return;
+      }
+      if (action === 'stop') {
+        stopGuideSessionAndNotify().catch(() => {});
+        return;
+      }
+    }
     if (action === 'toggleDraw') {
       setAnnotatorDrawMode(!annotatorState.drawing);
       return;
@@ -2363,6 +2433,463 @@ function setupIPC() {
     }
     return { cancelled: false };
   });
+
+  function ensureGuideStores() {
+    if (!guideStore) guideStore = new GuideStore(app.getPath('userData'));
+    if (!secretStore) secretStore = new SecretStore(app.getPath('userData'), safeStorage);
+    return { guideStore, secretStore };
+  }
+
+  function assertGuideAllowed() {
+    if (!guideEntitlements.canUseGuideMode()) {
+      throw new Error('Guide Mode is unavailable.');
+    }
+  }
+
+  function getGuideOverlayBounds() {
+    const rects = [];
+    for (const win of [controlBarWindow, bubbleWindow, countdownWindow, annotatorWindow]) {
+      if (win && !win.isDestroyed() && win.isVisible()) {
+        rects.push(win.getBounds());
+      }
+    }
+    for (const win of captureOutlineWindows.values()) {
+      if (win && !win.isDestroyed() && win.isVisible()) rects.push(win.getBounds());
+    }
+    for (const win of regionSelectorWindows.values()) {
+      if (win && !win.isDestroyed() && win.isVisible()) rects.push(win.getBounds());
+    }
+    return rects;
+  }
+
+  async function captureDisplayRgbaFromElectron(disp) {
+    const sf = (disp && disp.scaleFactor) || 1;
+    const w = Math.max(1, Math.round(((disp && disp.bounds && disp.bounds.width) || 1280) * sf));
+    const h = Math.max(1, Math.round(((disp && disp.bounds && disp.bounds.height) || 800) * sf));
+    const sources = await desktopCapturer.getSources({
+      types: ['screen'],
+      thumbnailSize: { width: w, height: h }
+    });
+    const match = sources.find((s) => String(s.display_id) === String(disp && disp.id)) || sources[0];
+    if (!match || !match.thumbnail || match.thumbnail.isEmpty()) return null;
+    const size = match.thumbnail.getSize();
+    const bgra = match.thumbnail.toBitmap();
+    return { width: size.width, height: size.height, data: bgraToRgba(bgra) };
+  }
+
+  async function renderHtmlToPdfBuffer(html) {
+    const win = new BrowserWindow({
+      show: false,
+      width: 900,
+      height: 1100,
+      webPreferences: {
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        javascript: false
+      }
+    });
+    try {
+      await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+      return await win.webContents.printToPDF({
+        printBackground: true,
+        pageSize: 'A4',
+        margins: { top: 0.55, bottom: 0.55, left: 0.55, right: 0.55 }
+      });
+    } finally {
+      if (!win.isDestroyed()) win.destroy();
+    }
+  }
+
+  ipcMain.handle('guide:list', (_, query) => {
+    assertGuideAllowed();
+    return ensureGuideStores().guideStore.listGuides(query || '');
+  });
+
+  ipcMain.handle('guide:get', (_, guideId) => {
+    assertGuideAllowed();
+    return ensureGuideStores().guideStore.getGuide(guideId);
+  });
+
+  ipcMain.handle('guide:update', (_, { guideId, patch }) => {
+    assertGuideAllowed();
+    const safePatch = patch && typeof patch === 'object' ? { ...patch } : {};
+    delete safePatch.rawSteps;
+    delete safePatch.id;
+    delete safePatch.schemaVersion;
+    delete safePatch.createdAt;
+    return ensureGuideStores().guideStore.updateGuide(guideId, safePatch);
+  });
+
+  ipcMain.handle('guide:rename', (_, { guideId, title }) => {
+    assertGuideAllowed();
+    return ensureGuideStores().guideStore.renameGuide(guideId, title);
+  });
+
+  ipcMain.handle('guide:duplicate', (_, guideId) => {
+    assertGuideAllowed();
+    return ensureGuideStores().guideStore.duplicateGuide(guideId);
+  });
+
+  ipcMain.handle('guide:delete', (_, guideId) => {
+    assertGuideAllowed();
+    return ensureGuideStores().guideStore.deleteGuide(guideId);
+  });
+
+  ipcMain.handle('guide:listAssets', (_, guideId) => {
+    assertGuideAllowed();
+    return ensureGuideStores().guideStore.listAssetFiles(guideId);
+  });
+
+  ipcMain.handle('guide:resolveAssetUrl', (_, { guideId, relPath }) => {
+    assertGuideAllowed();
+    if (!relPath) return '';
+    const abs = ensureGuideStores().guideStore.resolveAssetPath(guideId, relPath);
+    return pathToFileURL(abs).href;
+  });
+
+  ipcMain.handle('guide:startCapture', (_, opts = {}) => {
+    assertGuideAllowed();
+    if (lifecycleGuard.getStatus() !== 'idle') {
+      throw new Error('Stop the active video recording before starting Guide Mode.');
+    }
+    if (activeGuideSession && activeGuideSession.state !== 'idle') {
+      throw new Error('A Guide capture session is already active.');
+    }
+    const { guideStore: gs } = ensureGuideStores();
+    const captureSource = new NativeCaptureSource({
+      platform,
+      systemPreferences,
+      userDataDir: app.getPath('userData'),
+      screen
+    });
+
+    activeGuideSession = new GuideCaptureSession({
+      guideStore: gs,
+      captureSource,
+      getClickContext: (x, y) => platform.getClickContext(x, y, {
+        userDataDir: app.getPath('userData'),
+        screen
+      }),
+      getDisplayForPoint: (x, y) => screen.getDisplayNearestPoint({ x: Math.round(x), y: Math.round(y) }),
+      captureDisplayRgba: captureDisplayRgbaFromElectron,
+      getOverlayBounds: getGuideOverlayBounds,
+      ownPid: process.pid,
+      onStateChange: (payload) => {
+        if (controlBarWindow && !controlBarWindow.isDestroyed()) {
+          controlBarWindow.webContents.send('controlbar:state', payload);
+        }
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('guide:captureState', payload);
+        }
+      },
+      onWarning: (msg) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('guide:captureState', {
+            ...(activeGuideSession ? activeGuideSession.getStatePayload() : {}),
+            warning: msg
+          });
+        }
+      }
+    });
+
+    const guide = activeGuideSession.start({
+      title: opts.title || 'New Guide',
+      caseId: opts.caseId || ''
+    });
+    createOrShowControlBar(screen.getPrimaryDisplay(), 360);
+    if (controlBarWindow && !controlBarWindow.isDestroyed()) {
+      controlBarWindow.webContents.send('controlbar:state', activeGuideSession.getStatePayload());
+    }
+    return guide;
+  });
+
+  ipcMain.handle('guide:pauseCapture', () => {
+    if (!activeGuideSession || activeGuideSession.state === 'idle') return null;
+    activeGuideSession.togglePause();
+    return activeGuideSession.getStatePayload();
+  });
+
+  ipcMain.handle('guide:stopCapture', async () => {
+    return stopGuideSessionAndNotify();
+  });
+
+  ipcMain.handle('guide:saveNarration', async (_, { guideId, uint8Array }) => {
+    assertGuideAllowed();
+    if (!uint8Array || !uint8Array.length) {
+      throw new Error('No narration audio provided.');
+    }
+    const gs = ensureGuideStores().guideStore;
+    const rel = 'assets/narration.webm';
+    const abs = gs.resolveAssetPath(guideId, rel);
+    fs.writeFileSync(abs, Buffer.from(uint8Array));
+    const transcript = await new NullTranscriptionProvider().transcribe(abs);
+    const patch = { narrationAudioPath: rel };
+    if (typeof transcript === 'string' && transcript.trim()) {
+      patch.narrationText = transcript.trim();
+    }
+    return gs.updateGuide(guideId, patch);
+  });
+
+  ipcMain.handle('guide:addManualStep', (_, { guideId, stepData }) => {
+    assertGuideAllowed();
+    return ensureGuideStores().guideStore.addManualStep(guideId, stepData);
+  });
+
+  ipcMain.handle('guide:deleteSmartStep', (_, { guideId, stepId }) => {
+    assertGuideAllowed();
+    return ensureGuideStores().guideStore.deleteSmartStep(guideId, stepId);
+  });
+
+  ipcMain.handle('guide:reorderSteps', (_, { guideId, orderedIds }) => {
+    assertGuideAllowed();
+    return ensureGuideStores().guideStore.reorderSmartSteps(guideId, orderedIds);
+  });
+
+  ipcMain.handle('guide:updateStepBlur', (_, { guideId, stepId, regions }) => {
+    assertGuideAllowed();
+    const gs = ensureGuideStores().guideStore;
+    const guide = gs.getGuide(guideId);
+    if (!guide) throw new Error('Guide not found.');
+    const guideDir = gs.getGuideDir(guideId);
+    const list = Array.isArray(guide.smartSteps)
+      ? [...guide.smartSteps]
+      : (guide.rawSteps || []).map((s) => ({ ...s, sourceStepId: s.id }));
+    const idx = list.findIndex((s) => s.id === stepId);
+    if (idx === -1) throw new Error('Step not found.');
+    const rawStep = (guide.rawSteps || []).find((r) => r.id === (list[idx].sourceStepId || list[idx].id));
+    const cleanRegions = Array.isArray(regions) ? regions : [];
+    const updatedStep = rerenderStepImage(guideDir, {
+      ...list[idx],
+      redactionRegions: cleanRegions,
+      redacted: Boolean((rawStep && rawStep.redacted) || cleanRegions.length > 0)
+    });
+    list[idx] = updatedStep;
+    return gs.updateGuide(guideId, { smartSteps: list });
+  });
+
+  ipcMain.handle('guide:processLocal', async (_, guideId) => {
+    assertGuideAllowed();
+    const gs = ensureGuideStores().guideStore;
+    const guide = gs.getGuide(guideId);
+    if (!guide) throw new Error('Guide not found.');
+    const s = store.getSettings();
+    const threshold = (s.guideMode && s.guideMode.duplicateThreshold) || 0.025;
+    const provider = new LocalSmartStepsProvider({ duplicateThreshold: threshold });
+    const res = await provider.process(guide, { guideDir: gs.getGuideDir(guideId), duplicateThreshold: threshold });
+    const validated = validateSmartResult(res, guide.rawSteps || []);
+    if (!validated.ok) throw new Error(validated.error);
+    const updated = applySmartResultToGuide(guide, validated.data, {
+      route: 'local',
+      provider: 'local-heuristics',
+      processedAt: new Date().toISOString()
+    });
+    return gs.saveGuide(updated);
+  });
+
+  ipcMain.handle('guide:exportPromptBundle', async (_, guideId) => {
+    assertGuideAllowed();
+    const gs = ensureGuideStores().guideStore;
+    const guide = gs.getGuide(guideId);
+    if (!guide) throw new Error('Guide not found.');
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose Folder for AI Prompt Bundle',
+      defaultPath: store.getSettings().saveFolder,
+      properties: ['openDirectory', 'createDirectory']
+    });
+    if (res.canceled || !res.filePaths[0]) return { cancelled: true };
+    const outDir = path.join(res.filePaths[0], `${buildGuideExportBaseName(guide)} - Prompt Bundle`);
+    return exportPromptBundle(guide, gs.getGuideDir(guideId), outDir);
+  });
+
+  ipcMain.handle('guide:previewPromptImport', async (_, guideId) => {
+    assertGuideAllowed();
+    const gs = ensureGuideStores().guideStore;
+    const guide = gs.getGuide(guideId);
+    if (!guide) throw new Error('Guide not found.');
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Import Smart Steps JSON',
+      properties: ['openFile'],
+      filters: [{ name: 'JSON Files', extensions: ['json'] }]
+    });
+    if (res.canceled || !res.filePaths[0]) return { cancelled: true };
+    const rawText = fs.readFileSync(res.filePaths[0], 'utf8');
+    return previewPromptImport(guide, rawText);
+  });
+
+  ipcMain.handle('guide:applyPromptImport', (_, { guideId, validated }) => {
+    assertGuideAllowed();
+    return applyPromptImport(ensureGuideStores().guideStore, guideId, validated);
+  });
+
+  ipcMain.handle('guide:processApi', async (_, guideId) => {
+    assertGuideAllowed();
+    const { guideStore: gs, secretStore: ss } = ensureGuideStores();
+    let guide = gs.getGuide(guideId);
+    if (!guide) throw new Error('Guide not found.');
+
+    const cfg = (store.getSettings() && store.getSettings().guideMode) || {};
+    const providerId = cfg.aiProvider || 'gemini';
+    const apiKey = ss.getKey(providerId);
+    if (!apiKey) {
+      throw new Error(`No API key saved for ${providerId}. Add your key in Settings -> Guide Mode.`);
+    }
+
+    try {
+      const apiProvider = new ApiSmartStepsProvider({
+        provider: providerId,
+        baseUrl: cfg.aiBaseUrl,
+        model: cfg.aiModel,
+        apiKey
+      });
+      const res = await apiProvider.process(guide, { guideDir: gs.getGuideDir(guideId) });
+      const validated = validateSmartResult(res, guide.rawSteps || []);
+      if (!validated.ok) throw new Error(validated.error);
+      const updated = applySmartResultToGuide(guide, validated.data, {
+        route: 'api',
+        provider: providerId,
+        model: apiProvider.model,
+        processedAt: new Date().toISOString()
+      });
+      return { ok: true, guide: gs.saveGuide(updated) };
+    } catch (err) {
+      // Fall back to Route A if smartSteps is null so guide remains complete & exportable
+      if (!guide.smartSteps && guide.rawSteps.length > 0) {
+        const local = new LocalSmartStepsProvider({ duplicateThreshold: cfg.duplicateThreshold || 0.025 });
+        const localRes = await local.process(guide, { guideDir: gs.getGuideDir(guideId) });
+        const localVal = validateSmartResult(localRes, guide.rawSteps);
+        if (localVal.ok) {
+          guide = gs.saveGuide(applySmartResultToGuide(guide, localVal.data, {
+            route: 'local',
+            provider: 'local-heuristics',
+            processedAt: new Date().toISOString()
+          }));
+        }
+      }
+      return { ok: false, error: err.message, guide };
+    }
+  });
+
+  ipcMain.handle('guide:getProviderHelp', () => PROVIDER_CATALOG);
+
+  ipcMain.handle('guide:getApiKeyStatus', (_, providerId) => {
+    const { secretStore: ss } = ensureGuideStores();
+    return {
+      encryptionAvailable: ss.isAvailable(),
+      hasKey: ss.hasKey(providerId || 'gemini')
+    };
+  });
+
+  ipcMain.handle('guide:setApiKey', (_, { provider, apiKey }) => {
+    const { secretStore: ss } = ensureGuideStores();
+    return { ok: ss.setKey(provider || 'gemini', apiKey), hasKey: ss.hasKey(provider || 'gemini') };
+  });
+
+  ipcMain.handle('guide:clearApiKey', (_, provider) => {
+    const { secretStore: ss } = ensureGuideStores();
+    ss.clearKey(provider || 'gemini');
+    return { ok: true, hasKey: false };
+  });
+
+  ipcMain.handle('guide:testApiKey', async (_, payload = {}) => {
+    const { secretStore: ss } = ensureGuideStores();
+    const key = payload.apiKey && String(payload.apiKey).trim()
+      ? String(payload.apiKey).trim()
+      : ss.getKey(payload.provider || 'gemini');
+    return testProviderKey({
+      provider: payload.provider || 'gemini',
+      baseUrl: payload.baseUrl || '',
+      model: payload.model || '',
+      apiKey: key
+    });
+  });
+
+  ipcMain.handle('guide:openProviderKeyPage', async (_, url) => {
+    if (!isTrustedProviderKeyUrl(url)) {
+      return { ok: false, error: 'Blocked untrusted provider URL.' };
+    }
+    await shell.openExternal(url);
+    return { ok: true };
+  });
+
+  ipcMain.handle('guide:exportHtml', async (_, guideId) => {
+    assertGuideAllowed();
+    const gs = ensureGuideStores().guideStore;
+    const guide = gs.getGuide(guideId);
+    if (!guide) throw new Error('Guide not found.');
+    const defaultPath = path.join(store.getSettings().saveFolder, `${buildGuideExportBaseName(guide)}.html`);
+    const res = await dialog.showSaveDialog(mainWindow, {
+      title: 'Export Guide as HTML',
+      defaultPath,
+      filters: [{ name: 'HTML Document', extensions: ['html'] }]
+    });
+    if (res.canceled || !res.filePath) return { cancelled: true };
+    return exportGuideHtml(guide, gs.getGuideDir(guideId), res.filePath);
+  });
+
+  ipcMain.handle('guide:exportPdf', async (_, guideId) => {
+    assertGuideAllowed();
+    const gs = ensureGuideStores().guideStore;
+    const guide = gs.getGuide(guideId);
+    if (!guide) throw new Error('Guide not found.');
+    const defaultPath = path.join(store.getSettings().saveFolder, `${buildGuideExportBaseName(guide)}.pdf`);
+    const res = await dialog.showSaveDialog(mainWindow, {
+      title: 'Export Guide as PDF',
+      defaultPath,
+      filters: [{ name: 'PDF Document', extensions: ['pdf'] }]
+    });
+    if (res.canceled || !res.filePath) return { cancelled: true };
+    return exportGuidePdf(guide, gs.getGuideDir(guideId), res.filePath, renderHtmlToPdfBuffer);
+  });
+
+  ipcMain.handle('guide:exportMarkdownZip', async (_, guideId) => {
+    assertGuideAllowed();
+    const gs = ensureGuideStores().guideStore;
+    const guide = gs.getGuide(guideId);
+    if (!guide) throw new Error('Guide not found.');
+    const defaultPath = path.join(store.getSettings().saveFolder, `${buildGuideExportBaseName(guide)}.zip`);
+    const res = await dialog.showSaveDialog(mainWindow, {
+      title: 'Export Guide as Markdown (.zip)',
+      defaultPath,
+      filters: [{ name: 'ZIP Archive', extensions: ['zip'] }]
+    });
+    if (res.canceled || !res.filePath) return { cancelled: true };
+    return exportGuideMarkdownZip(guide, gs.getGuideDir(guideId), res.filePath);
+  });
+
+  ipcMain.handle('guide:getSkillDefaults', (_, guideId) => {
+    assertGuideAllowed();
+    const guide = ensureGuideStores().guideStore.getGuide(guideId);
+    if (!guide) throw new Error('Guide not found.');
+    return buildSkillMetadataDefaults(guide);
+  });
+
+  ipcMain.handle('guide:exportSkillMd', async (_, { guideId, overrides }) => {
+    assertGuideAllowed();
+    const guide = ensureGuideStores().guideStore.getGuide(guideId);
+    if (!guide) throw new Error('Guide not found.');
+    const defaultPath = path.join(store.getSettings().saveFolder, `${buildGuideExportBaseName(guide)}-SKILL.md`);
+    const res = await dialog.showSaveDialog(mainWindow, {
+      title: 'Export Guide as SKILL.md',
+      defaultPath,
+      filters: [{ name: 'Markdown', extensions: ['md'] }]
+    });
+    if (res.canceled || !res.filePath) return { cancelled: true };
+    return exportGuideSkillMd(guide, res.filePath, overrides);
+  });
+}
+
+async function stopGuideSessionAndNotify() {
+  if (!activeGuideSession || activeGuideSession.state === 'idle') return null;
+  const s = store ? store.getSettings() : null;
+  const threshold = (s && s.guideMode && s.guideMode.duplicateThreshold) || 0.025;
+  const finished = await activeGuideSession.stop({ duplicateThreshold: threshold });
+  hideControlBar();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('guide:captureStopped', finished);
+    mainWindow.show();
+  }
+  return finished;
 }
 
 if (gotSingleInstanceLock) {
@@ -2472,6 +2999,13 @@ if (gotSingleInstanceLock) {
   app.on('before-quit', () => {
     isQuitting = true;
     globalShortcut.unregisterAll();
+    if (activeGuideSession && activeGuideSession.state !== 'idle') {
+      if (activeGuideSession.timer) {
+        clearInterval(activeGuideSession.timer);
+        activeGuideSession.timer = null;
+      }
+      try { activeGuideSession.captureSource.stop(); } catch {}
+    }
     if (inputMonitor) {
       inputMonitor.stop();
       inputMonitor = null;

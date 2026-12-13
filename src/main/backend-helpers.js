@@ -430,19 +430,18 @@ const HOTKEY_ACTIONS = [
   ['startStop', 'toggle-record'],
   ['pauseResume', 'toggle-pause'],
   ['chapterMarker', 'add-marker'],
-  ['toggleDraw', 'toggle-draw']
+  ['toggleDraw', 'toggle-draw'],
+  ['guideStartStop', 'toggle-guide']
 ];
 
 function registerHotkeysWithRegistry(hotkeys, registry, onAction) {
   registry.unregisterAll();
   const conflicts = [];
   const failedAccels = [];
-  const normalized = {
-    startStop: String((hotkeys && hotkeys.startStop) || '').trim(),
-    pauseResume: String((hotkeys && hotkeys.pauseResume) || '').trim(),
-    chapterMarker: String((hotkeys && hotkeys.chapterMarker) || '').trim(),
-    toggleDraw: String((hotkeys && hotkeys.toggleDraw) || '').trim()
-  };
+  const normalized = {};
+  for (const [key] of HOTKEY_ACTIONS) {
+    normalized[key] = String((hotkeys && hotkeys[key]) || '').trim();
+  }
 
   // Reject duplicate accelerators assigned to two different QuickCast actions
   const seen = new Map();

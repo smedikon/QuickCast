@@ -69,6 +69,7 @@
 
   const recorder = new RecorderEngine(api);
   const editor = new QuickCastEditor(api, showToast, () => refreshLibrary());
+  let guideController = null;
 
   function syncCaptureOutlinePreview() {
     if (!api || typeof api.setCaptureOutlinePreview !== 'function') return;
@@ -116,23 +117,43 @@
   function showView(viewName) {
     const home = document.getElementById('homeView');
     const ed = document.getElementById('editorView');
+    const guides = document.getElementById('guidesView');
     const navHome = document.getElementById('navHomeBtn');
     const navEd = document.getElementById('navEditorBtn');
+    const navGuides = document.getElementById('navGuidesBtn');
 
     if (viewName === 'editor') {
       home.classList.add('hidden');
+      if (guides) guides.classList.add('hidden');
       ed.classList.remove('hidden');
       navHome.classList.remove('active');
+      if (navGuides) navGuides.classList.remove('active');
       navEd.classList.remove('hidden');
       navEd.classList.add('active');
+    } else if (viewName === 'guides') {
+      if (!ed.classList.contains('hidden') && typeof editor.confirmDiscardUnsaved === 'function') {
+        if (!editor.confirmDiscardUnsaved()) return;
+      }
+      editor.pause();
+      home.classList.add('hidden');
+      ed.classList.add('hidden');
+      if (guides) guides.classList.remove('hidden');
+      navHome.classList.remove('active');
+      navEd.classList.remove('active');
+      if (navGuides) navGuides.classList.add('active');
+      if (guideController && typeof guideController.refreshLibrary === 'function') {
+        guideController.refreshLibrary().catch(() => {});
+      }
     } else {
       if (!ed.classList.contains('hidden') && typeof editor.confirmDiscardUnsaved === 'function') {
         if (!editor.confirmDiscardUnsaved()) return;
       }
       editor.pause();
       ed.classList.add('hidden');
+      if (guides) guides.classList.add('hidden');
       home.classList.remove('hidden');
       navEd.classList.remove('active');
+      if (navGuides) navGuides.classList.remove('active');
       navHome.classList.add('active');
     }
     syncCaptureOutlinePreview();
@@ -178,6 +199,11 @@
     syncPermButtons('permScreenRequestBtn', 'permScreenOpenBtn', perms.screen.granted);
     syncPermButtons('permCameraRequestBtn', 'permCameraOpenBtn', perms.camera.granted);
     syncPermButtons('permMicRequestBtn', 'permMicOpenBtn', perms.microphone.granted);
+    if (perms.accessibility) {
+      const axBadge = document.getElementById('permAxBadge');
+      if (axBadge) setBadge('permAxBadge', perms.accessibility.granted);
+      syncPermButtons('permAxRequestBtn', 'permAxOpenBtn', perms.accessibility.granted);
+    }
 
     const helpBanner = document.getElementById('permScreenHelpBanner');
     if (helpBanner && perms.screen.granted) {
@@ -567,6 +593,7 @@
     const pauseSym = formatAccelerator(hk.pauseResume);
     const markerSym = formatAccelerator(hk.chapterMarker);
     const drawSym = formatAccelerator(hk.toggleDraw || 'CommandOrControl+Shift+D');
+    const guideSym = formatAccelerator(hk.guideStartStop || 'CommandOrControl+Shift+G');
 
     const kbdCap = typeof document.querySelector === 'function' ? document.querySelector('#bigRecordBtn .kbd-cap') : null;
     if (kbdCap) kbdCap.textContent = startSym;
@@ -588,7 +615,8 @@
         startStop: startSym,
         pauseResume: pauseSym,
         chapterMarker: markerSym,
-        toggleDraw: drawSym
+        toggleDraw: drawSym,
+        guideStartStop: guideSym
       };
       document.querySelectorAll('[data-hotkey-display]').forEach((el) => {
         const key = el.getAttribute && el.getAttribute('data-hotkey-display');
@@ -600,12 +628,14 @@
       startStop: document.getElementById('hotkeyStartStopBtn'),
       pauseResume: document.getElementById('hotkeyPauseResumeBtn'),
       chapterMarker: document.getElementById('hotkeyChapterMarkerBtn'),
-      toggleDraw: document.getElementById('hkDrawBtn')
+      toggleDraw: document.getElementById('hkDrawBtn'),
+      guideStartStop: document.getElementById('hotkeyGuideStartStopBtn')
     };
     if (btnMap.startStop) btnMap.startStop.textContent = startSym;
     if (btnMap.pauseResume) btnMap.pauseResume.textContent = pauseSym;
     if (btnMap.chapterMarker) btnMap.chapterMarker.textContent = markerSym;
     if (btnMap.toggleDraw) btnMap.toggleDraw.textContent = drawSym;
+    if (btnMap.guideStartStop) btnMap.guideStartStop.textContent = guideSym;
   }
 
   function applyCapabilitiesUI(boot) {
@@ -1270,6 +1300,9 @@
     if (errNote) errNote.classList.add('hidden');
     syncHotkeyLabels();
     updateSystemAudioHints();
+    if (guideController && typeof guideController.syncSettingsUI === 'function') {
+      guideController.syncSettingsUI().catch(() => {});
+    }
     document.getElementById('settingsModal').classList.remove('hidden');
     resetModalScroll('settingsModal');
     syncCaptureOutlinePreview();
@@ -1278,6 +1311,8 @@
   function wireUIEvents() {
     document.getElementById('navHomeBtn').addEventListener('click', () => showView('home'));
     document.getElementById('navEditorBtn').addEventListener('click', () => showView('editor'));
+    const navGuidesBtn = document.getElementById('navGuidesBtn');
+    if (navGuidesBtn) navGuidesBtn.addEventListener('click', () => showView('guides'));
     document.getElementById('edBackBtn').addEventListener('click', () => showView('home'));
 
     document.getElementById('bigRecordBtn').addEventListener('click', startOrStopRecording);
@@ -1614,6 +1649,16 @@
       await populateMediaDevices();
     });
     document.getElementById('permMicOpenBtn').addEventListener('click', () => api.openPermissionSettings('microphone'));
+    const permAxReqBtn = document.getElementById('permAxRequestBtn');
+    if (permAxReqBtn) {
+      permAxReqBtn.addEventListener('click', async () => {
+        renderPermissions(await api.requestPermission('accessibility'));
+      });
+    }
+    const permAxOpenBtn = document.getElementById('permAxOpenBtn');
+    if (permAxOpenBtn) {
+      permAxOpenBtn.addEventListener('click', () => api.openPermissionSettings('accessibility'));
+    }
     document.getElementById('permRefreshBtn').addEventListener('click', async () => {
       await refreshPermissions();
       await populateMediaDevices();
@@ -2146,6 +2191,8 @@
       } else if (action === 'add-marker') {
         const m = recorder.addChapterMarker();
         if (m) showToast(`Chapter marker dropped at ${m.timeSec.toFixed(1)}s`);
+      } else if (action === 'toggle-guide' && guideController) {
+        guideController.toggleCapture();
       }
     });
 
@@ -2183,6 +2230,12 @@
     state.library = boot.library;
 
     wireUIEvents();
+    const GuideCtrl = (typeof GuideModeController === 'function' && GuideModeController) ||
+      (typeof window !== 'undefined' && typeof window.GuideModeController === 'function' && window.GuideModeController);
+    if (GuideCtrl) {
+      guideController = new GuideCtrl(api, showToast, state.settings.guideMode || {}, () => showView('guides'));
+      guideController.init().catch(() => {});
+    }
     applyCapabilitiesUI(boot);
     renderPermissions(boot.permissions);
     syncHomeControlsFromSettings();

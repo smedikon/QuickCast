@@ -130,6 +130,20 @@
       display: none;
     }
 
+    .click-count {
+      font-family: var(--font-mono);
+      font-size: var(--text-xs);
+      color: var(--color-cool);
+      background: var(--color-cool-soft);
+      border-radius: var(--radius-round);
+      padding: 2px 8px;
+      white-space: nowrap;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
     .btn-stop {
       background: var(--color-rec-fill);
       border-color: var(--color-rec-fill);
@@ -159,6 +173,7 @@
     <div class="drag-handle" id="dragHandle" title="Drag floating bar">
       <span class="dot" id="recDot"></span>
       <span class="timer" id="timerLabel">00:00</span>
+      <span class="click-count hidden" id="clickCountLabel">0 clicks</span>
     </div>
     <button class="btn" id="pauseBtn">Pause</button>
     <button class="btn" id="micBtn">Mic On</button>

@@ -96,5 +96,48 @@ contextBridge.exposeInMainWorld('quickcast', {
     const handler = (_, data) => cb(data);
     ipcRenderer.on('update:progress', handler);
     return () => ipcRenderer.removeListener('update:progress', handler);
+  },
+
+  guideList: (query) => ipcRenderer.invoke('guide:list', query),
+  guideGet: (guideId) => ipcRenderer.invoke('guide:get', guideId),
+  guideUpdate: (guideId, patch) => ipcRenderer.invoke('guide:update', { guideId, patch }),
+  guideRename: (guideId, title) => ipcRenderer.invoke('guide:rename', { guideId, title }),
+  guideDuplicate: (guideId) => ipcRenderer.invoke('guide:duplicate', guideId),
+  guideDelete: (guideId) => ipcRenderer.invoke('guide:delete', guideId),
+  guideListAssets: (guideId) => ipcRenderer.invoke('guide:listAssets', guideId),
+  guideResolveAssetUrl: (guideId, relPath) => ipcRenderer.invoke('guide:resolveAssetUrl', { guideId, relPath }),
+  guideStartCapture: (opts) => ipcRenderer.invoke('guide:startCapture', opts),
+  guideStopCapture: () => ipcRenderer.invoke('guide:stopCapture'),
+  guidePauseCapture: () => ipcRenderer.invoke('guide:pauseCapture'),
+  guideSaveNarration: (guideId, uint8Array) => ipcRenderer.invoke('guide:saveNarration', { guideId, uint8Array }),
+  guideAddManualStep: (guideId, stepData) => ipcRenderer.invoke('guide:addManualStep', { guideId, stepData }),
+  guideDeleteSmartStep: (guideId, stepId) => ipcRenderer.invoke('guide:deleteSmartStep', { guideId, stepId }),
+  guideReorderSteps: (guideId, orderedIds) => ipcRenderer.invoke('guide:reorderSteps', { guideId, orderedIds }),
+  guideUpdateStepBlur: (guideId, stepId, regions) => ipcRenderer.invoke('guide:updateStepBlur', { guideId, stepId, regions }),
+  guideProcessLocal: (guideId) => ipcRenderer.invoke('guide:processLocal', guideId),
+  guideExportPromptBundle: (guideId) => ipcRenderer.invoke('guide:exportPromptBundle', guideId),
+  guidePreviewPromptImport: (guideId) => ipcRenderer.invoke('guide:previewPromptImport', guideId),
+  guideApplyPromptImport: (guideId, validated) => ipcRenderer.invoke('guide:applyPromptImport', { guideId, validated }),
+  guideProcessApi: (guideId) => ipcRenderer.invoke('guide:processApi', guideId),
+  guideGetProviderHelp: () => ipcRenderer.invoke('guide:getProviderHelp'),
+  guideGetApiKeyStatus: (provider) => ipcRenderer.invoke('guide:getApiKeyStatus', provider),
+  guideSetApiKey: (provider, apiKey) => ipcRenderer.invoke('guide:setApiKey', { provider, apiKey }),
+  guideClearApiKey: (provider) => ipcRenderer.invoke('guide:clearApiKey', provider),
+  guideTestApiKey: (payload) => ipcRenderer.invoke('guide:testApiKey', payload),
+  guideOpenProviderKeyPage: (url) => ipcRenderer.invoke('guide:openProviderKeyPage', url),
+  guideExportHtml: (guideId) => ipcRenderer.invoke('guide:exportHtml', guideId),
+  guideExportPdf: (guideId) => ipcRenderer.invoke('guide:exportPdf', guideId),
+  guideExportMarkdownZip: (guideId) => ipcRenderer.invoke('guide:exportMarkdownZip', guideId),
+  guideGetSkillDefaults: (guideId) => ipcRenderer.invoke('guide:getSkillDefaults', guideId),
+  guideExportSkillMd: (guideId, overrides) => ipcRenderer.invoke('guide:exportSkillMd', { guideId, overrides }),
+  onGuideCaptureState: (cb) => {
+    const handler = (_, data) => cb(data);
+    ipcRenderer.on('guide:captureState', handler);
+    return () => ipcRenderer.removeListener('guide:captureState', handler);
+  },
+  onGuideCaptureStopped: (cb) => {
+    const handler = (_, data) => cb(data);
+    ipcRenderer.on('guide:captureStopped', handler);
+    return () => ipcRenderer.removeListener('guide:captureStopped', handler);
   }
 });

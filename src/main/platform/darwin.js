@@ -301,6 +301,30 @@ async function getWindowInfo(sourceId, ctx = {}) {
   }
 }
 
+async function getClickContext(x, y, ctx = {}) {
+  const run = typeof ctx.runHelper === 'function' ? ctx.runHelper : runHelper;
+  try {
+    const res = await run(['click-context', String(Math.round(Number(x) || 0)), String(Math.round(Number(y) || 0))], 350);
+    return {
+      appName: String((res && res.appName) || ''),
+      windowTitle: String((res && res.windowTitle) || ''),
+      ownerPid: Number.isFinite(res && res.ownerPid) ? res.ownerPid : null,
+      elementLabel: res && res.elementLabel ? String(res.elementLabel) : null,
+      isPasswordField: Boolean(res && res.isPasswordField),
+      fieldBounds: res && res.fieldBounds && typeof res.fieldBounds === 'object' ? res.fieldBounds : null
+    };
+  } catch {
+    return {
+      appName: '',
+      windowTitle: '',
+      ownerPid: null,
+      elementLabel: null,
+      isPasswordField: false,
+      fieldBounds: null
+    };
+  }
+}
+
 function startInputMonitor(opts, onEvent) {
   let options = opts || {};
   let callback = onEvent;
@@ -381,6 +405,7 @@ module.exports = {
   openPermissionSettings,
   getWindowInfo,
   startInputMonitor,
+  getClickContext,
   applyCaptureExclusion,
   checkSystemAudioSupport
 };
