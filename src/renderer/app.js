@@ -382,9 +382,13 @@
     return state.displays.find((d) => d.isPrimary) || state.displays[0] || null;
   }
 
-  function clampRegionToDisplay(region, display) {
+  function normalizeRegionAgainstDisplays(region, fallbackDisplay) {
     if (!region) return null;
-    const bounds = (display && display.bounds) || { x: 0, y: 0, width: 1920, height: 1080 };
+    const geom = typeof window !== 'undefined' ? window.QuickCastRegionGeometry : null;
+    if (geom && Array.isArray(state.displays) && state.displays.length > 0) {
+      return geom.normalizeRegion(region, state.displays);
+    }
+    const bounds = (fallbackDisplay && fallbackDisplay.bounds) || { x: 0, y: 0, width: 1920, height: 1080 };
     const maxW = Math.max(64, Math.floor(bounds.width) & ~1);
     const maxH = Math.max(64, Math.floor(bounds.height) & ~1);
     let w = Math.max(64, Math.min(maxW, Math.round(Number(region.width) || 64)));
@@ -398,7 +402,7 @@
       y,
       width: w,
       height: h,
-      displayId: (display && display.id) ?? region.displayId ?? null
+      displayId: (fallbackDisplay && fallbackDisplay.id) ?? region.displayId ?? null
     };
   }
 
@@ -417,26 +421,26 @@
   function restoreRegionForDisplay(displayId) {
     const disp = getActiveDisplay(displayId);
     const saved = getSavedRegionForDisplay(disp ? disp.id : displayId);
-    state.selectedRegion = saved ? clampRegionToDisplay(saved, disp) : null;
+    state.selectedRegion = saved ? normalizeRegionAgainstDisplays(saved, disp) : null;
   }
 
   async function persistRegionForDisplay(rect) {
     const disp = getActiveDisplay(rect && rect.displayId);
-    const clamped = clampRegionToDisplay(rect, disp);
-    state.selectedRegion = clamped;
-    if (!clamped || typeof api.updateSettings !== 'function') return clamped;
+    const normalized = normalizeRegionAgainstDisplays(rect, disp);
+    state.selectedRegion = normalized;
+    if (!normalized || typeof api.updateSettings !== 'function') return normalized;
     const prevMap = (state.settings && state.settings.lastUsed && state.settings.lastUsed.regionsByDisplay) || {};
     const nextMap = { ...prevMap };
-    if (clamped.displayId != null) {
-      nextMap[String(clamped.displayId)] = clamped;
+    if (normalized.displayId != null) {
+      nextMap[String(normalized.displayId)] = normalized;
     }
     state.settings = await api.updateSettings({
       lastUsed: {
-        region: clamped,
+        region: normalized,
         regionsByDisplay: nextMap
       }
     });
-    return clamped;
+    return normalized;
   }
 
   function syncRegionControls() {
@@ -456,7 +460,12 @@
     if (wEl) wEl.value = r ? String(r.width) : '';
     if (hEl) hEl.value = r ? String(r.height) : '';
     if (regionText) {
-      regionText.textContent = r ? `${r.width} × ${r.height}` : 'No region selected';
+      if (!r) {
+        regionText.textContent = 'No region selected';
+      } else {
+        const spanCount = Array.isArray(r.displayIds) ? r.displayIds.length : 1;
+        regionText.textContent = spanCount > 1 ? `${r.width} × ${r.height} (${spanCount} displays)` : `${r.width} × ${r.height}`;
+      }
     }
   }
 
@@ -649,94 +658,6 @@
     document.getElementById('emptySaveFolder').textContent = s.saveFolder;
     syncHotkeyLabels();
     updateSummaryText();
-  }
-
-  function getActiveDisplay(explicitDisplayId) {
-    const chosen = state.sources.find((s) => s.id === state.settings?.lastUsed?.sourceId) || state.sources[0];
-    const targetId = explicitDisplayId || (chosen && chosen.display_id);
-    if (targetId != null) {
-      const matched = state.displays.find((d) => String(d.id) === String(targetId));
-      if (matched) return matched;
-    }
-    return state.displays.find((d) => d.isPrimary) || state.displays[0] || null;
-  }
-
-  function clampRegionToDisplay(region, display) {
-    if (!region) return null;
-    const bounds = (display && display.bounds) || { x: 0, y: 0, width: 1920, height: 1080 };
-    const maxW = Math.max(64, Math.floor(bounds.width) & ~1);
-    const maxH = Math.max(64, Math.floor(bounds.height) & ~1);
-    let w = Math.max(64, Math.min(maxW, Math.round(Number(region.width) || 64)));
-    let h = Math.max(64, Math.min(maxH, Math.round(Number(region.height) || 64)));
-    w = Math.max(64, w & ~1);
-    h = Math.max(64, h & ~1);
-    const x = Math.max(bounds.x, Math.min(bounds.x + bounds.width - w, Math.round(Number(region.x) ?? bounds.x)));
-    const y = Math.max(bounds.y, Math.min(bounds.y + bounds.height - h, Math.round(Number(region.y) ?? bounds.y)));
-    return {
-      x,
-      y,
-      width: w,
-      height: h,
-      displayId: (display && display.id) ?? region.displayId ?? null
-    };
-  }
-
-  function getSavedRegionForDisplay(displayId) {
-    const lu = state.settings && state.settings.lastUsed;
-    if (!lu) return null;
-    const map = lu.regionsByDisplay || {};
-    const key = displayId != null ? String(displayId) : '';
-    if (key && map[key]) return map[key];
-    if (lu.region && (displayId == null || String(lu.region.displayId) === key)) {
-      return lu.region;
-    }
-    return null;
-  }
-
-  function restoreRegionForDisplay(displayId) {
-    const disp = getActiveDisplay(displayId);
-    const saved = getSavedRegionForDisplay(disp ? disp.id : displayId);
-    state.selectedRegion = saved ? clampRegionToDisplay(saved, disp) : null;
-  }
-
-  async function persistRegionForDisplay(rect) {
-    const disp = getActiveDisplay(rect && rect.displayId);
-    const clamped = clampRegionToDisplay(rect, disp);
-    state.selectedRegion = clamped;
-    if (!clamped || typeof api.updateSettings !== 'function') return clamped;
-    const prevMap = (state.settings && state.settings.lastUsed && state.settings.lastUsed.regionsByDisplay) || {};
-    const nextMap = { ...prevMap };
-    if (clamped.displayId != null) {
-      nextMap[String(clamped.displayId)] = clamped;
-    }
-    state.settings = await api.updateSettings({
-      lastUsed: {
-        region: clamped,
-        regionsByDisplay: nextMap
-      }
-    });
-    return clamped;
-  }
-
-  function syncRegionControls() {
-    const lu = state.settings && state.settings.lastUsed;
-    const regionRow = document.getElementById('regionSummaryRow');
-    const regionText = document.getElementById('regionSummaryText');
-    const xEl = document.getElementById('regionXInput');
-    const yEl = document.getElementById('regionYInput');
-    const wEl = document.getElementById('regionWInput');
-    const hEl = document.getElementById('regionHInput');
-    if (regionRow) {
-      regionRow.classList.toggle('hidden', !lu || lu.captureMode !== 'region');
-    }
-    const r = state.selectedRegion;
-    if (xEl) xEl.value = r ? String(r.x) : '';
-    if (yEl) yEl.value = r ? String(r.y) : '';
-    if (wEl) wEl.value = r ? String(r.width) : '';
-    if (hEl) hEl.value = r ? String(r.height) : '';
-    if (regionText) {
-      regionText.textContent = r ? `${r.width} × ${r.height}` : 'No region selected';
-    }
   }
 
   function renderPresets() {
@@ -947,11 +868,32 @@
         return;
       }
 
-      if (lu.captureMode === 'region' && !state.selectedRegion) {
-        const picked = await pickCaptureRegion(chosen.display_id);
-        if (!picked) {
-          showToast('Region selection cancelled.');
-          return;
+      let screenSources = state.sources.filter((s) => s && typeof s.id === 'string' && s.id.startsWith('screen:'));
+      if (lu.captureMode === 'region') {
+        if (typeof api.getDisplays === 'function') {
+          state.displays = await api.getDisplays();
+        }
+        if (screenSources.length === 0 && typeof api.getDesktopSources === 'function') {
+          screenSources = await api.getDesktopSources({ types: ['screen'] });
+        }
+        const geom = typeof window !== 'undefined' ? window.QuickCastRegionGeometry : null;
+        let regionInvalid = !state.selectedRegion;
+        if (!regionInvalid && geom && Array.isArray(state.displays) && state.displays.length > 0) {
+          const reconciled = geom.reconcileRegionAfterDisplayChange(state.selectedRegion, state.displays);
+          if (reconciled.action === 'reset') {
+            regionInvalid = true;
+            state.selectedRegion = null;
+          }
+        }
+        if (regionInvalid) {
+          if (state.selectedRegion === null) {
+            showToast('Selected display disconnected — select a new region.');
+          }
+          const picked = await pickCaptureRegion(chosen.display_id);
+          if (!picked) {
+            showToast('Region selection cancelled.');
+            return;
+          }
         }
       }
 
@@ -965,6 +907,7 @@
           sourceName: chosen.name,
           displayId: (state.selectedRegion && state.selectedRegion.displayId) || chosen.display_id,
           region: lu.captureMode === 'region' ? state.selectedRegion : null,
+          screenSources,
           quality: lu.quality,
           fps: state.settings.fps === 60 ? 60 : 30,
           caseId: document.getElementById('caseIdInput').value.trim(),

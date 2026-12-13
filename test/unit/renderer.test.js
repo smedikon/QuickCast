@@ -2527,3 +2527,168 @@ test('BUG regression: RecorderEngine window poll ignores uncertain misses and re
   assert.equal(autoStopCalls, 1);
   assert.equal(notices.includes('Recorded window closed — saving captured video.'), true);
 });
+
+test('E1 integration: RecorderEngine composites spanning region across negative-origin 1x and primary 1.5x displays', async () => {
+  const geom = require(path.join(ROOT, 'src', 'shared', 'region-geometry.js'));
+  const recDom = createDomSandbox();
+  const createdCanvases = [];
+  const drawCalls = [];
+  const stoppedTracks = [];
+  const acquiredDesktopIds = [];
+  let displayMediaCalls = 0;
+
+  const origCreate = recDom.document.createElement.bind(recDom.document);
+  recDom.document.createElement = (tag) => {
+    const el = origCreate(tag);
+    if (tag === 'canvas') {
+      el.getContext = () => ({
+        fillRect: () => {},
+        drawImage: (...args) => drawCalls.push(args),
+        save: () => {},
+        restore: () => {},
+        beginPath: () => {},
+        arc: () => {},
+        clip: () => {},
+        stroke: () => {},
+        fill: () => {},
+        translate: () => {},
+        scale: () => {},
+        measureText: () => ({ width: 40 }),
+        fillText: () => {},
+        moveTo: () => {},
+        arcTo: () => {},
+        closePath: () => {},
+        fillStyle: '',
+        strokeStyle: ''
+      });
+      createdCanvases.push(el);
+    }
+    if (tag === 'video') {
+      Object.defineProperty(el, 'srcObject', {
+        set(stream) {
+          this._srcObject = stream;
+          const sid = stream && stream._sourceId;
+          if (sid === 'screen:left:0') {
+            this.videoWidth = 1920;
+            this.videoHeight = 1080;
+          } else {
+            this.videoWidth = 2880;
+            this.videoHeight = 1620;
+          }
+        },
+        get() { return this._srcObject; }
+      });
+    }
+    return el;
+  };
+
+  const makeStream = (sourceId, withAudio = false) => {
+    const vTrack = { kind: 'video', readyState: 'live', stop: () => stoppedTracks.push(`v:${sourceId}`), onended: null };
+    const aTrack = { kind: 'audio', readyState: 'live', stop: () => stoppedTracks.push(`a:${sourceId}`) };
+    return {
+      _sourceId: sourceId,
+      getTracks: () => (withAudio ? [vTrack, aTrack] : [vTrack]),
+      getVideoTracks: () => [vTrack],
+      getAudioTracks: () => (withAudio ? [aTrack] : [])
+    };
+  };
+
+  const api = {
+    onInputEvent: () => () => {},
+    onBubbleGeometry: () => () => {},
+    checkSystemAudioSupport: async () => ({ nativeLoopbackSupported: true, mode: 'wasapi' }),
+    getDisplays: async () => [
+      { id: 'left', isPrimary: false, bounds: { x: -1920, y: 0, width: 1920, height: 1080 }, scaleFactor: 1 },
+      { id: 'primary', isPrimary: true, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, scaleFactor: 1.5 }
+    ],
+    getDesktopSources: async () => [
+      { id: 'screen:left:0', display_id: 'left', name: 'Left' },
+      { id: 'screen:primary:0', display_id: 'primary', name: 'Primary' }
+    ],
+    prepareRecordingUI: async () => {},
+    initTempSession: async () => ({ sessionId: 's-span' }),
+    appendTempChunk: async () => {},
+    finalizeTempSession: async () => ({ id: 'rec-span', fileName: 'out.mp4', filePath: '/tmp/out.mp4', durationSec: 2, sizeBytes: 100, width: 1200, height: 600 }),
+    setRecordingState: () => {},
+    updateBubbleConfig: async () => {},
+    setBubbleStreamActive: async () => {}
+  };
+
+  class FakeWorker { postMessage() {} terminate() {} }
+  class FakeAudioContext {
+    createMediaStreamDestination() { return { stream: { getAudioTracks: () => [] } }; }
+    createOscillator() { return { connect: () => {}, start: () => {} }; }
+    createGain() { return { gain: { value: 0 }, connect: () => {} }; }
+    createMediaStreamSource() { return { connect: () => {} }; }
+    close() { return Promise.resolve(); }
+  }
+  class FakeMediaRecorder {
+    constructor() { this.state = 'inactive'; }
+    static isTypeSupported() { return true; }
+    start() { this.state = 'recording'; }
+    stop() { this.state = 'inactive'; if (this.onstop) this.onstop(); }
+  }
+
+  recDom.windowObj.QuickCastRegionGeometry = geom;
+  vm.runInNewContext(readRenderer('recorder-engine.js'), {
+    window: recDom.windowObj,
+    QuickCastRegionGeometry: geom,
+    document: recDom.document,
+    navigator: {
+      mediaDevices: {
+        getDisplayMedia: async () => {
+          displayMediaCalls += 1;
+          return makeStream('screen:primary:0', true);
+        },
+        getUserMedia: async (c) => {
+          const sid = c.video && c.video.mandatory && c.video.mandatory.chromeMediaSourceId;
+          acquiredDesktopIds.push(sid);
+          return makeStream(sid, false);
+        },
+        enumerateDevices: async () => []
+      }
+    },
+    Worker: FakeWorker,
+    AudioContext: FakeAudioContext,
+    MediaRecorder: FakeMediaRecorder,
+    MediaStream: class { constructor(t) { this.tracks = t || []; } getAudioTracks() { return []; } },
+    performance: { now: () => 1000 },
+    setInterval: () => 1,
+    clearInterval: () => {},
+    console
+  });
+
+  const engine = new recDom.windowObj.RecorderEngine(api);
+  // Region spans [-400..600] (400px on left@1x, 600px on primary@1.5x -> anchor is primary)
+  await engine.start({
+    captureMode: 'region',
+    sourceId: 'screen:left:0',
+    displayId: 'left',
+    region: { x: -400, y: 100, width: 1000, height: 600 },
+    computerAudio: true,
+    cameraEnabled: false,
+    micEnabled: false,
+    countdown: false
+  });
+
+  assert.equal(displayMediaCalls, 1, 'System audio must be acquired once on anchor display');
+  assert.deepEqual(acquiredDesktopIds, ['screen:left:0'], 'Secondary slice must be acquired via video-only desktop stream');
+  assert.equal(engine.regionSliceEntries.length, 2);
+
+  const canvas = createdCanvases[0];
+  assert.equal(canvas.width % 2, 0);
+  assert.equal(canvas.height % 2, 0);
+  assert.equal(drawCalls.length, 2, 'Both display slices must be drawn in initial composite frame');
+
+  // Left slice crop: x=1520, y=100, w=400, h=600 at 1x
+  assert.deepEqual(drawCalls[0].slice(1, 5), [1520, 100, 400, 600]);
+  // Primary slice crop: x=0, y=150, w=900, h=900 at 1.5x
+  assert.deepEqual(drawCalls[1].slice(1, 5), [0, 150, 900, 900]);
+  // Zero seam gap on destination canvas
+  assert.equal(drawCalls[0][5] + drawCalls[0][7], drawCalls[1][5]);
+  assert.equal(drawCalls[1][5] + drawCalls[1][7], canvas.width);
+
+  await engine.stop();
+  assert.ok(stoppedTracks.includes('v:screen:left:0'));
+  assert.ok(stoppedTracks.includes('v:screen:primary:0'));
+});

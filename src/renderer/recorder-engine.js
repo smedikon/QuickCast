@@ -44,6 +44,7 @@
       this.windowBounds = null;
       this.region = null;
       this.cropRect = null;
+      this.regionSliceEntries = [];
       this.displayBounds = { x: 0, y: 0, width: 1920, height: 1080 };
       this.quality = '1080p';
       this.fps = 30;
@@ -196,6 +197,7 @@
       this.fps = opts.fps === 60 ? 60 : 30;
       this.region = this.captureMode === 'region' && opts.region ? opts.region : null;
       this.cropRect = null;
+      this.regionSliceEntries = [];
       this.caseId = opts.caseId || '';
       this.clickHighlight = Boolean(opts.clickHighlight);
       this.keystrokeOverlay = Boolean(opts.keystrokeOverlay);
@@ -211,8 +213,41 @@
       this.cgWindowId = null;
       this.windowBounds = null;
       const displays = await this.api.getDisplays();
+      const geom = typeof global !== 'undefined' ? global.QuickCastRegionGeometry : null;
+      let plannedSlices = [];
+      let anchorDisplayId = opts.displayId;
+
+      if (this.captureMode === 'region' && this.region && geom) {
+        this.region = geom.normalizeRegion(this.region, displays);
+        plannedSlices = geom.intersectRegionWithDisplays(this.region, displays);
+        const anchorSlice = geom.findAnchorSlice(plannedSlices);
+        if (anchorSlice) {
+          anchorDisplayId = anchorSlice.displayId;
+        }
+        let screenSources = Array.isArray(opts.screenSources) ? opts.screenSources : [];
+        if (screenSources.length === 0 && this.api && typeof this.api.getDesktopSources === 'function') {
+          try {
+            screenSources = await this.api.getDesktopSources({ types: ['screen'] });
+          } catch {
+            screenSources = [];
+          }
+        }
+        const matchedSources = geom.matchDisplaySources(displays, screenSources);
+        const anchorSource = anchorSlice ? matchedSources.get(anchorSlice.displayId) : null;
+        if (anchorSource && anchorSource.id) {
+          this.sourceId = anchorSource.id;
+        }
+        plannedSlices = plannedSlices.map((slice) => {
+          const src = matchedSources.get(slice.displayId);
+          return {
+            slice,
+            sourceId: (src && src.id) || (anchorSlice && slice.displayId === anchorSlice.displayId ? this.sourceId : `screen:${slice.displayId}:0`)
+          };
+        });
+      }
+
       const matchedDisp =
-        displays.find((d) => String(d.id) === String(opts.displayId)) ||
+        displays.find((d) => String(d.id) === String(anchorDisplayId)) ||
         displays.find((d) => d.isPrimary) ||
         displays[0];
       this.displayBounds = matchedDisp ? matchedDisp.bounds : { x: 0, y: 0, width: 1920, height: 1080 };
@@ -273,6 +308,22 @@
       }
       this.screenStream = screenStream;
 
+      if (this.captureMode === 'region' && plannedSlices.length > 0) {
+        this.regionSliceEntries = [];
+        for (const item of plannedSlices) {
+          const isAnchor = String(item.slice.displayId) === String(anchorDisplayId);
+          const stream = isAnchor ? screenStream : await this.acquireDesktopVideo(item.sourceId);
+          this.regionSliceEntries.push({
+            slice: item.slice,
+            sourceId: item.sourceId,
+            stream,
+            video: null,
+            cropRect: null,
+            destRect: null
+          });
+        }
+      }
+
       // Acquire optional camera stream for canvas compositing
       if (this.cameraEnabled) {
         try {
@@ -321,48 +372,83 @@
     }
 
     async _beginMediaCapture() {
-      // Set up hidden video elements for compositor
-      this.screenVideo = document.createElement('video');
-      this.screenVideo.muted = true;
-      this.screenVideo.playsInline = true;
-      this.screenVideo.srcObject = this.screenStream;
-      await this.screenVideo.play();
+      const geom = typeof global !== 'undefined' ? global.QuickCastRegionGeometry : null;
+      let targetW = 1280;
+      let targetH = 720;
+      let canvasW = 1280;
+      let canvasH = 720;
 
-      const rawW = this.screenVideo.videoWidth || 1280;
-      const rawH = this.screenVideo.videoHeight || 720;
-      let targetW = rawW;
-      let targetH = rawH;
-
-      if (this.captureMode === 'region' && this.region && this.region.width > 0 && this.region.height > 0) {
-        const fallbackScale =
-          (Number.isFinite(this.region.scaleFactor) && this.region.scaleFactor > 0)
-            ? this.region.scaleFactor
-            : (this.displayScaleFactor || 1);
-        const db = this.displayBounds || { x: 0, y: 0, width: rawW / fallbackScale, height: rawH / fallbackScale };
-        const scaleX = db.width > 0 ? rawW / db.width : fallbackScale;
-        const scaleY = db.height > 0 ? rawH / db.height : fallbackScale;
-        const relX = Math.max(0, this.region.x - db.x);
-        const relY = Math.max(0, this.region.y - db.y);
-        const sx = Math.max(0, Math.min(rawW - 16, Math.round(relX * scaleX)));
-        const sy = Math.max(0, Math.min(rawH - 16, Math.round(relY * scaleY)));
-        const maxSw = Math.max(16, (rawW - sx) & ~1);
-        const maxSh = Math.max(16, (rawH - sy) & ~1);
-        const sw = Math.max(16, Math.min(maxSw, Math.round(this.region.width * scaleX) & ~1));
-        const sh = Math.max(16, Math.min(maxSh, Math.round(this.region.height * scaleY) & ~1));
-        this.cropRect = { sx, sy, sw, sh };
-        targetW = sw;
-        targetH = sh;
+      if (this.captureMode === 'region' && this.region && this.regionSliceEntries.length > 0 && geom) {
+        for (const entry of this.regionSliceEntries) {
+          const vid = document.createElement('video');
+          vid.muted = true;
+          vid.playsInline = true;
+          vid.srcObject = entry.stream;
+          await vid.play();
+          entry.video = vid;
+          const rawW = vid.videoWidth || Math.round(entry.slice.displayBounds.width * entry.slice.scaleFactor);
+          const rawH = vid.videoHeight || Math.round(entry.slice.displayBounds.height * entry.slice.scaleFactor);
+          entry.cropRect = geom.computeStreamCropForSlice(entry.slice, rawW, rawH);
+        }
+        this.screenVideo = this.regionSliceEntries[0].video;
+        const layout = geom.computeCanvasLayoutForRegion(
+          this.region,
+          this.regionSliceEntries.map((e) => e.slice),
+          this.quality
+        );
+        canvasW = layout.canvasW;
+        canvasH = layout.canvasH;
+        for (const placement of layout.placements) {
+          const entry = this.regionSliceEntries.find((e) => e.slice.displayId === placement.displayId);
+          if (entry) {
+            entry.destRect = { dx: placement.dx, dy: placement.dy, dw: placement.dw, dh: placement.dh };
+          }
+        }
+        this.cropRect = this.regionSliceEntries.length === 1 ? this.regionSliceEntries[0].cropRect : null;
       } else {
-        this.cropRect = null;
-      }
+        // Set up hidden video elements for compositor
+        this.screenVideo = document.createElement('video');
+        this.screenVideo.muted = true;
+        this.screenVideo.playsInline = true;
+        this.screenVideo.srcObject = this.screenStream;
+        await this.screenVideo.play();
 
-      const maxH = this.quality === '720p' ? 720 : 1080;
-      const maxW = this.quality === '720p' ? 1280 : 1920;
-      const scale = Math.min(1, maxW / targetW, maxH / targetH);
-      const minW = this.cropRect ? 64 : 320;
-      const minH = this.cropRect ? 64 : 240;
-      const canvasW = Math.max(minW, Math.round(targetW * scale) & ~1);
-      const canvasH = Math.max(minH, Math.round(targetH * scale) & ~1);
+        const rawW = this.screenVideo.videoWidth || 1280;
+        const rawH = this.screenVideo.videoHeight || 720;
+        targetW = rawW;
+        targetH = rawH;
+
+        if (this.captureMode === 'region' && this.region && this.region.width > 0 && this.region.height > 0) {
+          const fallbackScale =
+            (Number.isFinite(this.region.scaleFactor) && this.region.scaleFactor > 0)
+              ? this.region.scaleFactor
+              : (this.displayScaleFactor || 1);
+          const db = this.displayBounds || { x: 0, y: 0, width: rawW / fallbackScale, height: rawH / fallbackScale };
+          const scaleX = db.width > 0 ? rawW / db.width : fallbackScale;
+          const scaleY = db.height > 0 ? rawH / db.height : fallbackScale;
+          const relX = Math.max(0, this.region.x - db.x);
+          const relY = Math.max(0, this.region.y - db.y);
+          const sx = Math.max(0, Math.min(rawW - 16, Math.round(relX * scaleX)));
+          const sy = Math.max(0, Math.min(rawH - 16, Math.round(relY * scaleY)));
+          const maxSw = Math.max(16, (rawW - sx) & ~1);
+          const maxSh = Math.max(16, (rawH - sy) & ~1);
+          const sw = Math.max(16, Math.min(maxSw, Math.round(this.region.width * scaleX) & ~1));
+          const sh = Math.max(16, Math.min(maxSh, Math.round(this.region.height * scaleY) & ~1));
+          this.cropRect = { sx, sy, sw, sh };
+          targetW = sw;
+          targetH = sh;
+        } else {
+          this.cropRect = null;
+        }
+
+        const maxH = this.quality === '720p' ? 720 : 1080;
+        const maxW = this.quality === '720p' ? 1280 : 1920;
+        const scale = Math.min(1, maxW / targetW, maxH / targetH);
+        const minW = this.cropRect ? 64 : 320;
+        const minH = this.cropRect ? 64 : 240;
+        canvasW = Math.max(minW, Math.round(targetW * scale) & ~1);
+        canvasH = Math.max(minH, Math.round(targetH * scale) & ~1);
+      }
 
       this.canvas = document.createElement('canvas');
       this.canvas.width = canvasW;
@@ -452,15 +538,20 @@
       };
 
       // Handle capture track ending unexpectedly (e.g. display disconnected or window closed)
-      const screenVTrack = this.screenStream.getVideoTracks()[0];
-      if (screenVTrack) {
-        screenVTrack.onended = () => {
-          if (this.state === 'recording' || this.state === 'paused') {
-            this.onNotice('Captured window or display closed — saving recording gracefully.');
-            if (this.onAutoStop) this.onAutoStop();
-            else this.stop();
-          }
-        };
+      const trackedStreams = this.regionSliceEntries.length > 0
+        ? this.regionSliceEntries.map((e) => e.stream).filter(Boolean)
+        : [this.screenStream].filter(Boolean);
+      for (const st of trackedStreams) {
+        const vTrack = st.getVideoTracks()[0];
+        if (vTrack) {
+          vTrack.onended = () => {
+            if (this.state === 'recording' || this.state === 'paused') {
+              this.onNotice('Captured window or display closed — saving recording gracefully.');
+              if (this.onAutoStop) this.onAutoStop();
+              else this.stop();
+            }
+          };
+        }
       }
 
       if (this.cgWindowId) {
@@ -531,29 +622,52 @@
       ctx.fillStyle = '#0F1115';
       ctx.fillRect(0, 0, W, H);
 
-      const vw = this.cropRect ? this.cropRect.sw : (this.screenVideo.videoWidth || W);
-      const vh = this.cropRect ? this.cropRect.sh : (this.screenVideo.videoHeight || H);
-      const fit = Math.min(W / vw, H / vh);
-      const drawW = vw * fit;
-      const drawH = vh * fit;
-      const drawX = (W - drawW) / 2;
-      const drawY = (H - drawH) / 2;
+      let drawX = 0;
+      let drawY = 0;
+      let drawW = W;
+      let drawH = H;
 
-      if (this.screenVideo.readyState >= 2) {
-        if (this.cropRect) {
-          ctx.drawImage(
-            this.screenVideo,
-            this.cropRect.sx,
-            this.cropRect.sy,
-            this.cropRect.sw,
-            this.cropRect.sh,
-            drawX,
-            drawY,
-            drawW,
-            drawH
-          );
-        } else {
-          ctx.drawImage(this.screenVideo, drawX, drawY, drawW, drawH);
+      if (this.captureMode === 'region' && this.regionSliceEntries.length > 0) {
+        for (const entry of this.regionSliceEntries) {
+          if (entry.video && entry.video.readyState >= 2 && entry.cropRect && entry.destRect) {
+            ctx.drawImage(
+              entry.video,
+              entry.cropRect.sx,
+              entry.cropRect.sy,
+              entry.cropRect.sw,
+              entry.cropRect.sh,
+              entry.destRect.dx,
+              entry.destRect.dy,
+              entry.destRect.dw,
+              entry.destRect.dh
+            );
+          }
+        }
+      } else {
+        const vw = this.cropRect ? this.cropRect.sw : (this.screenVideo.videoWidth || W);
+        const vh = this.cropRect ? this.cropRect.sh : (this.screenVideo.videoHeight || H);
+        const fit = Math.min(W / vw, H / vh);
+        drawW = vw * fit;
+        drawH = vh * fit;
+        drawX = (W - drawW) / 2;
+        drawY = (H - drawH) / 2;
+
+        if (this.screenVideo.readyState >= 2) {
+          if (this.cropRect) {
+            ctx.drawImage(
+              this.screenVideo,
+              this.cropRect.sx,
+              this.cropRect.sy,
+              this.cropRect.sw,
+              this.cropRect.sh,
+              drawX,
+              drawY,
+              drawW,
+              drawH
+            );
+          } else {
+            ctx.drawImage(this.screenVideo, drawX, drawY, drawW, drawH);
+          }
         }
       }
 
@@ -828,7 +942,10 @@
     }
 
     _cleanupStreams() {
-      [this.screenStream, this.camStream, this.micStream, this.sysAudioStream].forEach((s) => {
+      const sliceStreams = Array.isArray(this.regionSliceEntries)
+        ? this.regionSliceEntries.map((e) => e.stream)
+        : [];
+      [this.screenStream, ...sliceStreams, this.camStream, this.micStream, this.sysAudioStream].forEach((s) => {
         if (s) {
           s.getTracks().forEach((t) => {
             try {
@@ -839,6 +956,7 @@
           });
         }
       });
+      this.regionSliceEntries = [];
       this.screenStream = null;
       this.camStream = null;
       this.micStream = null;
