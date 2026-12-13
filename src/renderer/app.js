@@ -649,9 +649,12 @@
     if (!preview || !caseInput) return;
     const now = new Date();
     const pad = (n) => String(n).padStart(2, '0');
-    const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}${pad(now.getMinutes())}`;
+    const dateFolder = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const stamp = `${dateFolder} ${pad(now.getHours())}${pad(now.getMinutes())}`;
     const caseId = caseInput.value.trim();
-    preview.textContent = caseId ? `${caseId} - QuickCast ${stamp}.mp4` : `QuickCast ${stamp}.mp4`;
+    const fileName = caseId ? `${caseId} - QuickCast ${stamp}.mp4` : `QuickCast ${stamp}.mp4`;
+    const useDateFolders = Boolean(state.settings && state.settings.organizeByDateFolders);
+    preview.textContent = useDateFolders ? `${dateFolder}/${fileName}` : fileName;
   }
 
   function syncWelcomeBanner() {
@@ -1261,6 +1264,8 @@
     document.getElementById('setMenuBarToggle').checked = Boolean(s.menuBarIcon);
     document.getElementById('setCountdownToggle').checked = Boolean(s.countdown);
     document.getElementById('setComputerAudioToggle').checked = Boolean(s.computerAudioDefault);
+    const dateFoldersToggle = document.getElementById('setDateFoldersToggle');
+    if (dateFoldersToggle) dateFoldersToggle.checked = Boolean(s.organizeByDateFolders);
     const errNote = document.getElementById('hotkeysErrorNote');
     if (errNote) errNote.classList.add('hidden');
     syncHotkeyLabels();
@@ -1886,6 +1891,13 @@
     document.getElementById('setComputerAudioToggle').addEventListener('change', async (e) => {
       state.settings = await api.updateSettings({ computerAudioDefault: e.target.checked });
     });
+    const setDateFoldersToggle = document.getElementById('setDateFoldersToggle');
+    if (setDateFoldersToggle) {
+      setDateFoldersToggle.addEventListener('change', async (e) => {
+        state.settings = await api.updateSettings({ organizeByDateFolders: e.target.checked });
+        updateFilenamePreview();
+      });
+    }
     document.getElementById('setOpenPermissionsBtn').addEventListener('click', async () => {
       cancelHotkeyCapture();
       document.getElementById('settingsModal').classList.add('hidden');
