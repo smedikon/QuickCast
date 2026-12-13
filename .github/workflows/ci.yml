@@ -27,6 +27,9 @@ jobs:
       - name: Install dependencies and prepare binaries
         run: npm ci
 
+      - name: Run syntax lint
+        run: npm run lint
+
       - name: Run unit and platform tests
         run: npm test
 

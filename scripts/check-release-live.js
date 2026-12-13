@@ -3,25 +3,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const rootDir = path.resolve(__dirname, '..');
-const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
-const version = pkg.version;
-const repo = process.env.QUICKCAST_REPO || 'smedikon/QuickCast';
-
-if (!version) {
-  console.error('[FAIL] package.json is missing a "version" field.');
-  process.exit(1);
-}
-
-const expectedAssets = [
-  `QuickCast-${version}-universal.dmg`,
-  `QuickCast-${version}-universal.zip`,
-  `QuickCast-Setup-${version}.exe`,
-  `QuickCast-Portable-${version}.exe`,
-  'SHA256SUMS.txt'
-];
-
-const docFiles = [
+const DEFAULT_ROOT_DIR = path.resolve(__dirname, '..');
+const DOC_FILES = [
   'README.md',
   'docs/DOCUMENTATION.md',
   'docs/index.html',
@@ -29,7 +12,7 @@ const docFiles = [
   'GUIDE_MODE.md'
 ];
 
-function collectInstallerLinks() {
+function collectInstallerLinks(rootDir, repo) {
   const urlToSources = new Map();
   const add = (url, relPath) => {
     if (!urlToSources.has(url)) urlToSources.set(url, new Set());
@@ -42,7 +25,7 @@ function collectInstallerLinks() {
   );
   const jsAssetRegex = /RELEASES_BASE\s*\+\s*'(QuickCast-[A-Za-z0-9._-]+\.(?:dmg|zip|exe))'/g;
 
-  for (const relPath of docFiles) {
+  for (const relPath of DOC_FILES) {
     const fullPath = path.join(rootDir, relPath);
     if (!fs.existsSync(fullPath)) continue;
     const content = fs.readFileSync(fullPath, 'utf8');
@@ -58,15 +41,15 @@ function collectInstallerLinks() {
   return urlToSources;
 }
 
-async function checkUrlStatus(url) {
-  let res = await fetch(url, {
+async function checkUrlStatus(url, version, fetchImpl = globalThis.fetch) {
+  let res = await fetchImpl(url, {
     method: 'HEAD',
     redirect: 'follow',
     headers: { 'User-Agent': `QuickCast-Release-Check/${version}` }
   });
   if (res.status === 405 || res.status === 403) {
     const controller = new AbortController();
-    res = await fetch(url, {
+    res = await fetchImpl(url, {
       method: 'GET',
       redirect: 'follow',
       headers: { 'User-Agent': `QuickCast-Release-Check/${version}` },
@@ -77,9 +60,25 @@ async function checkUrlStatus(url) {
   return res.status;
 }
 
-async function main() {
+async function runSingleCheck({
+  version,
+  expectedTag,
+  repo,
+  rootDir,
+  ghToken,
+  fetchImpl,
+  log,
+  errorLog
+}) {
   let failures = 0;
-  const ghToken = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '';
+  const expectedAssets = [
+    `QuickCast-${version}-universal.dmg`,
+    `QuickCast-${version}-universal.zip`,
+    `QuickCast-Setup-${version}.exe`,
+    `QuickCast-Portable-${version}.exe`,
+    'SHA256SUMS.txt'
+  ];
+
   const apiHeaders = {
     Accept: 'application/vnd.github+json',
     'User-Agent': `QuickCast-Release-Check/${version}`
@@ -88,81 +87,170 @@ async function main() {
     apiHeaders.Authorization = `Bearer ${ghToken}`;
   }
 
-  console.log(`=== QuickCast Live Release Check (expected v${version}) ===`);
-
   // 1. Check releases/latest tag, state, and attached assets
   const latestApiUrl = `https://api.github.com/repos/${repo}/releases/latest`;
-  let latestData = null;
   try {
-    const resp = await fetch(latestApiUrl, { headers: apiHeaders });
+    const resp = await fetchImpl(latestApiUrl, { headers: apiHeaders });
     if (resp.status !== 200) {
-      console.error(`[FAIL] releases/latest HTTP ${resp.status} (${latestApiUrl})`);
+      errorLog(`[FAIL] releases/latest HTTP ${resp.status} (${latestApiUrl})`);
       failures += 1;
     } else {
-      latestData = await resp.json();
-      const expectedTag = `v${version}`;
+      const latestData = await resp.json();
       if (latestData.tag_name !== expectedTag) {
-        console.error(`[FAIL] releases/latest tag_name is "${latestData.tag_name}", expected "${expectedTag}"`);
+        errorLog(`[FAIL] releases/latest tag_name is "${latestData.tag_name}", expected "${expectedTag}"`);
         failures += 1;
       } else if (latestData.draft || latestData.prerelease) {
-        console.error(
+        errorLog(
           `[FAIL] releases/latest ${expectedTag} has draft=${latestData.draft}, prerelease=${latestData.prerelease}`
         );
         failures += 1;
       } else {
-        console.log(`[PASS] releases/latest is ${latestData.tag_name} (${latestData.html_url})`);
+        log(`[PASS] releases/latest is ${latestData.tag_name} (${latestData.html_url})`);
       }
 
       const assetMap = new Map((latestData.assets || []).map((a) => [a.name, a]));
       for (const name of expectedAssets) {
         const asset = assetMap.get(name);
         if (!asset) {
-          console.error(`[FAIL] Missing asset on ${latestData.tag_name}: ${name}`);
+          errorLog(`[FAIL] Missing asset on ${latestData.tag_name}: ${name}`);
           failures += 1;
         } else if (!Number(asset.size)) {
-          console.error(`[FAIL] Asset ${name} has size ${asset.size}`);
+          errorLog(`[FAIL] Asset ${name} has size ${asset.size}`);
           failures += 1;
         } else {
-          console.log(`[PASS] Asset attached: ${name} (${asset.size} bytes)`);
+          log(`[PASS] Asset attached: ${name} (${asset.size} bytes)`);
         }
       }
     }
   } catch (err) {
-    console.error(`[FAIL] Error querying ${latestApiUrl}: ${err.message}`);
+    errorLog(`[FAIL] Error querying ${latestApiUrl}: ${err.message}`);
     failures += 1;
   }
 
-  // 2. Check every installer download link in README.md and docs pages returns HTTP 200
-  const links = collectInstallerLinks();
-  if (links.size === 0) {
-    console.error('[FAIL] No installer download links found in README.md or docs pages.');
-    failures += 1;
-  } else {
-    for (const [url, sources] of links.entries()) {
-      try {
-        const status = await checkUrlStatus(url);
-        const srcList = Array.from(sources).join(', ');
-        if (status === 200) {
-          console.log(`[PASS] HTTP 200: ${url} (${srcList})`);
-        } else {
-          console.error(`[FAIL] HTTP ${status}: ${url} (${srcList})`);
-          failures += 1;
-        }
-      } catch (err) {
-        console.error(`[FAIL] Request error for ${url}: ${err.message}`);
+  // 2. Check every expected asset /releases/latest/download/<name> AND every doc installer link returns HTTP 200
+  const links = collectInstallerLinks(rootDir, repo);
+  for (const name of expectedAssets) {
+    const assetUrl = `https://github.com/${repo}/releases/latest/download/${name}`;
+    if (!links.has(assetUrl)) links.set(assetUrl, new Set());
+    links.get(assetUrl).add('release-asset');
+  }
+
+  for (const [url, sources] of links.entries()) {
+    try {
+      const status = await checkUrlStatus(url, version, fetchImpl);
+      const srcList = Array.from(sources).join(', ');
+      if (status === 200) {
+        log(`[PASS] HTTP 200: ${url} (${srcList})`);
+      } else {
+        errorLog(`[FAIL] HTTP ${status}: ${url} (${srcList})`);
         failures += 1;
       }
+    } catch (err) {
+      errorLog(`[FAIL] Request error for ${url}: ${err.message}`);
+      failures += 1;
     }
   }
 
-  if (failures > 0) {
-    console.error(`=== Live release check FAILED (${failures} failure(s)) ===`);
-    process.exit(1);
-  }
-  console.log(`=== Live release check PASSED for v${version} ===`);
+  return failures;
 }
 
-main().catch((err) => {
-  console.error('[FAIL] Unexpected error:', err);
-  process.exit(1);
-});
+async function runLiveReleaseCheck({
+  expectedTag = '',
+  retrySeconds = 0,
+  intervalSeconds = 10,
+  fetchImpl = globalThis.fetch,
+  sleepImpl = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  log = console.log,
+  errorLog = console.error,
+  repo = process.env.QUICKCAST_REPO || 'smedikon/QuickCast',
+  ghToken = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '',
+  rootDir = DEFAULT_ROOT_DIR
+} = {}) {
+  const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
+  const version = pkg.version;
+
+  if (!version) {
+    errorLog('[FAIL] package.json is missing a "version" field.');
+    return { ok: false, attempts: 0, failures: 1, version: '' };
+  }
+
+  const resolvedTag = expectedTag || `v${version}`;
+  if (resolvedTag !== `v${version}`) {
+    errorLog(`[FAIL] Expected tag "${resolvedTag}" does not match package.json version "v${version}".`);
+    return { ok: false, attempts: 0, failures: 1, version };
+  }
+
+  const retryMs = Math.max(0, Number(retrySeconds) || 0) * 1000;
+  const intervalMs = Math.max(0, Number(intervalSeconds) || 10) * 1000;
+  const deadline = Date.now() + retryMs;
+  let attempts = 0;
+  let lastFailures = 0;
+
+  while (true) {
+    attempts += 1;
+    log(`=== QuickCast Live Release Check (expected ${resolvedTag}, attempt ${attempts}) ===`);
+    lastFailures = await runSingleCheck({
+      version,
+      expectedTag: resolvedTag,
+      repo,
+      rootDir,
+      ghToken,
+      fetchImpl,
+      log,
+      errorLog
+    });
+
+    if (lastFailures === 0) {
+      log(`=== Live release check PASSED for ${resolvedTag} ===`);
+      return { ok: true, attempts, failures: 0, version };
+    }
+
+    if (Date.now() >= deadline) {
+      errorLog(`=== Live release check FAILED (${lastFailures} failure(s)) ===`);
+      errorLog(
+        `Rollback command: gh release delete ${resolvedTag} --yes && git push --delete origin ${resolvedTag}`
+      );
+      return { ok: false, attempts, failures: lastFailures, version };
+    }
+
+    log(`Retrying in ${Math.round(intervalMs / 1000)}s for GitHub API propagation...`);
+    await sleepImpl(intervalMs);
+  }
+}
+
+function parseArgs(argv) {
+  const out = { expectedTag: '', retrySeconds: 0, intervalSeconds: 10 };
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    if (a === '--expected-tag' && argv[i + 1]) {
+      out.expectedTag = argv[i + 1];
+      i += 1;
+    } else if (a === '--retry-seconds' && argv[i + 1]) {
+      out.retrySeconds = Number(argv[i + 1]) || 0;
+      i += 1;
+    } else if (a === '--interval-seconds' && argv[i + 1]) {
+      out.intervalSeconds = Number(argv[i + 1]) || 10;
+      i += 1;
+    }
+  }
+  return out;
+}
+
+if (require.main === module) {
+  const opts = parseArgs(process.argv.slice(2));
+  runLiveReleaseCheck(opts)
+    .then((res) => {
+      if (!res.ok) process.exit(1);
+    })
+    .catch((err) => {
+      console.error('[FAIL] Unexpected error:', err);
+      process.exit(1);
+    });
+}
+
+module.exports = {
+  collectInstallerLinks,
+  checkUrlStatus,
+  runLiveReleaseCheck,
+  parseArgs
+};

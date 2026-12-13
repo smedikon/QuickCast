@@ -32,6 +32,9 @@ jobs:
       - name: Install dependencies and prepare universal binaries
         run: npm ci
 
+      - name: Run syntax lint
+        run: npm run lint
+
       - name: Run unit and platform tests
         run: npm test
 
@@ -123,6 +126,9 @@ jobs:
       - name: Install dependencies and prepare Windows FFmpeg
         run: npm ci
 
+      - name: Run syntax lint
+        run: npm run lint
+
       - name: Run unit and platform tests
         run: npm test
 
@@ -159,6 +165,16 @@ jobs:
     needs: [build-macos, build-windows]
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Download macOS installers
         uses: actions/download-artifact@v4
         with:
@@ -212,6 +228,14 @@ jobs:
               --title "QuickCast $TAG_NAME — macOS & Windows" \
               --generate-notes $LATEST_FLAG
           fi
+
+      - name: Verify live GitHub Release (propagation retry gate)
+        if: ${{ inputs.tag == '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          node scripts/check-release-live.js --expected-tag "$TAG_NAME" --retry-seconds 120 --interval-seconds 10
 
       - name: Update Homebrew Tap cask
         if: ${{ startsWith(github.ref, 'refs/tags/v') }}

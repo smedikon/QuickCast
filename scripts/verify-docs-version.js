@@ -28,7 +28,7 @@ const expectedInstallers = [
   `QuickCast-Portable-${version}.exe`
 ];
 
-const staleVersionRegex = /\bv?(?:1\.(?:0|1|2)|2\.0)\.\d+\b/g;
+const staleVersionRegex = /\bv?(?:1\.(?:0|1|2)|2\.\d+)\.\d+\b/g;
 const installerVersionRegex = /QuickCast-(?:Setup-|Portable-)?(\d+\.\d+\.\d+)(?:-universal)?\.(?:dmg|zip|exe)/g;
 const staleRepoRegex = /smedikon\/QuickCast_Mac\/releases/g;
 
@@ -241,6 +241,88 @@ if (fs.existsSync(guideModeHtmlPath)) {
   }
   if (!/\bsrc\s*=\s*["'](?:\.\/)?images\/guide-mode-graph\.png["']/i.test(guideHtmlNoComments)) {
     errors.push('docs/guide-mode.html is missing the static fallback poster image ./images/guide-mode-graph.png');
+  }
+}
+
+// Guard: all version-bearing app, test, lockfile, CSS, diagram, and subgraph files match package.json version
+const lockPath = path.join(rootDir, 'package-lock.json');
+if (fs.existsSync(lockPath)) {
+  try {
+    const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+    if (lock.version !== version) {
+      errors.push(`package-lock.json top-level version is "${lock.version}", expected "${version}"`);
+    }
+    if (lock.packages && lock.packages[''] && lock.packages[''].version !== version) {
+      errors.push(`package-lock.json packages[""].version is "${lock.packages[''].version}", expected "${version}"`);
+    }
+  } catch (err) {
+    errors.push(`package-lock.json could not be parsed: ${err.message}`);
+  }
+}
+
+const exactMarkerChecks = [
+  { rel: 'src/renderer/index.html', needle: `QuickCast v${version}`, desc: `QuickCast v${version}` },
+  { rel: 'src/renderer/styles.css', needle: `v${version}`, firstLineOnly: true, desc: `v${version} header` },
+  { rel: 'src/main/updater.js', needle: `currentVersion = '${version}'`, desc: `currentVersion = '${version}'` },
+  { rel: 'src/main/backend-helpers.js', needle: `currentVersion || '${version}'`, desc: `currentVersion || '${version}'` },
+  { rel: 'src/renderer/app.js', needle: `version: '${version}'`, desc: `version: '${version}'` },
+  { rel: 'test/unit/parity.test.js', needle: `'${version}'`, desc: `'${version}'` },
+  { rel: 'docs/site.css', needle: `v${version}`, firstLineOnly: true, desc: `v${version} header` }
+];
+
+for (const chk of exactMarkerChecks) {
+  const full = path.join(rootDir, chk.rel);
+  if (!fs.existsSync(full)) {
+    errors.push(`Missing version-bearing file: ${chk.rel}`);
+    continue;
+  }
+  const raw = fs.readFileSync(full, 'utf8');
+  const target = chk.firstLineOnly ? raw.split(/\r?\n/)[0] || '' : raw;
+  if (!target.includes(chk.needle)) {
+    errors.push(`${chk.rel} is missing expected version marker (${chk.desc})`);
+  }
+}
+
+const appJsPath = path.join(rootDir, 'src/renderer/app.js');
+if (fs.existsSync(appJsPath)) {
+  const appJs = fs.readFileSync(appJsPath, 'utf8');
+  const staleAppMatches = appJs.match(/\b(?:(?:state|boot)\.version\s*\|\|\s*|version:\s*)'2\.\d+\.\d+'/g) || [];
+  for (const m of staleAppMatches) {
+    if (!m.includes(`'${version}'`)) {
+      errors.push(`src/renderer/app.js contains stale fallback version (${m}), expected '${version}'`);
+    }
+  }
+}
+
+const diagramFiles = [
+  'docs/diagrams/architecture.svg',
+  'docs/diagrams/architecture-dark.html',
+  'docs/diagrams/workflow.svg',
+  'docs/diagrams/workflow-dark.html',
+  'docs/diagrams/guide-mode-workflow.svg'
+];
+for (const rel of diagramFiles) {
+  const full = path.join(rootDir, rel);
+  if (!fs.existsSync(full)) {
+    errors.push(`Missing diagram file: ${rel}`);
+    continue;
+  }
+  const text = fs.readFileSync(full, 'utf8');
+  if (!text.includes(`v${version}`)) {
+    errors.push(`${rel} is missing current version marker v${version}`);
+  }
+  const stale = (text.match(staleVersionRegex) || []).filter((m) => m.replace(/^v/i, '') !== version);
+  if (stale.length > 0) {
+    errors.push(`${rel} contains stale version (${stale.join(', ')}), expected ${version}`);
+  }
+}
+
+const guideSubgraphPath = path.join(rootDir, 'docs/graphify-out/guide-mode-graph.html');
+if (fs.existsSync(guideSubgraphPath)) {
+  const sgHtml = fs.readFileSync(guideSubgraphPath, 'utf8');
+  const titleMatch = sgHtml.match(/<title>([\s\S]*?)<\/title>/i);
+  if (!titleMatch || !titleMatch[1].includes(`v${version}`)) {
+    errors.push(`docs/graphify-out/guide-mode-graph.html <title> must include v${version} (run "node scripts/generate-guide-graph.js")`);
   }
 }
 
