@@ -18,6 +18,7 @@
   <meta name="twitter:description" content="Free, 100% local screen and camera recorder for macOS 13+ and Windows 10/11 with custom region capture, 60 fps, live annotations, and MP4/GIF editing.">
   <meta name="twitter:image" content="https://smedikon.github.io/QuickCast/screenshots/mac/main-window-idle.png">
   <link rel="stylesheet" href="./site.css">
+  <script src="./lightbox.js"></script>
   <script>
     (function () {
       var plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || '';
@@ -195,7 +196,7 @@
             </div>
           </div>
           <div id="stageViewport" class="stage-viewport">
-            <img id="stageImg" src="./screenshots/mac/main-window-idle.png" width="1280" height="960" alt="QuickCast main workbench showing capture source selector, frame rate controls, and recent recordings library">
+            <img id="stageImg" data-enlarge-control="stageExpandBtn" src="./screenshots/mac/main-window-idle.png" width="1280" height="960" alt="QuickCast main workbench showing capture source selector, frame rate controls, and recent recordings library">
           </div>
           <div class="stage-footer-bar">
             <div id="stageCaption" class="stage-caption">
@@ -577,6 +578,7 @@ Chapters:
     </div>
   </footer>
 
+  <script src="./lightbox.js"></script>
   <script>
     (function () {
       const RELEASES_BASE = 'https://github.com/smedikon/QuickCast/releases/latest/download/';
@@ -806,24 +808,12 @@ Chapters:
       const stageCaption = document.getElementById('stageCaption');
       const stageTabs = Array.from(document.querySelectorAll('.stage-tabs .stage-tab'));
       const stageExpandBtn = document.getElementById('stageExpandBtn');
-      const lightbox = document.getElementById('shotLightbox');
-      const lightboxImg = document.getElementById('lightboxImg');
-      const lightboxTitle = document.getElementById('lightboxTitle');
-      const lightboxCaption = document.getElementById('lightboxCaption');
-      const lightboxCloseBtn = document.getElementById('lightboxCloseBtn');
       let liveTicker = null;
 
       function openLightbox(src, alt, title, caption) {
-        if (!lightbox) return;
-        lightboxImg.src = src;
-        lightboxImg.alt = alt || title || 'Expanded preview';
-        lightboxTitle.textContent = title || 'Full-size preview';
-        lightboxCaption.textContent = caption || '';
-        lightbox.classList.remove('hidden');
-      }
-
-      function closeLightbox() {
-        if (lightbox) lightbox.classList.add('hidden');
+        if (window.QuickCastLightbox) {
+          window.QuickCastLightbox.open(src, alt, title, caption);
+        }
       }
 
       if (stageImg) {
@@ -836,23 +826,6 @@ Chapters:
           openLightbox(stageImg.src, stageImg.alt, stageChip.textContent, stageCaption.textContent);
         });
       }
-      document.querySelectorAll('.diagram-frame img').forEach((img) => {
-        img.addEventListener('click', () => {
-          const cap = img.closest('figure')?.querySelector('figcaption')?.textContent || '';
-          openLightbox(img.src, img.alt, 'Architecture & Workflow Diagram', cap);
-        });
-      });
-      if (lightboxCloseBtn) lightboxCloseBtn.addEventListener('click', closeLightbox);
-      if (lightbox) {
-        lightbox.addEventListener('click', (e) => {
-          if (e.target === lightbox) closeLightbox();
-        });
-      }
-      window.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && lightbox && !lightbox.classList.contains('hidden')) {
-          closeLightbox();
-        }
-      });
 
       function stopTicker() {
         if (liveTicker) {

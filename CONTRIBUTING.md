@@ -30,6 +30,7 @@ Run the automated test suite and Electron smoke check before opening a pull requ
 ```bash
 npm test
 npm run test:acceptance
+npm run verify:docs
 ELECTRON_SMOKE_TEST=1 npx electron .
 ```
 
@@ -61,3 +62,4 @@ npm run dist
 - All styles consume tokens from `src/renderer/tokens.css` as documented in `DESIGN.md`.
 - Keep literal hex colors out of `src/renderer/styles.css`.
 - Keep `connect-src 'none'` intact across all HTML views in `src/renderer/`.
+- **GitHub Pages docs (`docs/*.html`):** Every content image on every GitHub Pages docs page must be enlargeable: click-to-enlarge into the shared lightbox at native resolution, plus a visible `+` enlarge button that does not require hovering. A new docs page is not done until its images enlarge, and docs verification (`npm run verify:docs`) must fail if they do not.

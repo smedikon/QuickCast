@@ -201,5 +201,19 @@
       </div>
     </main>
   </div>
+
+  <div id="shotLightbox" class="lightbox-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="lightboxTitle">
+    <div class="lightbox-dialog">
+      <div class="lightbox-bar">
+        <span id="lightboxTitle" class="lightbox-title">Full-size preview</span>
+        <button id="lightboxCloseBtn" class="btn btn-compact" type="button">Close (Esc)</button>
+      </div>
+      <div class="lightbox-body">
+        <img id="lightboxImg" class="lightbox-img" src="./screenshots/mac/guide-library.png" alt="Expanded full-resolution image">
+      </div>
+      <div id="lightboxCaption" class="lightbox-caption"></div>
+    </div>
+  </div>
+  <script src="./lightbox.js"></script>
 </body>
 </html>
