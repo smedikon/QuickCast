@@ -188,21 +188,66 @@
   let initData = {
     displayId: null,
     bounds: { x: 0, y: 0, width: 1920, height: 1080 },
-    scaleFactor: 1
+    workArea: { x: 0, y: 0, width: 1920, height: 1080 },
+    scaleFactor: 1,
+    coordinated: false
   };
   let mode = 'draw';
   let interaction = null;
   let currentRect = null;
+  let globalDraftRect = null;
   let activeAspectRatio = null;
   let aspectLocked = false;
+  let activeCoordinatedDrag = false;
 
-  function renderBox(rect) {
+  const geomApi = typeof window !== 'undefined' ? window.QuickCastRegionGeometry : null;
+
+  function toVirtualPoint(clientX, clientY) {
+    return {
+      x: Math.round((initData.bounds?.x || 0) + clientX),
+      y: Math.round((initData.bounds?.y || 0) + clientY)
+    };
+  }
+
+  function computeLocalBoxFallback(draftRect, bounds) {
+    if (!draftRect || !bounds) return null;
+    const x1 = Math.max(draftRect.x, bounds.x);
+    const y1 = Math.max(draftRect.y, bounds.y);
+    const x2 = Math.min(draftRect.x + draftRect.width, bounds.x + bounds.width);
+    const y2 = Math.min(draftRect.y + draftRect.height, bounds.y + bounds.height);
+    if (x2 <= x1 || y2 <= y1) return null;
+    return {
+      localRect: { x: x1 - bounds.x, y: y1 - bounds.y, width: x2 - x1, height: y2 - y1 },
+      edges: {
+        left: draftRect.x >= bounds.x,
+        right: draftRect.x + draftRect.width <= bounds.x + bounds.width,
+        top: draftRect.y >= bounds.y,
+        bottom: draftRect.y + draftRect.height <= bounds.y + bounds.height
+      },
+      handles: ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
+    };
+  }
+
+  function applySeamAndHandles(edges, visibleHandles) {
+    box.classList.toggle('seam-left', edges ? !edges.left : false);
+    box.classList.toggle('seam-right', edges ? !edges.right : false);
+    box.classList.toggle('seam-top', edges ? !edges.top : false);
+    box.classList.toggle('seam-bottom', edges ? !edges.bottom : false);
+    const allowed = Array.isArray(visibleHandles) ? new Set(visibleHandles) : null;
+    for (const hEl of handleEls) {
+      const dir = hEl.dataset && hEl.dataset.handle;
+      hEl.classList.toggle('hidden-handle', Boolean(allowed && dir && !allowed.has(dir)));
+    }
+  }
+
+  function renderBox(rect, labelRect) {
+    const dimSrc = labelRect || rect;
     box.style.left = `${rect.x}px`;
     box.style.top = `${rect.y}px`;
     box.style.width = `${rect.width}px`;
     box.style.height = `${rect.height}px`;
     box.classList.add('active');
-    dims.textContent = `${Math.round(rect.width)} × ${Math.round(rect.height)}`;
+    dims.textContent = `${Math.round(dimSrc.width)} × ${Math.round(dimSrc.height)}`;
   }
 
   function syncHudInputs(rect) {
@@ -215,20 +260,25 @@
 
   function positionHud(rect) {
     if (!hud || !rect) return;
-    const bw = initData.bounds?.width || window.innerWidth || 1920;
-    const bh = initData.bounds?.height || window.innerHeight || 1080;
+    const db = initData.bounds || { x: 0, y: 0, width: window.innerWidth || 1920, height: window.innerHeight || 1080 };
+    const wa = initData.workArea || db;
+    const minLeft = Math.max(12, wa.x - db.x + 12);
+    const minTop = Math.max(12, wa.y - db.y + 12);
+    const maxRight = Math.min(db.width - 12, (wa.x - db.x) + wa.width - 12);
+    const maxBottom = Math.min(db.height - 12, (wa.y - db.y) + wa.height - 12);
+
     const measured = typeof hud.getBoundingClientRect === 'function' ? hud.getBoundingClientRect() : { width: 520, height: 48 };
     const hudW = measured.width || 520;
     const hudH = measured.height || 48;
     const margin = 12;
 
-    let left = Math.max(margin, Math.min(rect.x, bw - hudW - margin));
+    let left = Math.max(minLeft, Math.min(rect.x, maxRight - hudW));
     let top = rect.y + rect.height + margin;
-    if (top + hudH > bh - margin) {
+    if (top + hudH > maxBottom) {
       top = rect.y - hudH - margin;
     }
-    if (top < margin) {
-      top = Math.max(margin, bh - hudH - margin);
+    if (top < minTop) {
+      top = Math.max(minTop, maxBottom - hudH);
     }
 
     hud.style.left = `${Math.round(left)}px`;
@@ -273,6 +323,19 @@
   }
 
   function applyInputs() {
+    if (initData.coordinated) {
+      if (!globalDraftRect) return;
+      window.regionSelectorApi?.sendUpdateDraft?.({
+        type: 'setRect',
+        rect: {
+          x: Number(xInput.value),
+          y: Number(yInput.value),
+          width: Number(wInput.value),
+          height: Number(hInput.value)
+        }
+      });
+      return;
+    }
     if (!currentRect) return;
     const next = clampRegion(
       {
@@ -287,6 +350,11 @@
   }
 
   function confirmSelection() {
+    if (initData.coordinated) {
+      if (!globalDraftRect || globalDraftRect.width < MIN_DRAG_SIZE || globalDraftRect.height < MIN_DRAG_SIZE) return;
+      window.regionSelectorApi?.confirm(globalDraftRect);
+      return;
+    }
     if (!currentRect) return;
     const screenRect = toScreenRegion(currentRect, initData.bounds);
     if (screenRect.width < MIN_DRAG_SIZE || screenRect.height < MIN_DRAG_SIZE) return;
@@ -297,14 +365,71 @@
     });
   }
 
+  function applyCoordinatedSync(sync) {
+    if (!sync) return;
+    mode = sync.mode || 'draw';
+    globalDraftRect = sync.draftRect || null;
+    if (sync.activeAspectLabel !== undefined) {
+      activeAspectRatio = parseAspectValue(sync.activeAspectLabel);
+    }
+    if (sync.aspectLocked !== undefined) {
+      aspectLocked = Boolean(sync.aspectLocked);
+    }
+    if (sync.activeAspectLabel !== undefined || sync.aspectLocked !== undefined) {
+      updateAspectUi(sync.activeAspectLabel ?? (aspectLocked ? '' : 'free'));
+    }
+
+    if (hintPill && sync.hintText) {
+      hintPill.textContent = sync.hintText;
+    }
+
+    const isAdjust = mode === 'adjust' && Boolean(globalDraftRect);
+    overlay.classList.toggle('adjusting', isAdjust);
+    box.classList.toggle('adjusting', isAdjust);
+
+    const localBox = globalDraftRect
+      ? (geomApi && typeof geomApi.computeLocalRegionBox === 'function'
+          ? geomApi.computeLocalRegionBox(globalDraftRect, initData.bounds)
+          : computeLocalBoxFallback(globalDraftRect, initData.bounds))
+      : null;
+
+    if (localBox) {
+      currentRect = localBox.localRect;
+      applySeamAndHandles(localBox.edges, localBox.handles);
+      renderBox(localBox.localRect, globalDraftRect);
+    } else {
+      currentRect = null;
+      applySeamAndHandles(null, null);
+      box.classList.remove('active');
+    }
+
+    const isAnchor = Boolean(isAdjust && localBox && String(sync.anchorDisplayId) === String(initData.displayId));
+    hud.classList.toggle('active', isAnchor);
+    if (isAnchor && globalDraftRect) {
+      syncHudInputs(globalDraftRect);
+      positionHud(localBox.localRect);
+    }
+  }
+
   if (window.regionSelectorApi && window.regionSelectorApi.onInit) {
     window.regionSelectorApi.onInit((payload) => {
       if (!payload) return;
       initData = {
         displayId: payload.displayId ?? null,
         bounds: payload.bounds || initData.bounds,
-        scaleFactor: payload.scaleFactor || 1
+        workArea: payload.workArea || payload.bounds || initData.bounds,
+        scaleFactor: payload.scaleFactor || 1,
+        coordinated: Boolean(payload.coordinated)
       };
+      if (initData.coordinated) {
+        if (payload.sync) {
+          applyCoordinatedSync(payload.sync);
+        } else {
+          enterDrawMode();
+        }
+        return;
+      }
+      applySeamAndHandles(null, null);
       if (payload.initialRegion) {
         enterAdjustMode(toDisplayLocalRegion(payload.initialRegion, initData.bounds));
       } else {
@@ -313,8 +438,22 @@
     });
   }
 
+  if (window.regionSelectorApi && typeof window.regionSelectorApi.onSyncDraft === 'function') {
+    window.regionSelectorApi.onSyncDraft((sync) => {
+      if (initData.coordinated) {
+        applyCoordinatedSync(sync);
+      }
+    });
+  }
+
   overlay.addEventListener('mousedown', (e) => {
     if (mode !== 'draw') return;
+    if (initData.coordinated) {
+      activeCoordinatedDrag = true;
+      const pt = toVirtualPoint(e.clientX, e.clientY);
+      window.regionSelectorApi?.sendPointerEvent?.({ type: 'down', mode: 'draw', x: pt.x, y: pt.y });
+      return;
+    }
     interaction = { type: 'draw', startX: e.clientX, startY: e.clientY };
     const rect = { x: e.clientX, y: e.clientY, width: 0, height: 0 };
     currentRect = rect;
@@ -325,6 +464,12 @@
     if (mode !== 'adjust' || !currentRect) return;
     if (e.target && e.target.dataset && e.target.dataset.handle) return;
     e.stopPropagation();
+    if (initData.coordinated) {
+      activeCoordinatedDrag = true;
+      const pt = toVirtualPoint(e.clientX, e.clientY);
+      window.regionSelectorApi?.sendPointerEvent?.({ type: 'down', mode: 'move', x: pt.x, y: pt.y });
+      return;
+    }
     interaction = {
       type: 'move',
       startX: e.clientX,
@@ -337,6 +482,18 @@
     handleEl.addEventListener('mousedown', (e) => {
       if (mode !== 'adjust' || !currentRect) return;
       e.stopPropagation();
+      if (initData.coordinated) {
+        activeCoordinatedDrag = true;
+        const pt = toVirtualPoint(e.clientX, e.clientY);
+        window.regionSelectorApi?.sendPointerEvent?.({
+          type: 'down',
+          mode: 'resize',
+          handle: handleEl.dataset.handle,
+          x: pt.x,
+          y: pt.y
+        });
+        return;
+      }
       interaction = {
         type: 'resize',
         handle: handleEl.dataset.handle,
@@ -352,6 +509,12 @@
   }
 
   window.addEventListener('mousemove', (e) => {
+    if (initData.coordinated) {
+      if (!activeCoordinatedDrag) return;
+      const pt = toVirtualPoint(e.clientX, e.clientY);
+      window.regionSelectorApi?.sendPointerEvent?.({ type: 'move', x: pt.x, y: pt.y });
+      return;
+    }
     if (!interaction) return;
     if (interaction.type === 'draw') {
       const left = Math.min(interaction.startX, e.clientX);
@@ -386,6 +549,13 @@
   });
 
   window.addEventListener('mouseup', (e) => {
+    if (initData.coordinated) {
+      if (!activeCoordinatedDrag) return;
+      activeCoordinatedDrag = false;
+      const pt = toVirtualPoint(e.clientX, e.clientY);
+      window.regionSelectorApi?.sendPointerEvent?.({ type: 'up', x: pt.x, y: pt.y });
+      return;
+    }
     if (!interaction) return;
     const type = interaction.type;
     if (type === 'draw') {
@@ -420,6 +590,10 @@
   for (const btn of aspectBtns) {
     btn.addEventListener('click', () => {
       const label = btn.dataset.aspect;
+      if (initData.coordinated) {
+        window.regionSelectorApi?.sendUpdateDraft?.({ type: 'aspectPreset', label });
+        return;
+      }
       activeAspectRatio = parseAspectValue(label);
       aspectLocked = Boolean(activeAspectRatio);
       updateAspectUi(label);
@@ -431,6 +605,10 @@
 
   if (lockAspectBtn) {
     lockAspectBtn.addEventListener('click', () => {
+      if (initData.coordinated) {
+        window.regionSelectorApi?.sendUpdateDraft?.({ type: 'toggleLock' });
+        return;
+      }
       aspectLocked = !aspectLocked;
       if (aspectLocked && !activeAspectRatio && currentRect && currentRect.height > 0) {
         activeAspectRatio = currentRect.width / currentRect.height;
@@ -445,13 +623,25 @@
     btn.addEventListener('click', () => {
       const [rw, rh] = String(btn.dataset.resolution || '').split('x').map(Number);
       if (!rw || !rh) return;
+      if (initData.coordinated) {
+        window.regionSelectorApi?.sendUpdateDraft?.({ type: 'resolutionPreset', width: rw, height: rh });
+        return;
+      }
       const base = currentRect || { x: 0, y: 0, width: rw, height: rh };
       enterAdjustMode({ x: base.x, y: base.y, width: rw, height: rh });
     });
   }
 
   if (confirmBtn) confirmBtn.addEventListener('click', confirmSelection);
-  if (redrawBtn) redrawBtn.addEventListener('click', enterDrawMode);
+  if (redrawBtn) {
+    redrawBtn.addEventListener('click', () => {
+      if (initData.coordinated) {
+        window.regionSelectorApi?.sendUpdateDraft?.({ type: 'redraw' });
+        return;
+      }
+      enterDrawMode();
+    });
+  }
   if (cancelBtn) cancelBtn.addEventListener('click', () => window.regionSelectorApi?.cancel());
 
   window.addEventListener('keydown', (e) => {
@@ -460,7 +650,7 @@
       window.regionSelectorApi?.cancel();
       return;
     }
-    if (mode !== 'adjust' || !currentRect) return;
+    if (mode !== 'adjust' || (!currentRect && !globalDraftRect)) return;
     const activeTag = document.activeElement?.tagName;
     if (activeTag === 'INPUT') return;
 
@@ -480,6 +670,10 @@
     else return;
 
     e.preventDefault();
+    if (initData.coordinated) {
+      window.regionSelectorApi?.sendUpdateDraft?.({ type: 'nudge', dx, dy });
+      return;
+    }
     enterAdjustMode({ ...currentRect, x: currentRect.x + dx, y: currentRect.y + dy });
   });
 })();

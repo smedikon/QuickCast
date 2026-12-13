@@ -249,6 +249,8 @@ test('region-selector.html: zero literal hex colors, strict CSP, mono font, and 
   for (const res of ['1280x720', '1920x1080']) {
     assert.match(html, new RegExp(`data-resolution="${res}"`), `Missing resolution preset ${res}`);
   }
+  assert.doesNotMatch(html, /id="regionXInput"[^>]*\bmin="0"/, 'regionXInput must allow negative origins');
+  assert.doesNotMatch(html, /id="regionYInput"[^>]*\bmin="0"/, 'regionYInput must allow negative origins');
 });
 
 test('two-phase Draw -> Adjust Mode -> Confirm flow, nudge, presets, and initialRegion', async () => {
@@ -317,4 +319,115 @@ test('region:init with initialRegion pre-populates Adjust Mode in display-local 
   // Escape cancels
   await dom.dispatchWin('keydown', { key: 'Escape' });
   assert.equal(dom.isCancelled(), true);
+});
+
+test('E1 coordinated multi-monitor: negative origin, seam suppression, anchor-only HUD, and virtual-DIP pointer events', async () => {
+  const geom = require(path.join(ROOT, 'src', 'shared', 'region-geometry.js'));
+  const code = fs.readFileSync(REGION_JS_PATH, 'utf8');
+
+  function createCoordinatedOverlay(display) {
+    const elements = new Map();
+    const bySelector = new Map();
+    const winListeners = {};
+    const sentPointerEvents = [];
+    const sentUpdates = [];
+    let confirmed = null;
+    let initCb = null;
+    let syncCb = null;
+
+    const getEl = (id) => {
+      if (!elements.has(id)) elements.set(id, createMockElement('div', id));
+      return elements.get(id);
+    };
+    const handles = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map((dir) => {
+      const h = createMockElement('div');
+      h.dataset.handle = dir;
+      return h;
+    });
+    bySelector.set('[data-handle]', handles);
+    bySelector.set('[data-aspect]', []);
+    bySelector.set('[data-resolution]', []);
+
+    const ctx = {
+      Math, Number, String, Boolean, Array, Object, Set, parseInt, parseFloat, isFinite,
+      document: {
+        activeElement: null,
+        getElementById: getEl,
+        querySelectorAll: (sel) => bySelector.get(sel) || []
+      },
+      window: {
+        innerWidth: display.bounds.width,
+        innerHeight: display.bounds.height,
+        QuickCastRegionGeometry: geom,
+        addEventListener: (ev, cb) => {
+          winListeners[ev] = winListeners[ev] || [];
+          winListeners[ev].push(cb);
+        },
+        regionSelectorApi: {
+          onInit: (cb) => { initCb = cb; },
+          onSyncDraft: (cb) => { syncCb = cb; },
+          sendPointerEvent: (ev) => sentPointerEvents.push(ev),
+          sendUpdateDraft: (msg) => sentUpdates.push(msg),
+          confirm: (rect) => { confirmed = rect; },
+          cancel: () => {}
+        }
+      }
+    };
+    ctx.window.document = ctx.document;
+    vm.runInNewContext(code, ctx);
+    return {
+      getEl, handles, sentPointerEvents, sentUpdates,
+      getConfirmed: () => confirmed,
+      init: (p) => initCb(p),
+      sync: (s) => syncCb(s),
+      dispatchWin: async (type, ev = {}) => {
+        for (const fn of winListeners[type] || []) {
+          await fn({ preventDefault: () => {}, stopPropagation: () => {}, ...ev });
+        }
+      }
+    };
+  }
+
+  const leftDisp = { id: 'left', bounds: { x: -1920, y: 0, width: 1920, height: 1080 }, workArea: { x: -1920, y: 0, width: 1920, height: 1040 }, scaleFactor: 1 };
+  const rightDisp = { id: 'right', bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 }, scaleFactor: 1.5 };
+  const left = createCoordinatedOverlay(leftDisp);
+  const right = createCoordinatedOverlay(rightDisp);
+
+  const syncPayload = {
+    mode: 'adjust',
+    draftRect: { x: -300, y: 120, width: 800, height: 500 },
+    anchorDisplayId: 'right',
+    hintText: 'Adjust'
+  };
+
+  left.init({ ...leftDisp, displayId: 'left', coordinated: true, sync: syncPayload });
+  right.init({ ...rightDisp, displayId: 'right', coordinated: true, sync: syncPayload });
+
+  // Left overlay renders [-300..0] -> local x=1620, w=300, suppresses right seam & right handles
+  assert.equal(left.getEl('regionBox').style.left, '1620px');
+  assert.equal(left.getEl('regionBox').style.width, '300px');
+  assert.equal(left.getEl('regionBox').classList.contains('seam-right'), true);
+  assert.equal(left.getEl('regionBox').classList.contains('seam-left'), false);
+  assert.equal(left.getEl('regionHud').classList.contains('active'), false, 'HUD hidden on non-anchor display');
+  assert.equal(left.handles.find((h) => h.dataset.handle === 'ne').classList.contains('hidden-handle'), true);
+
+  // Right overlay renders [0..500] -> local x=0, w=500, suppresses left seam, shows HUD with negative X=-300
+  assert.equal(right.getEl('regionBox').style.left, '0px');
+  assert.equal(right.getEl('regionBox').style.width, '500px');
+  assert.equal(right.getEl('regionBox').classList.contains('seam-left'), true);
+  assert.equal(right.getEl('regionHud').classList.contains('active'), true, 'HUD shown on anchor display');
+  assert.equal(right.getEl('regionXInput').value, '-300');
+  assert.equal(right.getEl('regionYInput').value, '120');
+
+  // Pointer drag on left monitor translates clientX to virtual-desktop DIPs
+  await left.getEl('regionBox').dispatchEvent({ type: 'mousedown', clientX: 1700, clientY: 200 });
+  await left.dispatchWin('mousemove', { clientX: 1800, clientY: 220 });
+  assert.equal(left.sentPointerEvents[0].x, -220);
+  assert.equal(left.sentPointerEvents[0].y, 200);
+  assert.equal(left.sentPointerEvents[1].x, -120);
+  assert.equal(left.sentPointerEvents[1].y, 220);
+
+  // Enter confirms canonical globalDraftRect
+  await right.dispatchWin('keydown', { key: 'Enter' });
+  assert.deepEqual(right.getConfirmed(), { x: -300, y: 120, width: 800, height: 500 });
 });

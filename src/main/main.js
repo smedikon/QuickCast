@@ -23,6 +23,7 @@ const os = require('os');
 const { LocalStore, DEFAULT_HOTKEYS } = require('./store');
 const platform = require('./platform');
 const ffmpegService = require('./ffmpeg-service');
+const regionGeometry = require('../shared/region-geometry');
 const {
   RecordingLifecycleGuard,
   TempSessionManager,
@@ -64,6 +65,7 @@ let bubbleWindow = null;
 let controlBarWindow = null;
 let countdownWindow = null;
 let regionSelectorWindow = null;
+const regionSelectorWindows = new Map();
 let annotatorWindow = null;
 let tray = null;
 
@@ -111,6 +113,16 @@ if (gotSingleInstanceLock) {
 }
 
 function destroyAuxiliaryWindows() {
+  for (const win of regionSelectorWindows.values()) {
+    if (win && !win.isDestroyed()) {
+      try {
+        win.destroy();
+      } catch {
+        // ignore
+      }
+    }
+  }
+  regionSelectorWindows.clear();
   for (const win of [bubbleWindow, controlBarWindow, countdownWindow, regionSelectorWindow, annotatorWindow]) {
     if (win && !win.isDestroyed()) {
       try {
@@ -637,86 +649,371 @@ function openRegionSelector(optsOrDisplayId) {
     optsOrDisplayId && typeof optsOrDisplayId === 'object'
       ? optsOrDisplayId
       : { displayId: optsOrDisplayId };
-  const displayId = opts.displayId;
   const initialRegion = opts.initialRegion || null;
 
-  const displays = screen.getAllDisplays();
-  const targetDisplay =
-    (displayId ? displays.find((d) => String(d.id) === String(displayId)) : null) ||
-    screen.getPrimaryDisplay();
-
+  for (const win of regionSelectorWindows.values()) {
+    if (win && !win.isDestroyed()) {
+      win.close();
+    }
+  }
+  regionSelectorWindows.clear();
   if (regionSelectorWindow && !regionSelectorWindow.isDestroyed()) {
     regionSelectorWindow.close();
-    regionSelectorWindow = null;
   }
+  regionSelectorWindow = null;
+
+  const getDisplayList = () => {
+    const primaryId = screen.getPrimaryDisplay().id;
+    return screen.getAllDisplays().map((d, idx) => ({
+      id: String(d.id),
+      isPrimary: d.id === primaryId,
+      label: d.label || `Display ${idx + 1}`,
+      bounds: d.bounds,
+      workArea: d.workArea || d.bounds,
+      scaleFactor: d.scaleFactor || 1
+    }));
+  };
+
+  let displays = getDisplayList();
+  let mode = 'draw';
+  let draftRect = null;
+  let hintText = 'Drag to select capture area · Esc to cancel';
+  let activeAspectLabel = 'free';
+  let aspectLocked = false;
+  let activeAspectRatio = null;
+  let interaction = null;
+  let cursorPollTimer = null;
+
+  if (initialRegion && Number.isFinite(Number(initialRegion.width)) && Number.isFinite(Number(initialRegion.height))) {
+    draftRect = regionGeometry.normalizeRegion(initialRegion, displays);
+    mode = 'adjust';
+    hintText = 'Drag handles to resize · Drag box to move · Arrows nudge · Enter to confirm · Esc to cancel';
+  }
+
+  const parseAspect = (label) => {
+    if (!label || label === 'free') return null;
+    const parts = String(label).split(':').map(Number);
+    return parts.length === 2 && parts[0] > 0 && parts[1] > 0 ? parts[0] / parts[1] : null;
+  };
+
+  const buildSyncPayload = () => {
+    const slices = draftRect ? regionGeometry.intersectRegionWithDisplays(draftRect, displays) : [];
+    const anchor = regionGeometry.findAnchorSlice(slices);
+    return {
+      mode,
+      draftRect,
+      anchorDisplayId: anchor ? anchor.displayId : (displays[0] && displays[0].id) || null,
+      hintText,
+      activeAspectLabel,
+      aspectLocked
+    };
+  };
+
+  const broadcastSync = () => {
+    const sync = buildSyncPayload();
+    for (const win of regionSelectorWindows.values()) {
+      if (win && !win.isDestroyed()) {
+        win.webContents.send('region:syncDraft', sync);
+      }
+    }
+  };
+
+  const stopCursorPoll = () => {
+    if (cursorPollTimer) {
+      clearInterval(cursorPollTimer);
+      cursorPollTimer = null;
+    }
+  };
 
   return new Promise((resolve) => {
     let settled = false;
+
+    const createOverlayForDisplay = (disp) => {
+      const win = new BrowserWindow({
+        ...disp.bounds,
+        frame: false,
+        transparent: true,
+        hasShadow: false,
+        resizable: false,
+        movable: false,
+        skipTaskbar: true,
+        alwaysOnTop: true,
+        backgroundColor: '#00000000',
+        webPreferences: {
+          preload: path.join(__dirname, '..', 'preload', 'region-selector-preload.js'),
+          contextIsolation: true,
+          nodeIntegration: false
+        }
+      });
+      platform.applyCaptureExclusion(win, true);
+      win.setAlwaysOnTop(true, 'screen-saver');
+      try { win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch {}
+      win.loadFile(path.join(__dirname, '..', 'renderer', 'region-selector.html'));
+      win.once('ready-to-show', () => {
+        if (!settled && !win.isDestroyed()) {
+          win.webContents.send('region:init', {
+            displayId: disp.id,
+            bounds: disp.bounds,
+            workArea: disp.workArea || disp.bounds,
+            scaleFactor: disp.scaleFactor || 1,
+            coordinated: true,
+            sync: buildSyncPayload()
+          });
+          win.showInactive();
+          if (disp.isPrimary || regionSelectorWindows.size === 1) {
+            win.focus();
+          }
+        }
+      });
+      win.on('closed', () => {
+        regionSelectorWindows.delete(disp.id);
+        if (!settled) finish(null);
+      });
+      regionSelectorWindows.set(disp.id, win);
+      return win;
+    };
+
+    const handlePointerMove = (vx, vy) => {
+      if (!interaction) return;
+      if (interaction.type === 'draw') {
+        const left = Math.min(interaction.startX, vx);
+        const top = Math.min(interaction.startY, vy);
+        const width = Math.abs(vx - interaction.startX);
+        const height = Math.abs(vy - interaction.startY);
+        draftRect = { x: left, y: top, width, height };
+        broadcastSync();
+      } else if (interaction.type === 'move') {
+        const dx = vx - interaction.startX;
+        const dy = vy - interaction.startY;
+        draftRect = regionGeometry.normalizeRegion(
+          {
+            ...interaction.startRect,
+            x: interaction.startRect.x + dx,
+            y: interaction.startRect.y + dy
+          },
+          displays
+        );
+        broadcastSync();
+      } else if (interaction.type === 'resize') {
+        const dx = vx - interaction.startX;
+        const dy = vy - interaction.startY;
+        const ratio = aspectLocked
+          ? (activeAspectRatio || (interaction.startRect.width / Math.max(1, interaction.startRect.height)))
+          : null;
+        draftRect = regionGeometry.resizeVirtualRegionByHandle(
+          interaction.startRect,
+          interaction.handle,
+          dx,
+          dy,
+          displays,
+          { aspectRatio: ratio }
+        );
+        broadcastSync();
+      }
+    };
+
+    const onPointerEvent = (_, ev) => {
+      if (!ev || settled) return;
+      if (ev.type === 'down') {
+        if (ev.mode === 'draw' && mode === 'draw') {
+          interaction = { type: 'draw', startX: ev.x, startY: ev.y };
+          draftRect = { x: ev.x, y: ev.y, width: 0, height: 0 };
+          broadcastSync();
+        } else if (ev.mode === 'move' && mode === 'adjust' && draftRect) {
+          interaction = { type: 'move', startX: ev.x, startY: ev.y, startRect: { ...draftRect } };
+        } else if (ev.mode === 'resize' && mode === 'adjust' && draftRect) {
+          interaction = {
+            type: 'resize',
+            handle: ev.handle || 'se',
+            startX: ev.x,
+            startY: ev.y,
+            startRect: { ...draftRect }
+          };
+        }
+        if (interaction && !cursorPollTimer) {
+          cursorPollTimer = setInterval(() => {
+            if (!interaction || settled) return;
+            try {
+              const pt = screen.getCursorScreenPoint();
+              handlePointerMove(Math.round(pt.x), Math.round(pt.y));
+            } catch {
+              // ignore
+            }
+          }, 16);
+        }
+      } else if (ev.type === 'move') {
+        handlePointerMove(ev.x, ev.y);
+      } else if (ev.type === 'up') {
+        stopCursorPoll();
+        if (!interaction) return;
+        const type = interaction.type;
+        if (type === 'draw') {
+          const left = Math.min(interaction.startX, ev.x);
+          const top = Math.min(interaction.startY, ev.y);
+          const width = Math.abs(ev.x - interaction.startX);
+          const height = Math.abs(ev.y - interaction.startY);
+          interaction = null;
+          if (width >= 16 && height >= 16) {
+            draftRect = regionGeometry.normalizeRegion({ x: left, y: top, width, height }, displays);
+            mode = 'adjust';
+            hintText = 'Drag handles to resize · Drag box to move · Arrows nudge · Enter to confirm · Esc to cancel';
+          } else {
+            draftRect = null;
+            mode = 'draw';
+            hintText = 'Drag to select capture area · Esc to cancel';
+          }
+          broadcastSync();
+        } else {
+          interaction = null;
+        }
+      }
+    };
+
+    const onUpdateDraft = (_, msg) => {
+      if (!msg || settled) return;
+      if (msg.type === 'setRect' && msg.rect) {
+        draftRect = regionGeometry.normalizeRegion(msg.rect, displays);
+        mode = 'adjust';
+        broadcastSync();
+      } else if (msg.type === 'nudge' && draftRect) {
+        draftRect = regionGeometry.normalizeRegion(
+          { ...draftRect, x: draftRect.x + (msg.dx || 0), y: draftRect.y + (msg.dy || 0) },
+          displays
+        );
+        broadcastSync();
+      } else if (msg.type === 'aspectPreset') {
+        activeAspectLabel = msg.label || 'free';
+        activeAspectRatio = parseAspect(activeAspectLabel);
+        aspectLocked = Boolean(activeAspectRatio);
+        if (draftRect && activeAspectRatio) {
+          draftRect = regionGeometry.applyAspectPresetInVirtualDesktop(draftRect, activeAspectRatio, displays);
+        }
+        broadcastSync();
+      } else if (msg.type === 'toggleLock') {
+        aspectLocked = !aspectLocked;
+        if (aspectLocked && !activeAspectRatio && draftRect && draftRect.height > 0) {
+          activeAspectRatio = draftRect.width / draftRect.height;
+        } else if (!aspectLocked) {
+          activeAspectRatio = null;
+          activeAspectLabel = 'free';
+        }
+        broadcastSync();
+      } else if (msg.type === 'resolutionPreset' && msg.width && msg.height) {
+        const base = draftRect || { x: displays[0].bounds.x, y: displays[0].bounds.y };
+        draftRect = regionGeometry.normalizeRegion(
+          { x: base.x, y: base.y, width: msg.width, height: msg.height },
+          displays
+        );
+        mode = 'adjust';
+        broadcastSync();
+      } else if (msg.type === 'redraw') {
+        stopCursorPoll();
+        interaction = null;
+        draftRect = null;
+        mode = 'draw';
+        hintText = 'Drag to select capture area · Esc to cancel';
+        broadcastSync();
+      }
+    };
+
+    const onDisplayTopologyChanged = () => {
+      if (settled) return;
+      displays = getDisplayList();
+      const nextIds = new Set(displays.map((d) => d.id));
+
+      for (const [id, win] of Array.from(regionSelectorWindows.entries())) {
+        if (!nextIds.has(id)) {
+          regionSelectorWindows.delete(id);
+          if (win && !win.isDestroyed()) {
+            win.removeAllListeners('closed');
+            win.close();
+          }
+        }
+      }
+
+      for (const disp of displays) {
+        const existing = regionSelectorWindows.get(disp.id);
+        if (existing && !existing.isDestroyed()) {
+          existing.setBounds(disp.bounds);
+          existing.webContents.send('region:init', {
+            displayId: disp.id,
+            bounds: disp.bounds,
+            workArea: disp.workArea || disp.bounds,
+            scaleFactor: disp.scaleFactor || 1,
+            coordinated: true,
+            sync: buildSyncPayload()
+          });
+        } else {
+          createOverlayForDisplay(disp);
+        }
+      }
+
+      if (mode === 'draw') {
+        stopCursorPoll();
+        interaction = null;
+        draftRect = null;
+        hintText = 'Display layout changed — drag again to select';
+      } else if (mode === 'adjust') {
+        stopCursorPoll();
+        interaction = null;
+        const reconciled = regionGeometry.reconcileRegionAfterDisplayChange(draftRect, displays);
+        if (reconciled.action === 'adjusted') {
+          draftRect = reconciled.region;
+          hintText = 'Display layout changed — region adjusted';
+        } else {
+          draftRect = null;
+          mode = 'draw';
+          hintText = 'Selected display disconnected — drag to select a new region';
+        }
+      }
+      broadcastSync();
+    };
+
     const finish = (rect) => {
       if (settled) return;
       settled = true;
+      stopCursorPoll();
       ipcMain.removeListener('region:confirm', onConfirm);
       ipcMain.removeListener('region:cancel', onCancel);
-      if (regionSelectorWindow && !regionSelectorWindow.isDestroyed()) {
-        regionSelectorWindow.close();
+      ipcMain.removeListener('region:pointerEvent', onPointerEvent);
+      ipcMain.removeListener('region:updateDraft', onUpdateDraft);
+      screen.removeListener('display-added', onDisplayTopologyChanged);
+      screen.removeListener('display-removed', onDisplayTopologyChanged);
+      screen.removeListener('display-metrics-changed', onDisplayTopologyChanged);
+      for (const win of regionSelectorWindows.values()) {
+        if (win && !win.isDestroyed()) {
+          win.removeAllListeners('closed');
+          win.close();
+        }
       }
+      regionSelectorWindows.clear();
       regionSelectorWindow = null;
       resolve(rect || null);
     };
 
     const onConfirm = (_, rect) => {
-      if (!rect || rect.width < 10 || rect.height < 10) {
+      const target = rect || draftRect;
+      if (!target || target.width < 10 || target.height < 10) {
         finish(null);
         return;
       }
-      finish({
-        x: Math.round(rect.x),
-        y: Math.round(rect.y),
-        width: Math.round(rect.width),
-        height: Math.round(rect.height),
-        displayId: String(targetDisplay.id),
-        scaleFactor: targetDisplay.scaleFactor || 1
-      });
+      finish(regionGeometry.normalizeRegion(target, displays));
     };
 
     const onCancel = () => finish(null);
 
     ipcMain.once('region:confirm', onConfirm);
     ipcMain.once('region:cancel', onCancel);
+    ipcMain.on('region:pointerEvent', onPointerEvent);
+    ipcMain.on('region:updateDraft', onUpdateDraft);
+    screen.on('display-added', onDisplayTopologyChanged);
+    screen.on('display-removed', onDisplayTopologyChanged);
+    screen.on('display-metrics-changed', onDisplayTopologyChanged);
 
-    regionSelectorWindow = new BrowserWindow({
-      ...targetDisplay.bounds,
-      frame: false,
-      transparent: true,
-      hasShadow: false,
-      resizable: false,
-      movable: false,
-      skipTaskbar: true,
-      alwaysOnTop: true,
-      backgroundColor: '#00000000',
-      webPreferences: {
-        preload: path.join(__dirname, '..', 'preload', 'region-selector-preload.js'),
-        contextIsolation: true,
-        nodeIntegration: false
-      }
-    });
-    platform.applyCaptureExclusion(regionSelectorWindow, true);
-    regionSelectorWindow.setAlwaysOnTop(true, 'screen-saver');
-    try { regionSelectorWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch {}
-    regionSelectorWindow.loadFile(path.join(__dirname, '..', 'renderer', 'region-selector.html'));
-    regionSelectorWindow.once('ready-to-show', () => {
-      if (regionSelectorWindow && !regionSelectorWindow.isDestroyed()) {
-        regionSelectorWindow.webContents.send('region:init', {
-          displayId: String(targetDisplay.id),
-          bounds: targetDisplay.bounds,
-          scaleFactor: targetDisplay.scaleFactor || 1,
-          initialRegion
-        });
-        regionSelectorWindow.show();
-        regionSelectorWindow.focus();
-      }
-    });
-    regionSelectorWindow.on('closed', () => finish(null));
+    for (const disp of displays) {
+      createOverlayForDisplay(disp);
+    }
+    regionSelectorWindow = regionSelectorWindows.values().next().value || null;
   });
 }
 
@@ -1063,6 +1360,7 @@ function setupIPC() {
       isPrimary: d.id === primaryId,
       label: d.label || `Display ${idx + 1}`,
       bounds: d.bounds,
+      workArea: d.workArea || d.bounds,
       scaleFactor: d.scaleFactor
     }));
   });
