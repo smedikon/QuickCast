@@ -1,17 +1,17 @@
 # Graph Report - QuickCast  (2026-12-12)
 
 ## Corpus Check
-- 57 files · ~99,564 words
+- 64 files · ~116,878 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 16 file(s) not represented in the graph (top: .woff2 12, (none) 3, .xml 1)
 
 ## Summary
-- 1106 nodes · 1874 edges · 70 communities (59 shown, 11 thin omitted)
-- Extraction: 86% EXTRACTED · 14% INFERRED · 0% AMBIGUOUS · INFERRED: 268 edges (avg confidence: 0.89)
+- 1196 nodes · 2114 edges · 77 communities (65 shown, 12 thin omitted)
+- Extraction: 86% EXTRACTED · 14% INFERRED · 0% AMBIGUOUS · INFERRED: 287 edges (avg confidence: 0.89)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `cd1fb2ff`
+- Built from commit: `9b1f3e54`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -23,14 +23,14 @@
 - Annotator & Camera Bubble UI
 - Settings & Presets Store
 - CI Verification Workflow
-- Windows Platform Adapter
+- win32.js
 - parity.test.js
 - Docs Landing Page Features
-- WebRTC & WebAudio Recorder Engine
+- RecorderEngine
 - Renderer Unit Test Mocks
 - prepare-binaries.js
 - macOS Swift Capture Helper
-- macOS Permissions & Preflight
+- darwin.js
 - FFmpeg Export & Filter Pipeline
 - macOS Editor Screenshot UI
 - App Icon Generator Script
@@ -45,11 +45,11 @@
 - Design System & CSP Rules
 - Capture-to-Share Workflow Docs
 - Windows Recording Window UI
-- destroyAuxiliaryWindows
+- timeline-selection.js
 - Architecture Diagram SVG
 - macOS Settings Modal UI
 - Windows Editor Screenshot UI
-- .stop
+- win32.test.js
 - Region Selector Unit Tests
 - adapter-contract.test.js
 - macOS Objective-C TCC Probe
@@ -66,7 +66,7 @@
 - backend-helpers.js
 - Release Workflow Triggers
 - Release Workflow Cache Config
-- QuickCast Capture Fixes & Enhancements Specification
+- backend.test.js
 - On-Screen Canvas Annotator
 - Release Workflow Manual Dispatch
 - macOS Installer Script
@@ -83,32 +83,38 @@
 - TCC & Direct Update Architecture
 - Renderer Test FakeWorker
 - Countdown Overlay Script
-- 1.1 How Capture Sessions Start and Stop Today
-- 5. E3 Design — Interactive Video Trimming on the Timeline
+- capture-outline.test.js
+- exportEditedVideo
+- migration.test.js
+- lifecycle.test.js
+- ref_node_path
+- 2.2 Evidence to Collect for Each Run
+- ref_node_assert
+- index.js
 
 ## God Nodes (most connected - your core abstractions)
-1. `QuickCastEditor` - 43 edges
-2. `setupIPC()` - 37 edges
-3. `wireUIEvents()` - 32 edges
+1. `QuickCastEditor` - 49 edges
+2. `setupIPC()` - 39 edges
+3. `wireUIEvents()` - 33 edges
 4. `LocalStore` - 31 edges
 5. `RecorderEngine` - 25 edges
-6. `env` - 17 edges
-7. `exportEditedVideo()` - 17 edges
+6. `exportEditedVideo()` - 17 edges
+7. `env` - 17 edges
 8. `main()` - 15 edges
 9. `1.1 How Capture Sessions Start and Stop Today` - 15 edges
 10. `exportGif()` - 13 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `E4 — Optional Date-Based Folder Organization` --references--> `syncLibraryFolder()`  [INFERRED]
-  docs/designs/capture-fixes.md → src/main/backend-helpers.js
+- `4.1 Auxiliary Overlay Architecture & Rendering per Target Type` --references--> `destroyAuxiliaryWindows()`  [INFERRED]
+  docs/designs/capture-fixes.md → src/main/main.js
+- `Overall Definition of Done` --references--> `destroyAuxiliaryWindows()`  [INFERRED]
+  docs/designs/capture-fixes.md → src/main/main.js
 - `5.2 Timeline Mouse Interactions` --references--> `QuickCastEditor`  [INFERRED]
   docs/designs/capture-fixes.md → src/renderer/editor.js
-- `1.1 How Capture Sessions Start and Stop Today` --references--> `resolveTargetDisplay()`  [INFERRED]
-  docs/designs/capture-fixes.md → src/main/backend-helpers.js
-- `1.5 Where Recordings Are Saved Today & Settings/Test Setup` --references--> `syncLibraryFolder()`  [INFERRED]
-  docs/designs/capture-fixes.md → src/main/backend-helpers.js
-- `6.2 Folder Naming Format & Start-Date Semantics` --references--> `syncLibraryFolder()`  [INFERRED]
-  docs/designs/capture-fixes.md → src/main/backend-helpers.js
+- `E3 — Interactive Timeline Trimming` --references--> `computeKeptIntervals()`  [INFERRED]
+  docs/designs/capture-fixes.md → src/main/ffmpeg-service.js
+- `1.3 Coordinates, Displays, and Overlays Today` --references--> `destroyAuxiliaryWindows()`  [INFERRED]
+  docs/designs/capture-fixes.md → src/main/main.js
 
 ## Import Cycles
 - None detected.
@@ -140,43 +146,47 @@
 - **Active Tutorial / How-To Recording Configuration** — docs_screenshots_mac_main_window_recording_recording_presets_strip, docs_screenshots_mac_main_window_recording_capture_source_panel, docs_screenshots_mac_main_window_recording_camera_bubble_controls, docs_screenshots_mac_main_window_recording_capture_aids_panel, docs_screenshots_mac_main_window_recording_active_recording_status_card [INFERRED 0.95]
 - **Active Tutorial / How-To Preset Synchronized UI State** — docs_screenshots_win_main_window_idle_recording_presets_section, docs_screenshots_win_main_window_idle_capture_source_panel, docs_screenshots_win_main_window_idle_camera_bubble_panel, docs_screenshots_win_main_window_idle_capture_aids_panel, docs_screenshots_win_main_window_idle_recording_control_column [INFERRED 0.95]
 
-## Communities (70 total, 11 thin omitted)
+## Communities (77 total, 12 thin omitted)
 
 ### Community 0 - "main.js"
-Cohesion: 0.06
-Nodes (61): 9. Open Questions, checkForUpdates(), computeAnnotatorBounds(), computeControlBarBounds(), computeCountdownBounds(), fs, HOTKEY_ACTIONS, importMp4Files() (+53 more)
+Cohesion: 0.05
+Nodes (71): 7. Per-Item Acceptance Criteria and Tests, 9. Open Questions, BUG — App-Window Recording Auto-Stop at ~1.2s, E1 — Multi-Monitor Region Capture, E2 — Visual Capture Target Outline, E4 — Optional Date-Based Folder Organization, checkForUpdates(), computeAnnotatorBounds() (+63 more)
 
 ### Community 1 - "Main Studio Renderer App"
 Cohesion: 0.13
-Nodes (45): 1.2 Capture Source Representation, 6.1 Setting & Advanced Settings UI, applyCapabilitiesUI(), checkRecovery(), clampRegionToDisplay(), escapeHtml(), formatAccelerator(), formatDuration() (+37 more)
+Nodes (46): 1.2 Capture Source Representation, 6.1 Setting & Advanced Settings UI, applyCapabilitiesUI(), checkRecovery(), escapeHtml(), formatAccelerator(), formatDuration(), formatSize() (+38 more)
 
 ### Community 3 - "Self-Updating & Swap Scripts"
 Cohesion: 0.09
-Nodes (32): buildMacElevatedHelperScript(), buildMacSwapScript(), buildWindowsUpdateScript(), crypto, downloadAndInstallUpdate(), downloadFileWithProgress(), { execFile, spawn }, execFileAsync() (+24 more)
+Nodes (33): buildMacElevatedHelperScript(), buildMacSwapScript(), buildWindowsUpdateScript(), crypto, downloadAndInstallUpdate(), downloadFileWithProgress(), { execFile, spawn }, execFileAsync() (+25 more)
 
 ### Community 4 - "Annotator & Camera Bubble UI"
 Cohesion: 0.07
 Nodes (33): On-Screen Annotation Canvas (#annotatorCanvas), QuickCast Annotator HTML (annotator.html), annotator.js Script Reference, Annotation Floating Toolbar (Pen, Arrow, Box, Swatches, Laser Fade, Undo, Clear, Done), controls, hideBtn, QuickCast Camera Bubble HTML (bubble.html), mirrorBtn (+25 more)
 
 ### Community 5 - "Settings & Presets Store"
-Cohesion: 0.09
-Nodes (16): 6.2 Folder Naming Format & Start-Date Semantics, BUILTIN_PRESETS, DEFAULT_HOTKEYS, formatDateFolderName(), formatDurationHMS(), fs, getDefaultSaveFolder(), getDefaultSettings() (+8 more)
+Cohesion: 0.06
+Nodes (30): 1.5 Where Recordings Are Saved Today & Settings/Test Setup, 1. Current Architecture Summary, 4.1 Auxiliary Overlay Architecture & Rendering per Target Type, 4.2 Tracking Target Window Movement and Resizing, 4.3 Avoiding Appearance in the Recording Itself, 4.4 Secondary Displays and Mixed Scale Factors, 4. E2 Design — Visual Capture Target Outline, 6.2 Folder Naming Format & Start-Date Semantics (+22 more)
 
 ### Community 6 - "CI Verification Workflow"
 Cohesion: 0.06
 Nodes (32): APPLE_API_ISSUER, APPLE_API_KEY, APPLE_API_KEY_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_ID, APPLE_TEAM_ID, CSC_KEY_PASSWORD, CSC_LINK (+24 more)
 
-### Community 7 - "Windows Platform Adapter"
-Cohesion: 0.09
-Nodes (24): checkPermissions(), checkSystemAudioSupport(), copyFileToClipboard(), crypto, ensureInputHelperCompiled(), findDotNetCompiler(), fs, getCapabilities() (+16 more)
+### Community 7 - "win32.js"
+Cohesion: 0.14
+Nodes (17): convertPhysicalRectToDip(), crypto, ensureInputHelperCompiled(), extractWindowHandle(), failedCompileCache, findDotNetCompiler(), fs, getWindowInfo() (+9 more)
 
 ### Community 8 - "parity.test.js"
-Cohesion: 0.09
-Nodes (18): assert, fs, mainSrc, path, test, assert, fs, os (+10 more)
+Cohesion: 0.22
+Nodes (8): assert, backendHelpersPath, fs, os, path, ROOT, store, test
 
 ### Community 9 - "Docs Landing Page Features"
 Cohesion: 0.11
 Nodes (25): Unified Local Process & Media Pipeline Diagram (architecture.svg), Live Camera Bubble Preview, Instant OS Clipboard File Paste (NSPasteboard & PowerShell FileDropList), Customizable Global Hotkeys, Client-Side Documentation Section Filter, Editable Capture Region (Draw to Adjust Mode), Full User Guide (docs/DOCUMENTATION.md), 30/60 fps Hardware Video Encoding (VideoToolbox, NVENC, Quick Sync, AMF) (+17 more)
+
+### Community 10 - "RecorderEngine"
+Cohesion: 0.07
+Nodes (18): 1.1 How Capture Sessions Start and Stop Today, 2.1 Reproduction Matrix, 2.3 Candidate Causes to Confirm or Eliminate, 2.4 Confirmed Cause *(Amended — Prompt 3 Diagnosis)*, 2.5 Fix Design *(Amended — Prompt 3 Diagnosis)*, 2.6 Regression Test Specification *(Amended — Prompt 3 Diagnosis)*, 2. Bug Diagnosis Plan — App-Window Recording Auto-Stopping at ~1.2s, 3.1 Display Enumeration (+10 more)
 
 ### Community 11 - "Renderer Unit Test Mocks"
 Cohesion: 0.08
@@ -190,13 +200,13 @@ Nodes (19): binDir, buildDir, compileMacHelper(), compileMacTccAddon(), download
 Cohesion: 0.14
 Nodes (11): AppKit, ApplicationServices, CoreGraphics, Foundation, makeAppIcon(), makeTrayIcon(), savePNG(), emit() (+3 more)
 
-### Community 14 - "macOS Permissions & Preflight"
-Cohesion: 0.15
-Nodes (20): 2.2 Evidence to Collect for Each Run, buildPermissionsReport(), applyCaptureExclusion(), checkNativeScreenPreflight(), checkPermissions(), copyFileToClipboard(), { execFile, spawn }, fs (+12 more)
+### Community 14 - "darwin.js"
+Cohesion: 0.10
+Nodes (24): buildPermissionsReport(), applyCaptureExclusion(), checkNativeScreenPreflight(), checkPermissions(), { execFile, spawn }, fs, getDefaultSaveFolder(), getEncoderArgs() (+16 more)
 
 ### Community 15 - "FFmpeg Export & Filter Pipeline"
-Cohesion: 0.19
-Nodes (22): 1.4 How Trimming Works Today, E3 — Interactive Timeline Trimming, activeFfmpegProcesses, buildBlurChain(), buildCropFilter(), buildFFMetadataFile(), computeKeptIntervals(), createAbortError() (+14 more)
+Cohesion: 0.20
+Nodes (14): activeFfmpegProcesses, buildFFMetadataFile(), detectHardwareEncoder(), finalizeRecording(), fs, generateThumbnail(), getStandardH264Args(), killAllActiveProcesses() (+6 more)
 
 ### Community 16 - "macOS Editor Screenshot UI"
 Cohesion: 0.16
@@ -207,12 +217,12 @@ Cohesion: 0.20
 Nodes (6): build_ico(), encode_png(), lerp(), main(), render_icon(), sdf_rounded_rect()
 
 ### Community 18 - "region-geometry.js"
-Cohesion: 0.12
-Nodes (10): getDefaultSaveFolder(), getHardwareEncoderCandidates(), requestPermission(), resetScreenPermission(), revealInFileManager(), assert, { execFileSync }, os (+2 more)
+Cohesion: 0.25
+Nodes (19): applyAspectPresetInVirtualDesktop(), clampRectToBounds(), computeCaptureTargetBounds(), computeLocalRegionBox(), computeOutlineLayout(), computeStreamCropForSlice(), computeVirtualDesktopBounds(), findAnchorSlice() (+11 more)
 
 ### Community 19 - "Region Selector Overlay UI"
-Cohesion: 0.23
-Nodes (14): 1.3 Coordinates, Displays, and Overlays Today, applyAspectPreset(), applyInputs(), clampRegion(), confirmSelection(), enterAdjustMode(), positionHud(), renderBox() (+6 more)
+Cohesion: 0.20
+Nodes (19): 1.3 Coordinates, Displays, and Overlays Today, applyAspectPreset(), applyCoordinatedSync(), applyInputs(), applySeamAndHandles(), clampRegion(), computeLocalBoxFallback(), confirmSelection() (+11 more)
 
 ### Community 20 - "Windows Idle Window UI"
 Cohesion: 0.15
@@ -231,8 +241,8 @@ Cohesion: 0.13
 Nodes (15): APPLE_API_ISSUER, APPLE_API_KEY, APPLE_API_KEY_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_ID, APPLE_TEAM_ID, CSC_KEY_PASSWORD, CSC_LINK (+7 more)
 
 ### Community 24 - "package.json"
-Cohesion: 0.05
-Nodes (39): author, bugs, url, dependencies, description, devDependencies, electron@35.7.5, electron-builder@^26.18.0 (+31 more)
+Cohesion: 0.04
+Nodes (40): author, bugs, url, dependencies, description, devDependencies, electron@35.7.5, electron-builder@^26.18.0 (+32 more)
 
 ### Community 25 - "Acceptance Verification Script"
 Cohesion: 0.13
@@ -250,9 +260,9 @@ Nodes (9): Crash Recovery Branch (.quickcast-temp/*.webm), Multi-Target Export &
 Cohesion: 0.19
 Nodes (11): Camera Bubble Overlay Controls (Device, Size S/M/L, Position, Mirror, Preview), Capture Aids Toggles (3s timer, Click ring, Keys), Capture Source Selector (Mode, Resolution, Frame Rate, Display Picker), Case or Project ID Input & Live MP4 Filename Preview, Microphone & Windows WASAPI Loopback Audio Controls, Recent Recordings Grid (Import MP4, Sync & Refresh, Search), Recording Presets Bar (Bug report, Tutorial / how-to, Quick share, Save Preset), Active Recording Status Panel (00:42 Timer, Stop, Pause, Marker) (+3 more)
 
-### Community 29 - "destroyAuxiliaryWindows"
-Cohesion: 0.14
-Nodes (14): 4.1 Auxiliary Overlay Architecture & Rendering per Target Type, 4.2 Tracking Target Window Movement and Resizing, 4.3 Avoiding Appearance in the Recording Itself, 4.4 Secondary Displays and Mixed Scale Factors, 4. E2 Design — Visual Capture Target Outline, 7. Per-Item Acceptance Criteria and Tests, 8. Definition of Done, BUG — App-Window Recording Auto-Stop at ~1.2s (+6 more)
+### Community 29 - "timeline-selection.js"
+Cohesion: 0.29
+Nodes (13): addOrReplaceSection(), clamp(), cloneState(), createDefaultSelection(), cycleSection(), deleteSection(), getKeptIntervals(), getTotalKeptDuration() (+5 more)
 
 ### Community 30 - "Architecture Diagram SVG"
 Cohesion: 0.26
@@ -266,17 +276,17 @@ Nodes (12): Auto-Trim Pause Threshold Input (1.5s), Behavior and Audio Toggle Ro
 Cohesion: 0.23
 Nodes (11): Blur Regions Panel, Chapter Markers Panel, Clip Metadata & Action Header, Crop Frame & Aspect Ratio Panel, Cuts & Auto-Trim Pauses Panel, QuickCast Editor View (Windows UI Screenshot), Export Edited File Presets Panel, Timed Sensitive-Data Blur Redaction (+3 more)
 
-### Community 33 - ".stop"
-Cohesion: 0.23
-Nodes (10): 2.1 Reproduction Matrix, 2.3 Candidate Causes to Confirm or Eliminate, 2.4 Confirmed Cause *(Amended — Prompt 3 Diagnosis)*, 2.5 Fix Design *(Amended — Prompt 3 Diagnosis)*, 2.6 Regression Test Specification *(Amended — Prompt 3 Diagnosis)*, 2. Bug Diagnosis Plan — App-Window Recording Auto-Stopping at ~1.2s, Candidate Cause Elimination, Remaining Windows 10/11 Hardware Verification Notes (+2 more)
+### Community 33 - "win32.test.js"
+Cohesion: 0.13
+Nodes (11): checkPermissions(), copyFileToClipboard(), getDefaultSaveFolder(), getEncoderArgs(), openPermissionSettings(), requestPermission(), resetScreenPermission(), assert (+3 more)
 
 ### Community 34 - "Region Selector Unit Tests"
 Cohesion: 0.18
-Nodes (10): assert, createMockElement(), fs, loadRegionSelectorDom(), path, REGION_HTML_PATH, REGION_JS_PATH, ROOT (+2 more)
+Nodes (11): assert, createCoordinatedOverlay(), createMockElement(), fs, loadRegionSelectorDom(), path, REGION_HTML_PATH, REGION_JS_PATH (+3 more)
 
 ### Community 35 - "adapter-contract.test.js"
-Cohesion: 0.13
-Nodes (13): checkSystemAudioSupport(), getCapabilities(), ADAPTER_METHODS, boundDefaults, currentAdapter, getPlatformAdapter(), applyCaptureExclusion(), getEncoderArgs() (+5 more)
+Cohesion: 0.15
+Nodes (11): checkSystemAudioSupport(), getCapabilities(), getHardwareEncoderCandidates(), applyCaptureExclusion(), checkSystemAudioSupport(), getCapabilities(), getHardwareEncoderCandidates(), assert (+3 more)
 
 ### Community 37 - "Workflow Diagram SVG"
 Cohesion: 0.35
@@ -326,9 +336,9 @@ Nodes (6): name, on, push, permissions, contents, tags
 Cohesion: 0.29
 Nodes (7): with, cache, if-no-files-found, name, node-version, path, ref
 
-### Community 50 - "QuickCast Capture Fixes & Enhancements Specification"
-Cohesion: 0.18
-Nodes (10): 1.5 Where Recordings Are Saved Today & Settings/Test Setup, 1. Current Architecture Summary, 3.1 Display Enumeration, 3.2 Single Canonical Coordinate System (Shared by E1 Selection, E1 Capture Crop, and E2 Outline), 3.4 Display Hot-Plug (Connect / Disconnect) During In-Progress Selection, 3. E1 Design — Multi-Monitor Region Capture, 6.3 Non-Destructive Guarantee (New Recordings Only), 6. E4 Design — Optional Date-Based Folder Organization (+2 more)
+### Community 50 - "backend.test.js"
+Cohesion: 0.17
+Nodes (9): E3 — Interactive Timeline Trimming, computeKeptIntervals(), resolveKeptIntervals(), assert, { execFileSync }, fs, os, path (+1 more)
 
 ### Community 51 - "On-Screen Canvas Annotator"
 Cohesion: 0.48
@@ -359,8 +369,8 @@ Cohesion: 0.60
 Nodes (5): Dark Charcoal Squircle Backdrop, Gray Concentric Ring, QuickCast App Icon, Solid Red Center Dot, Screen Recording App Visual Identity
 
 ### Community 59 - "Renderer Test DOM Sandbox"
-Cohesion: 0.60
-Nodes (5): bootPermissionsScenario(), createDomSandbox(), createMockElement101(), readRenderer(), runAppBootstrapForPlatform()
+Cohesion: 0.48
+Nodes (7): bootEditor(), bootPermissionsScenario(), createDomSandbox(), createMockElement101(), readRenderer(), runAppBootstrapForPlatform(), runWindowRecordingCheck()
 
 ### Community 62 - "Three-Tier Architecture Layers"
 Cohesion: 0.50
@@ -370,33 +380,53 @@ Nodes (4): Electron Sandbox Tier (Compositor, WebAudio Mixer, Main Host IPC, Pro
 Cohesion: 0.67
 Nodes (3): Binary Staging (prepare-binaries.js), Dual-OS Release Workflow (release.yml), Docs Version Anti-Drift CI Gate (verify-docs-version.js)
 
-### Community 68 - "1.1 How Capture Sessions Start and Stop Today"
-Cohesion: 0.28
-Nodes (3): 1.1 How Capture Sessions Start and Stop Today, TempSessionManager, writeFileAtomic()
+### Community 68 - "capture-outline.test.js"
+Cohesion: 0.22
+Nodes (8): { applyOutlineUpdateToDom }, assert, DUAL_DISPLAYS, fs, geom, path, ROOT, test
 
-### Community 69 - "5. E3 Design — Interactive Video Trimming on the Timeline"
+### Community 69 - "exportEditedVideo"
+Cohesion: 0.29
+Nodes (12): 1.4 How Trimming Works Today, 5.1 Unified Timeline Selection Model, 5.2 Timeline Mouse Interactions, 5.3 Coexistence With Existing In/Out Points, Typed Times, and Auto-Trim Pauses, 5.4 Keyboard Shortcuts (Complementary), 5.5 Explicit Decision — Multi-Section Export Behavior, 5. E3 Design — Interactive Video Trimming on the Timeline, buildBlurChain() (+4 more)
+
+### Community 70 - "migration.test.js"
+Cohesion: 0.25
+Nodes (5): assert, fs, os, path, test
+
+### Community 71 - "lifecycle.test.js"
+Cohesion: 0.29
+Nodes (5): assert, fs, mainSrc, path, test
+
+### Community 72 - "ref_node_path"
 Cohesion: 0.33
-Nodes (6): 5.1 Unified Timeline Selection Model, 5.2 Timeline Mouse Interactions, 5.3 Coexistence With Existing In/Out Points, Typed Times, and Auto-Trim Pauses, 5.4 Keyboard Shortcuts (Complementary), 5.5 Explicit Decision — Multi-Section Export Behavior, 5. E3 Design — Interactive Video Trimming on the Timeline
+Nodes (4): assert, geom, path, test
+
+### Community 73 - "2.2 Evidence to Collect for Each Run"
+Cohesion: 0.40
+Nodes (5): 2.2 Evidence to Collect for Each Run, copyFileToClipboard(), resolveHelperPath(), runHelper(), startInputMonitor()
+
+### Community 75 - "index.js"
+Cohesion: 0.50
+Nodes (3): ADAPTER_METHODS, boundDefaults, currentAdapter
 
 ## Knowledge Gaps
-- **78 isolated node(s):** `ApplicationServices`, `CoreGraphics`, `-init`, `Captured API Inspector Window (Checkout Service 504 Timeout)`, `Top Navigation Bar (QuickCast Brand and Mode Tabs)` (+73 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 442 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **11 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **78 isolated node(s):** `-init`, `ApplicationServices`, `CoreGraphics`, `Captured API Inspector Window (Checkout Service 504 Timeout)`, `Top Navigation Bar (QuickCast Brand and Mode Tabs)` (+73 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 468 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **12 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `QuickCastEditor` connect `Lightweight Video Editor UI` to `5. E3 Design — Interactive Video Trimming on the Timeline`, `FFmpeg Export & Filter Pipeline`?**
-  _High betweenness centrality (0.069) - this node is a cross-community bridge._
+- **Why does `QuickCastEditor` connect `Lightweight Video Editor UI` to `exportEditedVideo`?**
+  _High betweenness centrality (0.068) - this node is a cross-community bridge._
 - **Are the 2 inferred relationships involving `QuickCastEditor` (e.g. with `1.4 How Trimming Works Today` and `5.2 Timeline Mouse Interactions`) actually correct?**
   _`QuickCastEditor` has 2 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `ApplicationServices`, `CoreGraphics`, `-init` to the rest of the system?**
+- **What connects `-init`, `ApplicationServices`, `CoreGraphics` to the rest of the system?**
   _78 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `main.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.05555555555555555 - nodes in this community are weakly interconnected._
-- **Why does `1.4 How Trimming Works Today` connect `FFmpeg Export & Filter Pipeline` to `Lightweight Video Editor UI`, `QuickCast Capture Fixes & Enhancements Specification`?**
-  _High betweenness centrality (0.067) - this node is a cross-community bridge._
+  _Cohesion score 0.05258033106134372 - nodes in this community are weakly interconnected._
+- **Why does `LocalStore` connect `Settings & Presets Store` to `main.js`, `Main Studio Renderer App`, `migration.test.js`, `backend.test.js`, `Acceptance Verification Script`?**
+  _High betweenness centrality (0.066) - this node is a cross-community bridge._
 - **Are the 2 inferred relationships involving `setupIPC()` (e.g. with `.getStatus()` and `.setStatus()`) actually correct?**
   _`setupIPC()` has 2 INFERRED edges - model-reasoned connections that need verification._
 - **Should `Main Studio Renderer App` be split into smaller, more focused modules?**
-  _Cohesion score 0.12755102040816327 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.12816326530612246 - nodes in this community are weakly interconnected._
