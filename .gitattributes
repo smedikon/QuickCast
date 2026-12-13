@@ -1,0 +1,2 @@
+# Preserve exact bytes (and SRI hashes) for vendored third-party bundles across OSes
+docs/assets/vendor/** -text
