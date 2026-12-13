@@ -214,7 +214,7 @@
           No sections matched that query. Clear the search box to restore all sections.
         </div>
 
-        <section id="sec-whats-new" class="doc-band" data-keywords="v1.2.5 unified macos windows region capture camera preview hotkeys 60fps videotoolbox nvenc qsv amf wasapi screencapturekit annotations draw pen arrow box laser fade waveform hover timecode blur move resize sync import mp4">
+        <section id="sec-whats-new" class="doc-band" data-keywords="v1.2.5 unified macos windows multi-monitor spanning negative-origin dpi region capture outline border window tracking hwnd interactive timeline sections shift+drag shortcuts date folders advanced settings camera preview hotkeys 60fps videotoolbox nvenc qsv amf wasapi screencapturekit annotations draw pen arrow box laser fade waveform hover timecode blur move resize sync import mp4">
           <h2 class="section-heading">What’s new in QuickCast v1.2.5</h2>
           <p class="section-lead">
             One unified cross-platform codebase for macOS 13+ and Windows 10/11, all 100% local and offline.
@@ -222,8 +222,8 @@
 
           <div class="feature-grid">
             <article class="feature-card">
-              <h3 class="feature-card-title">Editable Capture Region</h3>
-              <p class="feature-card-desc">Two-phase Draw to Adjust Mode with 8 resize handles, keyboard nudge, Region HUD presets (16:9, 720p, 1080p), inline X/Y/W/H inputs, and per-display memory.</p>
+              <h3 class="feature-card-title">Multi-Monitor Region Capture</h3>
+              <p class="feature-card-desc">Coordinated Draw to Adjust Mode across all connected displays, including negative-origin monitors, mixed-DPI compositing, spanning regions, and display hot-plug handling.</p>
             </article>
             <article class="feature-card">
               <h3 class="feature-card-title">Live Camera Bubble Preview</h3>
@@ -242,8 +242,20 @@
               <p class="feature-card-desc">Rebind Start/Stop, Pause/Resume, Chapter Marker, and Draw shortcuts in Settings with conflict checks and Reset Defaults.</p>
             </article>
             <article class="feature-card">
-              <h3 class="feature-card-title">Editor Crop &amp; Clean Exit</h3>
-              <p class="feature-card-desc">Non-destructive 8-handle MP4 and GIF video crop with aspect presets, waveform, draggable blur handles, and clean Windows exit/relaunch.</p>
+              <h3 class="feature-card-title">Interactive Trimming &amp; Crop</h3>
+              <p class="feature-card-desc">Drag on the timeline to select kept sections (Shift+drag to add, I/O/[/]/Delete shortcuts) and export one joined MP4 or GIF with 8-handle video crop and timed blur.</p>
+            </article>
+            <article class="feature-card">
+              <h3 class="feature-card-title">Visual Capture Target Outline</h3>
+              <p class="feature-card-desc">Click-through, capture-excluded border around the selected screen, region, or window — tracking window moves/resizes across displays and hiding when minimized.</p>
+            </article>
+            <article class="feature-card">
+              <h3 class="feature-card-title">Date-Based Folder Organization</h3>
+              <p class="feature-card-desc">Optional Advanced settings toggle saves new recordings and .txt sidecars in YYYY-MM-DD folders by start date without moving existing clips.</p>
+            </article>
+            <article class="feature-card">
+              <h3 class="feature-card-title">Windows Window-Capture Stability</h3>
+              <p class="feature-card-desc">Normalized HWND liveness checks, zero-thumbnail polling, and 2-miss hysteresis keep Windows app-window recordings running cleanly alongside full exit cleanup.</p>
             </article>
           </div>
         </section>
@@ -512,13 +524,13 @@ Chapters:
                     </tr>
                     <tr>
                       <td><strong>Capture &amp; Annotations</strong></td>
-                      <td>Full Display, App Window, or Custom Region</td>
-                      <td>Live camera preview + Pen, Arrow, Box, Laser Fade</td>
+                      <td>Full Display, App Window, or Multi-Monitor / Spanning Region</td>
+                      <td>Capture-excluded target outline + live camera + Pen, Arrow, Box, Laser Fade</td>
                     </tr>
                     <tr>
                       <td><strong>Editor &amp; Library</strong></td>
-                      <td>Waveform, hover timecode, interactive blur, GIF</td>
-                      <td>Save Folder auto-sync, Import/Drop MP4, unsaved-edits guard</td>
+                      <td>Drag-select multi-section trimming (<code>I</code>/<code>O</code>/<code>[</code>/<code>]</code>/<code>Delete</code>), crop, blur, GIF</td>
+                      <td>Root + <code>YYYY-MM-DD</code> folder sync, Import/Drop MP4, unsaved-edits guard</td>
                     </tr>
                   </tbody>
                 </table>
@@ -600,7 +612,7 @@ Chapters:
           specAudioDetails: 'Captures desktop audio cleanly without extra drivers on macOS 13+',
           shotDir: './screenshots/mac/',
           settingsTime: 'Movies/QuickCast',
-          settingsCaption: 'Local Settings: configure save folder, VideoToolbox or CPU encoder, custom global hotkeys, and camera corner.'
+          settingsCaption: 'Local Settings: configure save folder, optional YYYY-MM-DD date folders, VideoToolbox or CPU encoder, custom global hotkeys, and camera corner.'
         },
         win: {
           badge: 'v1.2.5 for Windows 10 / 11 (x64)',
@@ -634,7 +646,7 @@ Chapters:
           specAudioDetails: 'Captures desktop audio natively with zero extra drivers',
           shotDir: './screenshots/win/',
           settingsTime: 'Videos\\QuickCast',
-          settingsCaption: 'Local Settings: configure save folder, GPU or CPU encoder, custom global hotkeys, and camera corner.'
+          settingsCaption: 'Local Settings: configure save folder, optional YYYY-MM-DD date folders, GPU or CPU encoder, custom global hotkeys, and camera corner.'
         }
       };
 
@@ -667,7 +679,7 @@ Chapters:
           badge: 'Non-Destructive',
           mode: 'ok',
           time: 'Kept 16.0s',
-          caption: 'Lightweight Editor: audio waveform, hover timecode, interactive blur handles, pause cuts, and MP4/GIF exports.'
+          caption: 'Lightweight Editor: drag-select kept sections, waveform, hover timecode, video crop, interactive blur handles, and MP4/GIF exports.'
         },
         hud: {
           file: 'floating-controlbar.png',
@@ -691,7 +703,7 @@ Chapters:
           badge: 'Preferences',
           mode: 'cool',
           time: 'Movies/QuickCast',
-          caption: 'Local Settings: configure save folder, VideoToolbox or CPU encoder, custom global hotkeys, and camera corner.'
+          caption: 'Local Settings: configure save folder, optional YYYY-MM-DD date folders, VideoToolbox or CPU encoder, custom global hotkeys, and camera corner.'
         }
       };
 

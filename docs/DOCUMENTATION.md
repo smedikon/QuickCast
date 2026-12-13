@@ -23,7 +23,7 @@ QuickCast uses a dark graphite console interface designed for clarity during rec
 
 ### Home Workbench (Idle State)
 
-Three functional bays sit side-by-side in one instrument deck: **Transport & Tally Aperture** (left), **Full Display / App Window / Region Source Picker** (center), and **Microphone, Camera Bubble & Capture Aids** (right), followed by **Recording Presets** and **Recent Recordings** (which automatically syncs with your Save Folder and supports **Import MP4** and drag-and-drop).
+Three functional bays sit side-by-side in one instrument deck: **Transport & Tally Aperture** (left), **Full Display / App Window / Region Source Picker** (center, with multi-monitor region selection and live target outline preview), and **Microphone, Camera Bubble & Capture Aids** (right), followed by **Recording Presets** and **Recent Recordings** (which automatically syncs with your Save Folder, including `YYYY-MM-DD` subfolders, and supports **Import MP4** and drag-and-drop).
 
 **macOS Workbench**
 
@@ -35,7 +35,7 @@ Three functional bays sit side-by-side in one instrument deck: **Transport & Tal
 
 ### Live Recording State, Camera Preview & Floating Control Bar
 
-Turning **Camera** ON opens the draggable circular webcam bubble immediately on the home screen so you can frame and position it before pressing Record. Pressing **Start recording** keeps that bubble position, shifts the Tally Aperture to live `Recording` state with tabular elapsed time, and opens the always-on-top **Floating Control Bar** across full-screen apps—including **Draw** for live on-screen annotations.
+Turning **Camera** ON opens the draggable circular webcam bubble immediately on the home screen so you can frame and position it before pressing Record. When QuickCast is focused on the Home view, a click-through dashed amber **Capture Target Outline** previews the exact screen, region, or app window that will be recorded. Pressing **Start recording** keeps that bubble position, shifts the Tally Aperture and target outline to live solid vermilion `Recording` state (switching back to dashed amber when paused), and opens the always-on-top **Floating Control Bar** across full-screen apps—including **Draw** for live on-screen annotations.
 
 ![QuickCast Active Recording State](screenshots/mac/main-window-recording.png)
 
@@ -115,8 +115,11 @@ curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/Quic
 
 ## 4. v1.2.5 Feature Reference
 
-- **Windows Clean-Exit & Zombie-Relaunch Fix**: Closing QuickCast destroys all auxiliary windows, stops input monitors, aborts active exports/updates, kills active FFmpeg child processes, releases `<video>` handles on `beforeunload`, and restores/recreates the main window on relaunch.
-- **Two-Phase Editable Capture Region Selector**: Dragging enters **Adjust Mode** (never auto-confirms) with 8 resize handles, drag-to-move, keyboard nudge (`Arrow` 1px / `Shift+Arrow` 10px), floating Region HUD with editable `X, Y, W, H` inputs, aspect presets (`Free`, `16:9`, `4:3`, `1:1`), fixed resolution presets (`1280x720`, `1920x1080`), inline `X, Y, W, H` inputs on the Main Workbench, per-display region memory, and DPI-safe region cropping.
+- **Multi-Monitor & Cross-Display Region Capture**: Coordinated per-display two-phase **Draw → Adjust Mode** selector across all connected monitors, supporting negative-origin displays, mixed-DPI compositing, regions spanning two or more displays, live display hot-plug connect/disconnect reconciliation, 8 resize handles, drag-to-move, keyboard nudge (`Arrow` 1px / `Shift+Arrow` 10px), floating Region HUD with editable `X, Y, W, H` inputs, aspect presets (`Free`, `16:9`, `4:3`, `1:1`), fixed resolution presets (`1280x720`, `1920x1080`), inline `X, Y, W, H` inputs on the Main Workbench, and per-display region memory.
+- **Visual Capture Target Outline**: High-contrast, click-through, capture-excluded border (`NSWindowSharingNone` on macOS, `WDA_EXCLUDEFROMCAPTURE` on Windows) rendered around the selected **Full Display** (inset), **Region** (outset with internal monitor seams suppressed), or **App Window** (outset, tracking window moves/resizes across displays and hiding automatically when minimized or hidden).
+- **Interactive Multi-Section Timeline Trimming**: Click-drag directly on the Editor timeline to select one or more kept sections (`Shift+drag` to add another, drag handles to resize, click `×` or press `Delete` to remove, plus `I`/`O`/`[`/`]` shortcuts). Coexists seamlessly with **Trim start / end**, **Set In / Set Out**, **Cut selection**, and **Auto-trim pauses**, exporting chronologically as one joined MP4 or GIF.
+- **Optional Date-Based Folder Organization**: **Settings → Advanced settings → Organize recordings into date folders** (off by default) saves new recordings and `.txt` sidecars under `<saveFolder>/YYYY-MM-DD/` using the recording's local start date without moving existing files, while **Sync & Refresh** discovers MP4s in both root and `YYYY-MM-DD` subfolders.
+- **Windows App-Window Recording Stability & Clean Exit**: Normalized HWND matching in `win32.getWindowInfo()`, omitted `150×150` thumbnail rendering during liveness polls, and added 2-miss hysteresis for uncertain/minimized misses so Windows app-window recordings never stop prematurely at ~1.2s. Closing QuickCast also destroys all auxiliary windows, stops input monitors, aborts active exports/updates, kills active FFmpeg child processes, releases `<video>` handles on `beforeunload`, and restores/recreates the main window on relaunch.
 - **Non-Destructive Editor Video Crop (MP4 + GIF)**: Toggle **Crop frame** in the Editor to drag/resize an interactive 8-handle crop frame with aspect presets (`Original`, `16:9`, `4:3`, `1:1`) and live pixel readout across both MP4 and GIF exports, keeping timed blur regions aligned in source coordinates.
 - **Direct In-App Updates (macOS & Windows)**: Open **Settings → Check for updates** and click **Download & Update** to download, verify SHA-256 checksums, install, and relaunch directly.
 - **Native In-Process macOS TCC Registration & Update Cleanup**: Clicking **Request** for Screen Recording invokes `CGRequestScreenCaptureAccess()` and `ScreenCaptureKit` directly inside `QuickCast.app` (`quickcast-tcc.node`). When updating an ad-hoc signed build (`Signature=adhoc`) via the in-app updater or `install.sh`, QuickCast automatically runs `tccutil reset ScreenCapture com.quickcast.mac` so macOS doesn't keep a stale binary-hash toggle, and offers a 1-click **Reset & Re-request** button in the Permissions panel. (Signing releases with an Apple Developer ID certificate makes macOS TCC grants persist permanently across updates; Windows requires no permission re-grant on update.)
@@ -167,11 +170,11 @@ curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/Quic
 | **Supported OS** | macOS 13+ (Universal Apple silicon + Intel) · Windows 10 / 11 (x64) |
 | **Output Format** | MP4 (H.264 + AAC 48 kHz, `30 fps` or `60 fps`, fast-start web playback) |
 | **Hardware Encoder** | Apple VideoToolbox (macOS) · NVIDIA NVENC / Intel QSV / AMD AMF (Windows) + CPU fallback |
-| **Capture Modes** | Full Display, App Window, Two-Phase Editable Region (`Adjust Mode`, 8 handles, presets, inline `X/Y/W/H`, per-display memory) |
+| **Capture Modes** | Full Display, App Window, Multi-Monitor / Spanning Region (`Adjust Mode`, 8 handles, presets, inline `X/Y/W/H`, per-display memory) + click-through capture-excluded target outline |
 | **Live Annotations** | Pen, Arrow, Box, Laser Fade, Undo, Clear, `Esc` click-through toggle |
 | **Case ID + Sidecar** | `<ID> - QuickCast YYYY-MM-DD HHmm.mp4` + `.txt` |
-| **Default Save Folder** | `~/Movies/QuickCast` (macOS) · `Videos\QuickCast` (Windows), auto-synced |
-| **Editor Capabilities** | Waveform, Hover Timecode, Trim, Cuts, Auto-Trim Pauses, Video Crop (MP4 + GIF), Interactive Move/Resize Blur, Chapters, Import/Drop MP4, Unsaved-Edits Guard |
+| **Default Save Folder** | `~/Movies/QuickCast` (macOS) · `Videos\QuickCast` (Windows), optional `YYYY-MM-DD` date subfolders (Advanced settings, off by default), auto-synced across root + date folders |
+| **Editor Capabilities** | Waveform, Hover Timecode, Interactive Multi-Section Drag-Select Trimming (joined MP4/GIF export), Trim, Cuts, Auto-Trim Pauses, Video Crop (MP4 + GIF), Interactive Move/Resize Blur, Chapters, Import/Drop MP4, Unsaved-Edits Guard |
 
 ---
 
