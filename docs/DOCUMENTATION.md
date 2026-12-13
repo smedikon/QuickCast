@@ -1,4 +1,4 @@
-# QuickCast — User & Architecture Guide (`v2.0.0`)
+# QuickCast — User & Architecture Guide (`v2.0.1`)
 
 > **100% Local, Zero-Network Screen & Camera Recorder for macOS 13+ & Windows 10/11**  
 > Universal macOS (`Apple silicon` + `Intel`) & Windows `x64` · 30 fps & 60 fps · Hardware Encoding (`VideoToolbox` / `NVENC·QSV·AMF`) · Non-destructive MP4 & GIF Editor  
@@ -12,7 +12,7 @@
 1. [Visual Interface Tour](#1-visual-interface-tour)
 2. [Local Capture & Editing Pipeline](#2-local-capture--editing-pipeline)
 3. [Installation & Platform Setup](#3-installation--platform-setup)
-4. [v2.0.0 Feature Reference](#4-v200-feature-reference)
+4. [v2.0.1 Feature Reference](#4-v201-feature-reference)
 5. [5 Practical Workflows](#5-5-practical-workflows)
 6. [Quick Reference & Output Specs](#6-quick-reference--output-specs)
 7. [Keyboard Shortcuts & Troubleshooting](#7-keyboard-shortcuts--troubleshooting)
@@ -76,12 +76,12 @@ Everything runs locally on your machine—no external cloud servers, no telemetr
 
 ## 3. Installation & Platform Setup
 
-### 1-Click Direct Downloads (`v2.0.0`)
+### 1-Click Direct Downloads (`v2.0.1`)
 
-- **macOS Universal `.dmg`**: [`QuickCast-2.0.0-universal.dmg`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-2.0.0-universal.dmg)
-- **macOS Universal `.zip`**: [`QuickCast-2.0.0-universal.zip`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-2.0.0-universal.zip)
-- **Windows Setup `.exe` (NSIS per-user)**: [`QuickCast-Setup-2.0.0.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-2.0.0.exe)
-- **Windows Portable `.exe`**: [`QuickCast-Portable-2.0.0.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-2.0.0.exe)
+- **macOS Universal `.dmg`**: [`QuickCast-2.0.1-universal.dmg`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-2.0.1-universal.dmg)
+- **macOS Universal `.zip`**: [`QuickCast-2.0.1-universal.zip`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-2.0.1-universal.zip)
+- **Windows Setup `.exe` (NSIS per-user)**: [`QuickCast-Setup-2.0.1.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-2.0.1.exe)
+- **Windows Portable `.exe`**: [`QuickCast-Portable-2.0.1.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-2.0.1.exe)
 
 ### macOS: Homebrew, Shell Script & Permissions
 
@@ -107,15 +107,25 @@ curl -fsSL https://raw.githubusercontent.com/smedikon/QuickCast/main/install.sh 
 ### Windows: PowerShell, SmartScreen & WASAPI Audio
 
 ```powershell
-curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-2.0.0.exe; .\QuickCast-Setup-2.0.0.exe
+curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-2.0.1.exe; .\QuickCast-Setup-2.0.1.exe
 ```
 
 - **SmartScreen**: Unsigned open-source builds may trigger Windows SmartScreen on first launch; click **More info → Run anyway** or verify checksums against `SHA256SUMS.txt`.
 - **System Audio**: Uses native **Windows WASAPI loopback** with zero virtual audio drivers needed.
 
+### Updating QuickCast
+
+- Open **Settings** (Advanced Settings) and click **Check for updates** — QuickCast checks the latest published GitHub Release (`smedikon/QuickCast`).
+- **Update available:** displays `Update available: vX.Y.Z` and an update banner with the version, installer filename/size (*"verified with SHA-256 before install"*), **Download & Update** (downloads, verifies SHA-256, installs, and relaunches), and **Release notes**.
+- **Up to date or failed check:** displays `Up to date (vX.Y.Z)` when current, or an inline error status and toast (e.g., `Update check timed out.` or `GitHub API returned <status>`) if the request fails.
+- **Manual fallback:** download the latest installer directly from the [GitHub Releases page](https://github.com/smedikon/QuickCast/releases/latest).
+
 ---
 
-## 4. v2.0.0 Feature Reference
+## 4. v2.0.1 Feature Reference
+
+- **Guide Mode (Smart Capture)**: Click-to-guide tutorial recorder alongside video recording — captures global clicks with `960×640` cropped marked screenshots, auto-blurs password fields, preserves immutable raw click history (`All Clicks`) alongside `Smart Steps`, supports Local Heuristics (Route A), AI Prompt Bundle (Route B), and optional user-key AI (Route C via OS Keychain), and exports SharePoint-ready HTML, PDF, Markdown `.zip`, and `SKILL.md`. See [`GUIDE_MODE.md`](../GUIDE_MODE.md).
+- **First Published Release Since 1.2.5 & Direct In-App Updates**: **Check for updates** could not find 2.0 because 2.0 was never published to GitHub Releases. `v2.0.1` is the first published release since `1.2.5` — delivering Guide Mode, multi-monitor capture, interactive timeline trimming, and date folders to existing installs — and updating now works via **Settings → Check for updates → Download & Update** (SHA-256 verified).
 
 - **Multi-Monitor & Cross-Display Region Capture**: Coordinated per-display two-phase **Draw → Adjust Mode** selector across all connected monitors, supporting negative-origin displays, mixed-DPI compositing, regions spanning two or more displays, live display hot-plug connect/disconnect reconciliation, 8 resize handles, drag-to-move, keyboard nudge (`Arrow` 1px / `Shift+Arrow` 10px), floating Region HUD with editable `X, Y, W, H` inputs, aspect presets (`Free`, `16:9`, `4:3`, `1:1`), fixed resolution presets (`1280x720`, `1920x1080`), inline `X, Y, W, H` inputs on the Main Workbench, and per-display region memory.
 - **Visual Capture Target Outline**: High-contrast, click-through, capture-excluded border (`NSWindowSharingNone` on macOS, `WDA_EXCLUDEFROMCAPTURE` on Windows) rendered around the selected **Full Display** (inset), **Region** (outset with internal monitor seams suppressed), or **App Window** (outset, tracking window moves/resizes across displays and hiding automatically when minimized or hidden).
@@ -167,7 +177,7 @@ curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/Quic
 
 ## 6. Quick Reference & Output Specs
 
-| Capability | QuickCast v2.0.0 Specification |
+| Capability | QuickCast v2.0.1 Specification |
 | :--- | :--- |
 | **Supported OS** | macOS 13+ (Universal Apple silicon + Intel) · Windows 10 / 11 (x64) |
 | **Output Format** | MP4 (H.264 + AAC 48 kHz, `30 fps` or `60 fps`, fast-start web playback) |
