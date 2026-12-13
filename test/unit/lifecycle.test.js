@@ -18,11 +18,30 @@ test('lifecycle: destroyAuxiliaryWindows destroys all 5 auxiliary windows and nu
     'controlBarWindow',
     'countdownWindow',
     'regionSelectorWindow',
+    'regionSelectorWindows',
+    'captureOutlineWindows',
     'annotatorWindow'
   ]) {
     assert.ok(body.includes(winName), `destroyAuxiliaryWindows must handle ${winName}`);
+  }
+  for (const winName of [
+    'bubbleWindow',
+    'controlBarWindow',
+    'countdownWindow',
+    'regionSelectorWindow',
+    'annotatorWindow'
+  ]) {
     assert.match(body, new RegExp(`${winName}\\s*=\\s*null`), `destroyAuxiliaryWindows must null ${winName}`);
   }
+  assert.ok(body.includes('captureOutlineWindows.clear()'));
+  assert.ok(body.includes('regionSelectorWindows.clear()'));
+  assert.ok(body.includes('stopOutlineWindowTracking()'));
+});
+
+test('lifecycle & hygiene: capture outline windows are capture-excluded, click-through, and filtered from getSources', () => {
+  assert.match(mainSrc, /ensureOutlineWindowForDisplay[\s\S]*?applyCaptureExclusion\(win,\s*true\)/);
+  assert.match(mainSrc, /ensureOutlineWindowForDisplay[\s\S]*?setIgnoreMouseEvents\(true\)/);
+  assert.ok(mainSrc.includes("'quickcast capture outline'"), 'capture:getSources must filter out quickcast capture outline');
 });
 
 test('lifecycle: mainWindow close prompts Stop & Quit vs Keep Running when recording or exporting', () => {

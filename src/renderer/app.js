@@ -70,6 +70,48 @@
   const recorder = new RecorderEngine(api);
   const editor = new QuickCastEditor(api, showToast, () => refreshLibrary());
 
+  function syncCaptureOutlinePreview() {
+    if (!api || typeof api.setCaptureOutlinePreview !== 'function') return;
+    if (recorder.state !== 'idle' || !state.settings || !state.settings.lastUsed) return;
+    const homeEl = document.getElementById('homeView');
+    const homeVisible = homeEl ? !homeEl.classList.contains('hidden') : true;
+    const focused = typeof document.hasFocus === 'function' ? document.hasFocus() : true;
+    const modalIds = ['settingsModal', 'permissionsModal', 'welcomeModal', 'selfTestModal', 'recoveryModal'];
+    const anyModalOpen = modalIds.some((id) => {
+      const m = document.getElementById(id);
+      return m && !m.classList.contains('hidden');
+    });
+    if (!homeVisible || !focused || anyModalOpen) {
+      api.setCaptureOutlinePreview({ visible: false }).catch(() => {});
+      return;
+    }
+    const lu = state.settings.lastUsed;
+    const chosen = state.sources.find((s) => s.id === lu.sourceId) || state.sources[0];
+    if (!chosen) {
+      api.setCaptureOutlinePreview({ visible: false }).catch(() => {});
+      return;
+    }
+    if (lu.captureMode === 'region') {
+      if (!state.selectedRegion) {
+        api.setCaptureOutlinePreview({ visible: false }).catch(() => {});
+        return;
+      }
+      api.setCaptureOutlinePreview({
+        visible: true,
+        targetType: 'region',
+        region: state.selectedRegion,
+        displayId: state.selectedRegion.displayId || chosen.display_id || ''
+      }).catch(() => {});
+      return;
+    }
+    api.setCaptureOutlinePreview({
+      visible: true,
+      targetType: lu.captureMode === 'window' ? 'window' : 'screen',
+      sourceId: chosen.id,
+      displayId: chosen.display_id || ''
+    }).catch(() => {});
+  }
+
   // Navigation
   function showView(viewName) {
     const home = document.getElementById('homeView');
@@ -93,6 +135,7 @@
       navEd.classList.remove('active');
       navHome.classList.add('active');
     }
+    syncCaptureOutlinePreview();
   }
 
   function openInEditor(entry) {
@@ -370,6 +413,7 @@
       syncRegionControls();
     }
     updateSummaryText();
+    syncCaptureOutlinePreview();
   }
 
   function getActiveDisplay(explicitDisplayId) {
@@ -658,6 +702,7 @@
     document.getElementById('emptySaveFolder').textContent = s.saveFolder;
     syncHotkeyLabels();
     updateSummaryText();
+    syncCaptureOutlinePreview();
   }
 
   function renderPresets() {
@@ -1215,6 +1260,7 @@
     updateSystemAudioHints();
     document.getElementById('settingsModal').classList.remove('hidden');
     resetModalScroll('settingsModal');
+    syncCaptureOutlinePreview();
   }
 
   function wireUIEvents() {
@@ -1541,6 +1587,10 @@
       if (state.capabilities.needsPermissionsFlow && modal && !modal.classList.contains('hidden')) {
         refreshPermissions().catch(() => {});
       }
+      syncCaptureOutlinePreview();
+    });
+    window.addEventListener('blur', () => {
+      syncCaptureOutlinePreview();
     });
     document.getElementById('permCameraRequestBtn').addEventListener('click', async () => {
       renderPermissions(await api.requestPermission('camera'));
@@ -2045,6 +2095,7 @@
     document.getElementById('setCloseBtn').addEventListener('click', () => {
       cancelHotkeyCapture();
       document.getElementById('settingsModal').classList.add('hidden');
+      syncCaptureOutlinePreview();
     });
 
     api.onProgress(({ task, pct }) => {

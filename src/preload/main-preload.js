@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('quickcast', {
   getDisplays: () => ipcRenderer.invoke('capture:getDisplays'),
   selectRegion: (displayId) => ipcRenderer.invoke('capture:selectRegion', displayId),
   getWindowInfo: (cgWindowId) => ipcRenderer.invoke('capture:getWindowInfo', cgWindowId),
+  setCaptureOutlinePreview: (cfg) => ipcRenderer.invoke('capture:setOutlinePreview', cfg),
   checkSystemAudioSupport: () => ipcRenderer.invoke('capture:checkSystemAudioSupport'),
 
   prepareRecordingUI: (opts) => ipcRenderer.invoke('recording:prepareUI', opts),

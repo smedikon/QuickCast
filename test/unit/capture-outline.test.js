@@ -2,9 +2,12 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 
-const geom = require(path.resolve(__dirname, '../../src/shared/region-geometry.js'));
+const ROOT = path.resolve(__dirname, '../..');
+const geom = require(path.join(ROOT, 'src', 'shared', 'region-geometry.js'));
+const { applyOutlineUpdateToDom } = require(path.join(ROOT, 'src', 'renderer', 'capture-outline.js'));
 
 const DUAL_DISPLAYS = [
   { id: 'left', isPrimary: false, label: 'Display 2', bounds: { x: -1920, y: 0, width: 1920, height: 1080 }, scaleFactor: 1 },
@@ -110,4 +113,81 @@ test('E2 outline geometry: hasBoundsChanged enforces 1-DIP threshold and visibil
   assert.equal(geom.hasBoundsChanged(a, { ...a, isMinimized: true }), true);
   assert.equal(geom.hasBoundsChanged(null, a), true);
   assert.equal(geom.hasBoundsChanged(null, null), false);
+});
+
+test('E2 capture-outline.html: zero literal hex colors, strict CSP, tokens.css import', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'capture-outline.html'), 'utf8');
+  const hexMatches = html.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
+  assert.equal(hexMatches.length, 0, `capture-outline.html must have zero literal hex colors, found: ${hexMatches.join(', ')}`);
+  assert.match(html, /connect-src 'none'/);
+  assert.match(html, /@import url\("\.\/tokens\.css"\)/);
+});
+
+test('E2 capture-outline.js: applyOutlineUpdateToDom updates phase, seams, corners, and screen pill', () => {
+  const makeEl = () => {
+    const classes = new Set();
+    const attrs = {};
+    return {
+      style: {},
+      dataset: {},
+      textContent: '',
+      classList: {
+        add: (...c) => c.forEach((x) => classes.add(x)),
+        remove: (...c) => c.forEach((x) => classes.delete(x)),
+        toggle: (c, f) => (f ? classes.add(c) : classes.delete(c)),
+        contains: (c) => classes.has(c)
+      },
+      setAttribute: (k, v) => { attrs[k] = String(v); },
+      getAttribute: (k) => attrs[k] ?? null
+    };
+  };
+
+  const frame = makeEl();
+  const pill = makeEl();
+  const corners = ['nw', 'ne', 'se', 'sw'].map((dir) => {
+    const c = makeEl();
+    c.dataset.corner = dir;
+    return c;
+  });
+  const doc = {
+    getElementById: (id) => (id === 'outlineFrame' ? frame : id === 'outlinePill' ? pill : null),
+    querySelectorAll: (sel) => (sel === '.corner-tick' ? corners : [])
+  };
+
+  applyOutlineUpdateToDom(doc, {
+    visible: true,
+    phase: 'preview',
+    slice: {
+      outlineBoxLocal: { x: 10, y: 20, width: 300, height: 200 },
+      edges: { left: true, right: false, top: true, bottom: true },
+      corners: ['nw', 'sw'],
+      pillText: 'Display 1 · 1920×1080'
+    }
+  });
+  assert.equal(frame.classList.contains('visible'), true);
+  assert.equal(frame.getAttribute('data-phase'), 'preview');
+  assert.equal(frame.style.left, '10px');
+  assert.equal(frame.style.width, '300px');
+  assert.equal(frame.classList.contains('seam-right'), true);
+  assert.equal(frame.classList.contains('seam-left'), false);
+  assert.equal(corners[0].classList.contains('active'), true);
+  assert.equal(corners[1].classList.contains('active'), false);
+  assert.equal(pill.classList.contains('visible'), true);
+  assert.equal(pill.textContent, 'Display 1 · 1920×1080');
+
+  applyOutlineUpdateToDom(doc, {
+    visible: true,
+    phase: 'recording',
+    slice: {
+      outlineBoxLocal: { x: 10, y: 20, width: 300, height: 200 },
+      edges: { left: true, right: true, top: true, bottom: true },
+      corners: [],
+      pillText: ''
+    }
+  });
+  assert.equal(frame.getAttribute('data-phase'), 'recording');
+  assert.equal(pill.classList.contains('visible'), false);
+
+  applyOutlineUpdateToDom(doc, { visible: false });
+  assert.equal(frame.classList.contains('visible'), false);
 });
