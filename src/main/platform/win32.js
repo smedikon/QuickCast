@@ -304,19 +304,44 @@ async function openPermissionSettings(kind, ctx = {}) {
   return { ok: true };
 }
 
+/** Extract canonical numeric HWND string from a number, numeric string, or 'window:<hwnd>:<idx>' id. */
+function extractWindowHandle(val) {
+  if (val === null || val === undefined) return '';
+  const raw = String(val).trim();
+  if (!raw) return '';
+  if (raw.startsWith('window:')) {
+    const part = raw.split(':')[1] || '';
+    return /^\d+$/.test(part) ? part : '';
+  }
+  return /^\d+$/.test(raw) ? raw : '';
+}
+
 async function getWindowInfo(sourceId, ctx = {}) {
+  const rawId = sourceId === null || sourceId === undefined ? '' : String(sourceId).trim();
+  const targetHandle = extractWindowHandle(sourceId);
+  if (!rawId && !targetHandle) {
+    return { exists: false, uncertain: true };
+  }
   if (ctx.desktopCapturer && typeof ctx.desktopCapturer.getSources === 'function') {
     try {
-      const sources = await ctx.desktopCapturer.getSources({ types: ['window'] });
-      const match = sources.find((s) => s.id === sourceId);
+      const sources = await ctx.desktopCapturer.getSources({
+        types: ['window'],
+        thumbnailSize: { width: 0, height: 0 }
+      });
+      const match = Array.isArray(sources)
+        ? sources.find(
+            (s) => s && (s.id === rawId || (targetHandle && extractWindowHandle(s.id) === targetHandle))
+          )
+        : null;
       if (match) {
         return { exists: true, title: match.name };
       }
     } catch {
-      // ignore
+      return { exists: false, uncertain: true };
     }
   }
-  return { exists: false };
+  // Chromium window enumeration omits minimized/occluded/hung windows, so a miss is not authoritative.
+  return { exists: false, uncertain: true };
 }
 
 function ensureInputHelperCompiled(userDataDir) {

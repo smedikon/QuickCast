@@ -289,14 +289,15 @@ async function openPermissionSettings(kind, ctx = {}) {
   return { ok: true };
 }
 
-async function getWindowInfo(sourceId) {
+async function getWindowInfo(sourceId, ctx = {}) {
   const rawId = String(sourceId || '');
   const cgWindowId = rawId.startsWith('window:') ? rawId.split(':')[1] : rawId;
-  if (!cgWindowId) return { exists: false };
+  if (!cgWindowId) return { exists: false, uncertain: true };
+  const run = typeof ctx.runHelper === 'function' ? ctx.runHelper : runHelper;
   try {
-    return await runHelper(['window-info', String(cgWindowId)], 2500);
+    return await run(['window-info', String(cgWindowId)], 2500);
   } catch {
-    return { exists: false };
+    return { exists: false, uncertain: true };
   }
 }
 

@@ -464,18 +464,35 @@
       }
 
       if (this.cgWindowId) {
+        let pollInFlight = false;
+        let consecutiveMisses = 0;
         this.windowPollInterval = setInterval(async () => {
-          if (this.state !== 'recording' && this.state !== 'paused') return;
-          const info = await this.api.getWindowInfo(this.cgWindowId);
-          if (!info || !info.exists) {
-            this.onNotice('Recorded window closed — saving captured video.');
-            if (this.onAutoStop) this.onAutoStop();
-            else this.stop();
-          } else {
+          if (pollInFlight || (this.state !== 'recording' && this.state !== 'paused')) return;
+          pollInFlight = true;
+          try {
+            const info = await this.api.getWindowInfo(this.cgWindowId);
+            if (this.state !== 'recording' && this.state !== 'paused') return;
+            if (!info || info.uncertain) {
+              return;
+            }
+            if (info.exists === false) {
+              consecutiveMisses += 1;
+              if (consecutiveMisses >= 2) {
+                this.onNotice('Recorded window closed — saving captured video.');
+                if (this.onAutoStop) this.onAutoStop();
+                else this.stop();
+              }
+              return;
+            }
+            consecutiveMisses = 0;
             this.windowBounds = info;
             if (info.ownerName || info.title) {
               this.sourceName = [info.ownerName, info.title].filter(Boolean).join(' — ');
             }
+          } catch {
+            // Treat transient IPC errors as uncertain rather than ending the recording
+          } finally {
+            pollInFlight = false;
           }
         }, 900);
       }
