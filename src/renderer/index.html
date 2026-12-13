@@ -36,6 +36,13 @@
         </svg>
         <span>Editor</span>
       </button>
+      <button id="navGuidesBtn" class="nav-pill">
+        <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+          <rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/>
+          <path d="M5 6h6M5 9h6M5 12h4"/>
+        </svg>
+        <span>Guides</span>
+      </button>
       <span class="header-divider" aria-hidden="true"></span>
       <button id="btnSelfTest" class="nav-pill">
         <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -516,6 +523,108 @@
           </aside>
         </div>
       </section>
+
+      <!-- GUIDES VIEW -->
+      <section id="guidesView" class="hidden">
+        <div id="guidesLibraryPane">
+          <div class="section-header" style="margin-top:0;">
+            <div>
+              <h2 class="section-title">Step-by-step guides</h2>
+              <div class="helper-text">Capture clicks locally and turn them into clean, shareable tutorials.</div>
+            </div>
+            <div class="row-inline">
+              <input id="guideCaptureCaseIdInput" class="mono-readout" type="text" placeholder="Case ID (optional)" style="width:150px;">
+              <label class="toggle-row" style="padding:4px 10px;">
+                <span class="toggle-title">Voice narration</span>
+                <span class="switch"><input id="guideNarrationToggle" type="checkbox"><span class="switch-slider"></span></span>
+              </label>
+              <button id="guideStartBtn" class="btn-primary" type="button">Start Guide Capture</button>
+            </div>
+          </div>
+
+          <div class="section-header">
+            <span id="guideCaptureStatusText" class="helper-text mono-readout">Ready</span>
+            <div class="search-field">
+              <svg class="icon search-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                <circle cx="7" cy="7" r="4.5"/>
+                <path d="M10.5 10.5L14 14"/>
+              </svg>
+              <input id="guideSearchInput" type="text" placeholder="Search guides by title…">
+            </div>
+          </div>
+
+          <div id="guidesList" class="guides-list"></div>
+          <div id="guidesEmpty" class="empty-viewfinder hidden">
+            <div class="empty-title">No guides captured yet</div>
+            <div class="empty-desc">Click <strong>Start Guide Capture</strong> (or press <kbd data-hotkey-display="guideStartStop">⌘⇧G</kbd>) and perform your task on screen.</div>
+          </div>
+        </div>
+
+        <div id="guideEditorPane" class="hidden">
+          <div class="editor-topbar">
+            <div style="flex:1;min-width:220px;">
+              <div class="row-inline" style="gap:var(--space-2);">
+                <button id="guideBackToLibBtn" class="btn-sm" type="button">Back to Guides</button>
+                <input id="guideTitleInput" type="text" placeholder="Guide title" style="flex:1;font-weight:600;">
+                <input id="guideCaseIdInput" class="mono-readout" type="text" placeholder="Case ID" style="width:130px;">
+              </div>
+              <input id="guideSummaryInput" type="text" placeholder="Short guide summary…" style="width:100%;margin-top:6px;">
+            </div>
+            <div class="row-inline">
+              <div class="segmented" id="guideListModeSeg" role="group" aria-label="Step list mode">
+                <button data-list-mode="smart" class="active" type="button">Smart Steps</button>
+                <button data-list-mode="raw" type="button">All Clicks</button>
+              </div>
+              <button id="guideAddManualBtn" class="btn-sm" type="button">+ Manual step</button>
+            </div>
+          </div>
+
+          <div class="guide-editor-layout">
+            <div id="guideStepsList" class="guide-steps-list"></div>
+
+            <aside class="editor-sidebar">
+              <div class="inspector-section">
+                <div class="bay-head">
+                  <div class="inspector-title">Step preview</div>
+                  <div class="row-inline">
+                    <button id="guideToggleBlurBtn" class="btn-sm" type="button">Draw blur</button>
+                    <button id="guideClearBlurBtn" class="btn-sm" type="button">Clear blurs</button>
+                  </div>
+                </div>
+                <div id="guideBlurStage" class="guide-blur-stage">
+                  <img id="guideStepImage" class="guide-step-img hidden" alt="Selected step screenshot">
+                  <canvas id="guideBlurCanvas" class="guide-blur-canvas"></canvas>
+                  <div id="guideNoImageState" class="helper-text">Select a step to inspect or blur its screenshot.</div>
+                </div>
+                <div id="guideStepMeta" class="helper-text mono-readout"></div>
+              </div>
+
+              <div class="inspector-section">
+                <div class="bay-head">
+                  <div class="inspector-title">Smart steps</div>
+                  <span id="guideSmartStatusBadge" class="perm-badge granted">Not processed yet</span>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:var(--space-2);">
+                  <button id="guideRunLocalBtn" class="btn-sm" type="button">Run local cleanup (Route A)</button>
+                  <button id="guideExportBundleBtn" class="btn-sm" type="button">Export AI prompt bundle (Route B)</button>
+                  <button id="guideImportBundleBtn" class="btn-sm" type="button">Import smart steps JSON (Route B)</button>
+                  <button id="guideRunApiBtn" class="btn-sm btn-primary" type="button">Enhance with AI key (Route C)</button>
+                </div>
+              </div>
+
+              <div class="inspector-section">
+                <div class="inspector-title">Export guide</div>
+                <div style="display:flex;flex-direction:column;gap:var(--space-2);">
+                  <button id="guideExportHtmlBtn" class="btn-primary" type="button">Export HTML (SharePoint-ready)</button>
+                  <button id="guideExportPdfBtn" type="button">Export PDF</button>
+                  <button id="guideExportZipBtn" type="button">Export Markdown (.zip)</button>
+                  <button id="guideExportSkillBtn" type="button">Export SKILL.md</button>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </section>
     </div>
   </main>
 
@@ -566,6 +675,19 @@
           <div class="row-inline">
             <button id="permMicRequestBtn" class="btn-sm">Request</button>
             <button id="permMicOpenBtn" class="btn-sm btn-primary">Open Settings</button>
+          </div>
+        </div>
+
+        <div class="perm-row" id="permAxRow">
+          <div>
+            <div style="font-weight:600;">Accessibility <span id="permAxBadge" class="perm-badge missing">Checking...</span></div>
+            <div class="helper-text" style="margin-top:3px;">
+              Used to detect global mouse clicks, window titles, and clicked button labels in Guide Mode. Without it, Guide Mode cannot capture clicks outside QuickCast.
+            </div>
+          </div>
+          <div class="row-inline">
+            <button id="permAxRequestBtn" class="btn-sm">Request</button>
+            <button id="permAxOpenBtn" class="btn-sm btn-primary">Open Settings</button>
           </div>
         </div>
       </div>
@@ -751,8 +873,57 @@
               <span class="helper-text">Draw mode</span>
               <button type="button" class="btn-sm hotkey-pill-btn" data-hotkey-action="toggleDraw" id="hkDrawBtn">⌘⇧D</button>
             </div>
+            <div class="hotkey-capture-row">
+              <span class="helper-text">Guide capture</span>
+              <button type="button" class="btn-sm hotkey-pill-btn" data-hotkey-action="guideStartStop" id="hotkeyGuideStartStopBtn">⌘⇧G</button>
+            </div>
           </div>
           <div id="hotkeysErrorNote" class="helper-text hidden"></div>
+        </div>
+      </div>
+
+      <div class="ruled-list" id="guideSettingsSection">
+        <div class="perm-row" style="flex-direction:column;align-items:stretch;gap:10px;">
+          <div style="font-weight:600;">Guide Mode &amp; Optional AI (Route C)</div>
+          <div class="settings-grid">
+            <div class="field-group">
+              <label class="field-label" for="guideAiProviderSelect">AI Provider</label>
+              <select id="guideAiProviderSelect">
+                <option value="gemini">Gemini (Google AI Studio)</option>
+                <option value="anthropic">Anthropic (Claude)</option>
+                <option value="openai">OpenAI</option>
+                <option value="openrouter">OpenRouter</option>
+                <option value="perplexity">Perplexity</option>
+                <option value="openai-compatible">Custom OpenAI-compatible</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="guideDupThresholdInput">Duplicate frame threshold</label>
+              <input id="guideDupThresholdInput" type="number" step="0.005" min="0.001" max="0.5" value="0.025">
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="guideAiBaseUrlInput">Base URL</label>
+              <input id="guideAiBaseUrlInput" class="mono-readout" type="text" placeholder="https://api.openai.com/v1">
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="guideAiModelInput">Model name</label>
+              <input id="guideAiModelInput" class="mono-readout" type="text" placeholder="gemini-2.5-flash">
+            </div>
+          </div>
+          <div class="field-group">
+            <div class="row-inline" style="justify-content:space-between;">
+              <label class="field-label" for="guideAiKeyInput">Your API Key (stored in OS Keychain)</label>
+              <button id="guideAiHelpLink" class="btn-sm" type="button" title="">How to get a key</button>
+            </div>
+            <div class="row-inline">
+              <input id="guideAiKeyInput" class="mono-readout" type="password" placeholder="Paste your API key…" style="flex:1;">
+              <button id="guideAiSaveKeyBtn" class="btn-sm btn-primary" type="button">Save key</button>
+              <button id="guideAiTestKeyBtn" class="btn-sm" type="button">Test key</button>
+              <button id="guideAiClearKeyBtn" class="btn-sm" type="button">Clear</button>
+            </div>
+            <div id="guideAiKeyStatus" class="helper-text"></div>
+            <div id="guideAiHelpSteps" class="helper-text"></div>
+          </div>
         </div>
       </div>
 
@@ -802,12 +973,59 @@
     </div>
   </div>
 
+  <!-- PROMPT IMPORT PREVIEW MODAL -->
+  <div id="guideImportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="guideImportTitle">
+    <div class="modal-card">
+      <h2 id="guideImportTitle" class="modal-title">Preview Smart Steps Import</h2>
+      <p id="guideImportSummary" class="modal-lead"></p>
+      <div id="guideImportDiffList" class="ruled-list"></div>
+      <div class="row-inline" style="justify-content:flex-end;">
+        <button id="guideImportCancelBtn" type="button">Cancel</button>
+        <button id="guideImportApplyBtn" class="btn-primary" type="button">Apply Smart Steps</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SKILL.MD FRONTMATTER MODAL -->
+  <div id="guideSkillModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="guideSkillTitle">
+    <div class="modal-card">
+      <h2 id="guideSkillTitle" class="modal-title">SKILL.md Frontmatter</h2>
+      <p class="modal-lead">Review or edit metadata before exporting your SKILL.md file.</p>
+      <div class="field-group">
+        <label class="field-label" for="guideSkillNameInput">Skill name (slug)</label>
+        <input id="guideSkillNameInput" class="mono-readout" type="text">
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="guideSkillDescInput">Description</label>
+        <input id="guideSkillDescInput" type="text">
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="guideSkillTriggersInput">Triggers (one per line)</label>
+        <textarea id="guideSkillTriggersInput" rows="2"></textarea>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="guideSkillPreInput">Preconditions (one per line)</label>
+        <textarea id="guideSkillPreInput" rows="2"></textarea>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="guideSkillPostInput">Postconditions (one per line)</label>
+        <textarea id="guideSkillPostInput" rows="2"></textarea>
+      </div>
+      <div class="row-inline" style="justify-content:flex-end;">
+        <button id="guideSkillCancelBtn" type="button">Cancel</button>
+        <button id="guideSkillExportConfirmBtn" class="btn-primary" type="button">Export SKILL.md</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toastBar" class="toast-bar hidden"></div>
 
   <script src="../shared/region-geometry.js"></script>
+  <script src="../shared/guide-types.js"></script>
   <script src="recorder-engine.js"></script>
   <script src="timeline-selection.js"></script>
   <script src="editor.js"></script>
+  <script src="guide-editor.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

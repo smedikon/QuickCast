@@ -46,6 +46,7 @@ const { GuideStore } = require('./guide/guide-store');
 const { SecretStore } = require('./guide/secret-store');
 const { NativeCaptureSource } = require('./guide/capture-source');
 const { GuideCaptureSession, rerenderStepImage } = require('./guide/capture-session');
+const { NullTranscriptionProvider } = require('./guide/transcription-provider');
 const { bgraToRgba } = require('./guide/image-ops');
 const { LocalSmartStepsProvider } = require('./guide/route-local');
 const { validateSmartResult, applySmartResultToGuide } = require('./guide/smart-schema');
@@ -608,9 +609,9 @@ function hideBubbleWindow() {
   }
 }
 
-function createOrShowControlBar(targetDisplay = null) {
+function createOrShowControlBar(targetDisplay = null, customWidth = null) {
   const disp = targetDisplay || activeTargetDisplay || screen.getPrimaryDisplay();
-  const bounds = computeControlBarBounds(disp, CONTROL_BAR_WIDTH_COLLAPSED, 54);
+  const bounds = computeControlBarBounds(disp, customWidth || CONTROL_BAR_WIDTH_COLLAPSED, 54);
 
   if (!controlBarWindow || controlBarWindow.isDestroyed()) {
     controlBarWindow = new BrowserWindow({
@@ -2569,7 +2570,7 @@ function setupIPC() {
       title: opts.title || 'New Guide',
       caseId: opts.caseId || ''
     });
-    createOrShowControlBar(screen.getPrimaryDisplay());
+    createOrShowControlBar(screen.getPrimaryDisplay(), 360);
     if (controlBarWindow && !controlBarWindow.isDestroyed()) {
       controlBarWindow.webContents.send('controlbar:state', activeGuideSession.getStatePayload());
     }
@@ -2592,7 +2593,12 @@ function setupIPC() {
     const rel = 'assets/narration.webm';
     const abs = gs.resolveAssetPath(guideId, rel);
     fs.writeFileSync(abs, Buffer.from(uint8Array));
-    return gs.updateGuide(guideId, { narrationAudioPath: rel });
+    const transcript = await new NullTranscriptionProvider().transcribe(abs);
+    const patch = { narrationAudioPath: rel };
+    if (typeof transcript === 'string' && transcript.trim()) {
+      patch.narrationText = transcript.trim();
+    }
+    return gs.updateGuide(guideId, patch);
   });
 
   ipcMain.handle('guide:addManualStep', (_, { guideId, stepData }) => {
