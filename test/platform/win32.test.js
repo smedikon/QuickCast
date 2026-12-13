@@ -179,4 +179,16 @@ test('win32: getWindowInfo converts DWM physical bounds to logical DIPs and surf
     runWindowInfoHelper: async () => ({ exists: false, uncertain: false })
   });
   assert.deepEqual(destroyed, { exists: false, uncertain: false });
+
+  const fallback = await win32.getWindowInfo(4242, {
+    runWindowInfoHelper: async () => {
+      throw new Error('csc.exe blocked');
+    },
+    desktopCapturer: {
+      async getSources() {
+        return [{ id: 'window:4242:0', name: 'Fallback Window' }];
+      }
+    }
+  });
+  assert.deepEqual(fallback, { exists: true, title: 'Fallback Window' });
 });

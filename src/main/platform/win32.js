@@ -503,6 +503,8 @@ async function getWindowInfo(sourceId, ctx = {}) {
   return { exists: false, uncertain: true };
 }
 
+const failedCompileCache = new Map();
+
 function ensureInputHelperCompiled(userDataDir) {
   if (process.platform !== 'win32') return { ok: false, reason: 'non-windows' };
   const binDir = path.join(userDataDir, 'bin');
@@ -510,9 +512,15 @@ function ensureInputHelperCompiled(userDataDir) {
   if (fs.existsSync(exePath) && isStampCurrent(binDir)) {
     return { ok: true, exePath };
   }
+  const cachedFail = failedCompileCache.get(binDir);
+  if (cachedFail && cachedFail.hash === SOURCE_HASH) {
+    return cachedFail.result;
+  }
   const csc = findDotNetCompiler();
   if (!csc) {
-    return { ok: false, reason: '.NET Framework compiler (csc.exe) was not found.' };
+    const res = { ok: false, reason: '.NET Framework compiler (csc.exe) was not found.' };
+    failedCompileCache.set(binDir, { hash: SOURCE_HASH, result: res });
+    return res;
   }
   try {
     fs.mkdirSync(binDir, { recursive: true });
@@ -524,11 +532,16 @@ function ensureInputHelperCompiled(userDataDir) {
     });
     if (fs.existsSync(exePath)) {
       fs.writeFileSync(path.join(binDir, 'qc-input-helper.sha256'), SOURCE_HASH, 'utf8');
+      failedCompileCache.delete(binDir);
       return { ok: true, exePath };
     }
-    return { ok: false, reason: 'Failed to compile input overlay helper.' };
+    const res = { ok: false, reason: 'Failed to compile input overlay helper.' };
+    failedCompileCache.set(binDir, { hash: SOURCE_HASH, result: res });
+    return res;
   } catch {
-    return { ok: false, reason: 'Input overlay helper could not be compiled or was blocked.' };
+    const res = { ok: false, reason: 'Input overlay helper could not be compiled or was blocked.' };
+    failedCompileCache.set(binDir, { hash: SOURCE_HASH, result: res });
+    return res;
   }
 }
 
