@@ -1188,7 +1188,7 @@ function setupIPC() {
   });
 
   ipcMain.handle('recording:finalize', async (_, payload) => {
-    const { sessionId, caseId, sourceName, sourceTitle, quality, chapters, durationHintSec } = payload;
+    const { sessionId, caseId, sourceName, sourceTitle, quality, chapters, durationHintSec, startedAt } = payload;
     return tempSessionManager.finalizeSession(sessionId, async (sess) => {
       recordingState = { ...recordingState, status: 'finalizing' };
       lifecycleGuard.setStatus('finalizing');
@@ -1209,9 +1209,11 @@ function setupIPC() {
       emitProgress(0);
 
       try {
-        const saveFolder = store.getSettings().saveFolder;
-        const baseName = store.buildOutputBaseName(caseId, new Date());
-        const mp4Path = store.uniqueFilePath(saveFolder, baseName, '.mp4');
+        const resolvedStartedAt = startedAt || (sess.meta && (sess.meta.startedAt || sess.meta.createdAt)) || null;
+        const mp4Path = store.resolveRecordingOutputPath({
+          caseId,
+          startedAt: resolvedStartedAt
+        });
 
         const settings = store.getSettings();
         const probe = await ffmpegService.finalizeRecording({
@@ -1303,9 +1305,11 @@ function setupIPC() {
       }
     }
 
-    const saveFolder = store.getSettings().saveFolder;
-    const baseName = `${store.buildOutputBaseName(meta.caseId, new Date())} - recovered`;
-    const mp4Path = store.uniqueFilePath(saveFolder, baseName, '.mp4');
+    const mp4Path = store.resolveRecordingOutputPath({
+      caseId: meta.caseId,
+      startedAt: meta.startedAt || meta.createdAt || null,
+      suffix: ' - recovered'
+    });
 
     const probe = await ffmpegService.finalizeRecording({
       webmPath: found.webmPath,

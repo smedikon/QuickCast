@@ -83,6 +83,7 @@ function getDefaultSettings() {
     silenceThresholdSec: 1.5,
     fps: 30,
     encoderMode: 'auto',
+    organizeByDateFolders: false,
     hotkeys: { ...DEFAULT_HOTKEYS },
     lastUsed: {
       presetId: 'tutorial',
@@ -348,6 +349,9 @@ class LocalStore {
     if (next.encoderMode !== undefined) {
       next.encoderMode = next.encoderMode === 'cpu' ? 'cpu' : 'auto';
     }
+    if (next.organizeByDateFolders !== undefined) {
+      next.organizeByDateFolders = Boolean(next.organizeByDateFolders);
+    }
     if (next.saveFolder) {
       fs.mkdirSync(next.saveFolder, { recursive: true });
     }
@@ -406,6 +410,25 @@ class LocalStore {
       .replace(/[\/\\:*?"<>|]/g, '-')
       .replace(/\s+/g, ' ')
       .slice(0, 80);
+  }
+
+  formatDateFolderName(date = new Date()) {
+    return formatDateFolderName(date);
+  }
+
+  resolveRecordingSaveDir(date = new Date()) {
+    return this.settings.organizeByDateFolders
+      ? path.join(this.settings.saveFolder, this.formatDateFolderName(date))
+      : this.settings.saveFolder;
+  }
+
+  resolveRecordingOutputPath({ caseId = '', startedAt = null, fallbackDate = new Date(), suffix = '' } = {}) {
+    const nowDate = normalizeValidDate(fallbackDate);
+    const startDate = normalizeValidDate(startedAt, nowDate);
+    const targetDir = this.resolveRecordingSaveDir(startDate);
+    const nameDate = this.settings.organizeByDateFolders ? startDate : nowDate;
+    const baseName = `${this.buildOutputBaseName(caseId, nameDate)}${suffix}`;
+    return this.uniqueFilePath(targetDir, baseName, '.mp4');
   }
 
   formatTimestampForFilename(date = new Date()) {
@@ -595,6 +618,23 @@ async function retryFsOp(fn, { retries = 5, baseDelayMs = 45 } = {}) {
   throw lastErr;
 }
 
+function normalizeValidDate(value, fallback = new Date()) {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? fallback : value;
+  }
+  if (value !== undefined && value !== null && value !== '') {
+    const parsed = new Date(value);
+    if (!Number.isNaN(parsed.getTime())) return parsed;
+  }
+  return fallback;
+}
+
+function formatDateFolderName(date = new Date()) {
+  const d = normalizeValidDate(date);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 function formatDurationHMS(seconds) {
   const s = Math.max(0, Math.floor(seconds || 0));
   const hrs = Math.floor(s / 3600);
@@ -611,6 +651,7 @@ module.exports = {
   DEFAULT_HOTKEYS,
   LocalStore,
   getDefaultSaveFolder,
+  formatDateFolderName,
   formatDurationHMS,
   writeJsonAtomic,
   migrateLegacySettings,

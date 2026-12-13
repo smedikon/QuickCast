@@ -526,6 +526,8 @@ async function registerMp4Entry({ filePath, store, ffmpegService, thumbCacheDir,
   return entry;
 }
 
+const DATE_FOLDER_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 async function syncLibraryFolder({ store, ffmpegService, thumbCacheDir }) {
   const saveFolder = store.getSettings().saveFolder;
   if (!saveFolder || !fs.existsSync(saveFolder)) {
@@ -534,14 +536,45 @@ async function syncLibraryFolder({ store, ffmpegService, thumbCacheDir }) {
   const existing = store.listLibrary();
   const knownPaths = new Set(existing.map((item) => path.resolve(item.filePath)));
 
-  const files = fs.readdirSync(saveFolder);
-  for (const name of files) {
-    if (!/\.mp4$/i.test(name)) continue;
+  const candidatePaths = [];
+  const entries = fs.readdirSync(saveFolder);
+  for (const name of entries) {
     const fullPath = path.resolve(path.join(saveFolder, name));
+    let st;
+    try {
+      st = fs.statSync(fullPath);
+    } catch {
+      continue;
+    }
+    if (st.isFile()) {
+      if (/\.mp4$/i.test(name) && st.size > 0) {
+        candidatePaths.push(fullPath);
+      }
+    } else if (st.isDirectory() && DATE_FOLDER_RE.test(name)) {
+      let childEntries;
+      try {
+        childEntries = fs.readdirSync(fullPath);
+      } catch {
+        continue;
+      }
+      for (const childName of childEntries) {
+        if (!/\.mp4$/i.test(childName)) continue;
+        const childPath = path.resolve(path.join(fullPath, childName));
+        try {
+          const childStat = fs.statSync(childPath);
+          if (childStat.isFile() && childStat.size > 0) {
+            candidatePaths.push(childPath);
+          }
+        } catch {
+          // Skip unreadable entries
+        }
+      }
+    }
+  }
+
+  for (const fullPath of candidatePaths) {
     if (knownPaths.has(fullPath)) continue;
     try {
-      const st = fs.statSync(fullPath);
-      if (!st.isFile() || st.size === 0) continue;
       await registerMp4Entry({
         filePath: fullPath,
         store,
