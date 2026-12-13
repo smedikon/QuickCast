@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const rootDir = path.resolve(__dirname, '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
@@ -187,6 +188,62 @@ for (const { full, rel } of pagesHtmlFiles) {
   }
 }
 
+// Guard: vendored vis-network@9.1.6 + no CDN vis-network scripts + iframe embed in guide-mode.html
+const vendorVisPath = path.join(docsDir, 'assets', 'vendor', 'vis-network.min.js');
+const expectedVisSha384 = 'Ux6phic9PEHJ38YtrijhkzyJ8yQlH8i/+buBR8s3mAZOJrP1gwyvAcIYl3GWtpX1';
+if (!fs.existsSync(vendorVisPath)) {
+  errors.push('Missing vendored vis-network library: docs/assets/vendor/vis-network.min.js');
+} else {
+  const actualSha384 = crypto.createHash('sha384').update(fs.readFileSync(vendorVisPath)).digest('base64');
+  if (actualSha384 !== expectedVisSha384) {
+    errors.push(
+      `docs/assets/vendor/vis-network.min.js SHA-384 mismatch (got ${actualSha384}, expected ${expectedVisSha384} for vis-network@9.1.6)`
+    );
+  }
+}
+
+const graphHtmlFiles = [
+  'docs/graphify-out/guide-mode-graph.html',
+  'docs/graphify-out/graph.html'
+];
+const cdnVisRegex = /(?:https?:)?\/\/[^"'\s<>]*(?:unpkg\.com|jsdelivr\.net|cdnjs\.cloudflare\.com)[^"'\s<>]*vis-network/i;
+const cdnVisScriptTagRegex = /<script\b[^>]*\bsrc\s*=\s*["'](?:https?:)?\/\/[^"']*(?:unpkg\.com|jsdelivr\.net|cdnjs\.cloudflare\.com)[^"']*vis-network[^"']*["'][^>]*>/i;
+const externalScriptTagRegex = /<script\b[^>]*\bsrc\s*=\s*["'](?:https?:)?\/\/[^"']+["'][^>]*>/i;
+const localVisScriptTagRegex = /<script\b[^>]*\bsrc\s*=\s*["']\.\.\/assets\/vendor\/vis-network\.min\.js["'][^>]*>/i;
+
+for (const relPath of graphHtmlFiles) {
+  const fullPath = path.join(rootDir, relPath);
+  if (!fs.existsSync(fullPath)) {
+    errors.push(`Missing interactive graph HTML file: ${relPath}`);
+    continue;
+  }
+  const graphHtml = fs.readFileSync(fullPath, 'utf8');
+  if (cdnVisScriptTagRegex.test(graphHtml) || cdnVisRegex.test(graphHtml)) {
+    errors.push(
+      `${relPath} contains a CDN script reference (unpkg/jsdelivr/cdnjs) for vis-network — run "node scripts/generate-guide-graph.js" to vendor locally`
+    );
+  }
+  if (externalScriptTagRegex.test(graphHtml)) {
+    errors.push(
+      `${relPath} contains an external <script src="..."> URL — all graph scripts must be vendored locally`
+    );
+  }
+  if (!localVisScriptTagRegex.test(graphHtml)) {
+    errors.push(`${relPath} must load vendored ../assets/vendor/vis-network.min.js`);
+  }
+}
+
+const guideModeHtmlPath = path.join(docsDir, 'guide-mode.html');
+if (fs.existsSync(guideModeHtmlPath)) {
+  const guideHtmlNoComments = fs.readFileSync(guideModeHtmlPath, 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+  if (!/<iframe\b[^>]*\bsrc\s*=\s*["'](?:\.\/)?graphify-out\/guide-mode-graph\.html["'][^>]*>/i.test(guideHtmlNoComments)) {
+    errors.push('docs/guide-mode.html is missing the embedded <iframe src="./graphify-out/guide-mode-graph.html"> interactive graph');
+  }
+  if (!/\bsrc\s*=\s*["'](?:\.\/)?images\/guide-mode-graph\.png["']/i.test(guideHtmlNoComments)) {
+    errors.push('docs/guide-mode.html is missing the static fallback poster image ./images/guide-mode-graph.png');
+  }
+}
+
 if (errors.length > 0) {
   console.error(`Docs verification failed for v${version}:`);
   for (const err of errors) {
@@ -196,5 +253,5 @@ if (errors.length > 0) {
 }
 
 console.log(
-  `[verify:docs] All documentation files match v${version}, include all 4 installers, and ${pagesWithImagesCount} Pages HTML page(s) with content images pass the lightbox/"+" guard.`
+  `[verify:docs] All documentation files match v${version}, include all 4 installers, ${pagesWithImagesCount} Pages HTML page(s) pass the lightbox/"+" guard, and interactive graph vendoring + iframe checks pass.`
 );

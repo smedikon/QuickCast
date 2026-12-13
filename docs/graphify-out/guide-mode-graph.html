@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>graphify - QuickCast v2.0.1 Guide Mode Module Subgraph</title>
+<script src="../assets/vendor/vis-network.min.js"></script>
+<style>
+  :root {
+    --bg: #0f0f1a; --panel: #1a1a2e; --border: #2a2a4e; --input-border: #3a3a5e;
+    --text: #e0e0e0; --text-2: #aaa; --text-3: #ccc; --muted: #777; --count: #888;
+    --neighbor-border: #333; --node-label: #ffffff; --chip-bg: #242442;
+  }
+  [data-theme="light"] {
+    --bg: #ffffff; --panel: #f8f9fa; --border: #d9dee5; --input-border: #c3cad4;
+    --text: #222222; --text-2: #555555; --text-3: #333333; --muted: #777777; --count: #666666;
+    --neighbor-border: #ccc; --node-label: #222222; --chip-bg: #e9edf3;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; height: 100vh; overflow: hidden; }
+  #graph-stage { position: relative; flex: 1; min-width: 0; height: 100%; }
+  #graph { width: 100%; height: 100%; }
+  #canvas-toolbar {
+    position: absolute; bottom: 12px; left: 12px; z-index: 10;
+    display: flex; align-items: center; gap: 6px;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 5px 7px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  }
+  #canvas-toolbar button {
+    background: var(--bg); color: var(--text); border: 1px solid var(--input-border);
+    border-radius: 5px; padding: 4px 9px; font-size: 12px; font-weight: 600;
+    cursor: pointer; line-height: 1.2; min-width: 28px;
+  }
+  #canvas-toolbar button:hover { border-color: #4E79A7; background: var(--border); }
+  #canvas-toolbar .toolbar-hint {
+    font-size: 11px; color: var(--text-2); padding: 0 4px; white-space: nowrap;
+  }
+  #sidebar { width: 296px; flex-shrink: 0; background: var(--panel); border-left: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+  #theme-wrap { display: flex; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+  #theme-wrap button { flex: 1; background: var(--bg); color: var(--text-2); border: 1px solid var(--input-border); border-radius: 4px; padding: 3px 0; font-size: 11px; cursor: pointer; }
+  #theme-wrap button:hover { color: var(--text); }
+  #theme-wrap button[aria-pressed="true"] { background: #4E79A7; border-color: #4E79A7; color: #fff; }
+  #search-wrap { padding: 12px; border-bottom: 1px solid var(--border); }
+  #search-row { display: flex; gap: 6px; align-items: center; }
+  #search { width: 100%; background: var(--bg); border: 1px solid var(--input-border); color: var(--text); padding: 7px 10px; border-radius: 6px; font-size: 13px; outline: none; }
+  #search:focus { border-color: #4E79A7; }
+  #search-clear {
+    display: none; background: var(--bg); color: var(--text-2); border: 1px solid var(--input-border);
+    border-radius: 5px; padding: 5px 8px; font-size: 11px; cursor: pointer; flex-shrink: 0;
+  }
+  #search-clear:hover { color: var(--text); border-color: #4E79A7; }
+  #search-results { max-height: 132px; overflow-y: auto; padding: 4px 0 0; display: none; }
+  .search-item { padding: 5px 8px; cursor: pointer; border-radius: 4px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .search-item:hover { background: var(--border); }
+  .search-item small { color: var(--text-2); margin-left: 6px; font-size: 10px; }
+  #info-panel { padding: 12px 14px; border-bottom: 1px solid var(--border); flex: 1; overflow-y: auto; min-height: 100px; }
+  #info-panel h3 { font-size: 12px; color: var(--text-2); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.05em; }
+  #info-content { font-size: 12.5px; color: var(--text-3); line-height: 1.55; }
+  #info-content .field { margin-bottom: 5px; word-break: break-word; }
+  #info-content .field b { color: var(--text); }
+  #info-content .empty { color: var(--muted); font-style: italic; }
+  .role-badge {
+    display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 10.5px; font-weight: 600;
+    letter-spacing: 0.03em; vertical-align: middle; margin-left: 6px;
+  }
+  .role-badge.guide { background: rgba(242, 142, 43, 0.2); color: #F5B041; border: 1px solid rgba(242, 142, 43, 0.5); }
+  .role-badge.neighbor { background: rgba(78, 121, 167, 0.22); color: #76B2F5; border: 1px solid rgba(78, 121, 167, 0.55); }
+  [data-theme="light"] .role-badge.guide { color: #9c5207; }
+  [data-theme="light"] .role-badge.neighbor { color: #245282; }
+  .symbol-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .symbol-chip {
+    background: var(--chip-bg); color: var(--text-3); font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10.5px; padding: 2px 6px; border-radius: 4px; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  }
+  .neighbor-link { display: block; padding: 3px 7px; margin: 2px 0; border-radius: 3px; cursor: pointer; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left: 3px solid var(--neighbor-border); }
+  .neighbor-link:hover { background: var(--border); }
+  #neighbors-list { max-height: 150px; overflow-y: auto; margin-top: 4px; }
+  #legend-wrap { padding: 12px 14px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  #legend-wrap h3 { font-size: 12px; color: var(--text-2); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.05em; }
+  #legend-controls { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  #legend-controls label { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12px; color: var(--text-2); user-select: none; }
+  #legend-controls label:hover { color: var(--text); }
+  .legend-item { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; border-radius: 4px; font-size: 12px; }
+  .legend-item:hover { background: var(--border); padding-left: 4px; }
+  .legend-item.dimmed { opacity: 0.35; }
+  .legend-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+  .legend-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .legend-count { color: var(--count); font-size: 11px; }
+  .legend-cb, #select-all-cb { appearance: none; -webkit-appearance: none; width: 14px; height: 14px; border: 1.5px solid var(--input-border); border-radius: 3px; background: var(--bg); cursor: pointer; position: relative; flex-shrink: 0; }
+  .legend-cb:checked, #select-all-cb:checked { background: #4E79A7; border-color: #4E79A7; }
+  .legend-cb:checked::after, #select-all-cb:checked::after { content: ''; position: absolute; left: 3.5px; top: 1px; width: 4px; height: 7px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  #select-all-cb:indeterminate { background: #4E79A7; border-color: #4E79A7; }
+  #select-all-cb:indeterminate::after { content: ''; position: absolute; left: 2px; top: 5px; width: 8px; height: 2px; background: #fff; border: none; transform: none; }
+  .edge-key { margin-top: 8px; font-size: 11px; color: var(--text-2); display: flex; gap: 12px; flex-wrap: wrap; }
+  .edge-key span { display: inline-flex; align-items: center; gap: 5px; }
+  .edge-sample-solid { display: inline-block; width: 16px; border-top: 2px solid #F28E2B; }
+  .edge-sample-dashed { display: inline-block; width: 16px; border-top: 2px dashed #76B2F5; }
+  #stats { padding: 9px 14px; font-size: 11px; color: var(--muted); flex-shrink: 0; }
+  @media (max-width: 720px) {
+    body { flex-direction: column; }
+    #graph-stage { height: 52%; flex: none; }
+    #sidebar { width: 100%; height: 48%; border-left: 0; border-top: 1px solid var(--border); overflow-y: auto; }
+    #info-panel { flex: 0 0 auto; min-height: 92px; overflow-y: visible; }
+    #neighbors-list { max-height: 120px; }
+    #canvas-toolbar .toolbar-hint { display: none; }
+  }
+</style>
+<script id="graphify-theme-init">
+(function () {
+  var pref = null;
+  try { pref = localStorage.getItem('graphify-theme'); } catch (e) {}
+  var t = pref === 'light' ? 'light'
+    : pref === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light'
+    : 'dark';
+  document.documentElement.setAttribute('data-theme', t);
+})();
+</script>
+</head>
+<body>
+<div id="graph-stage">
+  <div id="canvas-toolbar" role="toolbar" aria-label="Graph zoom and view controls">
+    <button type="button" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+    <button type="button" id="zoom-out" title="Zoom out" aria-label="Zoom out">&minus;</button>
+    <button type="button" id="zoom-fit" title="Fit graph to view" aria-label="Fit graph to view">Fit</button>
+    <span class="toolbar-hint">Drag nodes &middot; Scroll to zoom &middot; Click to inspect</span>
+  </div>
+  <div id="graph"></div>
+</div>
+<div id="sidebar">
+  <div id="theme-wrap" role="group" aria-label="Theme">
+    <button type="button" data-theme-choice="light">Light</button>
+    <button type="button" data-theme-choice="dark">Dark</button>
+    <button type="button" data-theme-choice="system">System</button>
+  </div>
+  <div id="search-wrap">
+    <div id="search-row">
+      <input id="search" type="text" placeholder="Search modules or symbols..." autocomplete="off" aria-label="Search modules or symbols">
+      <button type="button" id="search-clear" title="Clear search">Clear</button>
+    </div>
+    <div id="search-results" role="listbox" aria-label="Matching modules"></div>
+  </div>
+  <div id="info-panel">
+    <h3>Node Info</h3>
+    <div id="info-content"><span class="empty">Click a module node to inspect its source path, symbols, and connections.</span></div>
+  </div>
+  <div id="legend-wrap">
+    <h3>Groups</h3>
+    <div id="legend-controls">
+      <label><input type="checkbox" id="select-all-cb" checked onchange="toggleAllCommunities(!this.checked)">Select All</label>
+    </div>
+    <div id="legend"></div>
+    <div class="edge-key">
+      <span><i class="edge-sample-solid"></i>AST import/call</span>
+      <span><i class="edge-sample-dashed"></i>IPC / runtime</span>
+    </div>
+  </div>
+  <div id="stats">28 modules &middot; 51 edges (42 AST, 9 IPC/runtime) &middot; 481 symbols</div>
+</div>
+<script>
+const RAW_NODES = [{"id":"native/macos/quickcast-mac-helper.swift","label":"quickcast-mac-helper.swift","dir":"native/macos","source_file":"native/macos/quickcast-mac-helper.swift","file_type":"module","role":"neighbor","community":1,"community_name":"1-Hop QuickCast Neighbors","layer":"Platform \u0026 Capture","layer_id":"platform-capture","symbol_count":10,"top_symbols":["quickcast-mac-helper.swift","emit()","jsonLine()","formatKeyEvent()","axStr()","primaryScreenHeight()","AppKit","Foundation","ApplicationServices","CoreGraphics"],"search_index":"quickcast-mac-helper.swift native/macos/quickcast-mac-helper.swift platform \u0026 capture quickcast-mac-helper.swift emit() jsonline() formatkeyevent() axstr() primaryscreenheight() appkit foundation applicationservices coregraphics","degree":1,"size":19.4,"x":-420,"y":-294,"color":{"background":"#4E79A7","border":"#76B2F5","highlight":{"background":"#ffffff","border":"#4E79A7"},"hover":{"background":"#76B2F5","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"quickcast-mac-helper.swift (native/macos) — 10 symbols · 1 connections"},{"id":"src/main/platform/darwin.js","label":"darwin.js","dir":"src/main/platform","source_file":"src/main/platform/darwin.js","file_type":"module","role":"neighbor","community":1,"community_name":"1-Hop QuickCast Neighbors","layer":"Platform \u0026 Capture","layer_id":"platform-capture","symbol_count":27,"top_symbols":["darwin.js","checkPermissions()","loadTccAddon()","checkNativeScreenPreflight()","requestNativeScreenCapture()","requestPermission()","runHelper()","checkSystemAudioSupport()","isElectronRuntime()","resetScreenPermission()","resolveHelperPath()","resolveTccAddonPath()"],"search_index":"darwin.js src/main/platform/darwin.js platform \u0026 capture darwin.js checkpermissions() loadtccaddon() checknativescreenpreflight() requestnativescreencapture() requestpermission() runhelper() checksystemaudiosupport() iselectronruntime() resetscreenpermission() resolvehelperpath() resolvetccaddonpath() getencoderargs() gethardwareencodercandidates() copyfiletoclipboard() getclickcontext() getdefaultsavefolder() getwindowinfo() openpermissionsettings() revealinfilemanager() startinputmonitor() applycaptureexclusion() getcapabilities() { execfile, spawn } fs os path","degree":3,"size":23.1,"x":-420,"y":-196,"color":{"background":"#4E79A7","border":"#76B2F5","highlight":{"background":"#ffffff","border":"#4E79A7"},"hover":{"background":"#76B2F5","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"darwin.js (src/main/platform) — 27 symbols · 3 connections"},{"id":"src/main/platform/win32.js","label":"win32.js","dir":"src/main/platform","source_file":"src/main/platform/win32.js","file_type":"module","role":"neighbor","community":1,"community_name":"1-Hop QuickCast Neighbors","layer":"Platform \u0026 Capture","layer_id":"platform-capture","symbol_count":33,"top_symbols":["win32.js","getWindowInfo()","ensureInputHelperCompiled()","getClickContext()","getEncoderArgs()","getHardwareEncoderCandidates()","checkPermissions()","checkSystemAudioSupport()","convertPhysicalRectToDip()","normalizeWin32InputEvent()","runClickContextHelperExec()","runWindowInfoHelperExec()"],"search_index":"win32.js src/main/platform/win32.js platform \u0026 capture win32.js getwindowinfo() ensureinputhelpercompiled() getclickcontext() getencoderargs() gethardwareencodercandidates() checkpermissions() checksystemaudiosupport() convertphysicalrecttodip() normalizewin32inputevent() runclickcontexthelperexec() runwindowinfohelperexec() startinputmonitor() applycaptureexclusion() getcapabilities() copyfiletoclipboard() finddotnetcompiler() getdefaultsavefolder() isstampcurrent() openpermissionsettings() requestpermission() resetscreenpermission() extractwindowhandle() defaultrunpowershell() revealinfilemanager() crypto failedcompilecache fs os path source_hash { spawn, execfile, execfilesync } win32_permission_settings_urls","degree":1,"size":24.1,"x":-420,"y":-98,"color":{"background":"#4E79A7","border":"#76B2F5","highlight":{"background":"#ffffff","border":"#4E79A7"},"hover":{"background":"#76B2F5","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"win32.js (src/main/platform) — 33 symbols · 1 connections"},{"id":"src/main/platform/index.js","label":"index.js","dir":"src/main/platform","source_file":"src/main/platform/index.js","file_type":"module","role":"neighbor","community":1,"community_name":"1-Hop QuickCast Neighbors","layer":"Platform \u0026 Capture","layer_id":"platform-capture","symbol_count":5,"top_symbols":["index.js","getPlatformAdapter()","ADAPTER_METHODS","boundDefaults","currentAdapter"],"search_index":"index.js src/main/platform/index.js platform \u0026 capture index.js getplatformadapter() adapter_methods bounddefaults currentadapter","degree":5,"size":17.6,"x":-420,"y":0,"color":{"background":"#4E79A7","border":"#76B2F5","highlight":{"background":"#ffffff","border":"#4E79A7"},"hover":{"background":"#76B2F5","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"index.js (src/main/platform) — 5 symbols · 5 connections"},{"id":"src/main/guide/capture-source.js","label":"capture-source.js","dir":"src/main/guide","source_file":"src/main/guide/capture-source.js","file_type":"module","role":"guide","community":0,"community_name":"Guide Mode Modules","layer":"Platform \u0026 Capture","layer_id":"platform-capture","symbol_count":10,"top_symbols":["CaptureSource","NativeCaptureSource","capture-source.js",".start()",".stop()","normalizeButton()",".constructor()",".constructor()",".start()",".stop()"],"search_index":"capture-source.js src/main/guide/capture-source.js platform \u0026 capture capturesource nativecapturesource capture-source.js .start() .stop() normalizebutton() .constructor() .constructor() .start() .stop()","degree":2,"size":19.4,"x":-420,"y":98,"color":{"background":"#F28E2B","border":"#F5B041","highlight":{"background":"#ffffff","border":"#F28E2B"},"hover":{"background":"#F5B041","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"capture-source.js (src/main/guide) — 10 symbols · 2 connections"},{"id":"src/main/guide/capture-session.js","label":"capture-session.js","dir":"src/main/guide","source_file":"src/main/guide/capture-session.js","file_type":"module","role":"guide","community":0,"community_name":"Guide Mode Modules","layer":"Platform \u0026 Capture","layer_id":"platform-capture","symbol_count":18,"top_symbols":["capture-session.js","._onCaptureEvent()","GuideCaptureSession","rerenderStepImage()",".getStatePayload()",".stop()",".start()",".pause()",".resume()",".togglePause()","buildNormalizedFieldBlur()",".getElapsedSec()"],"search_index":"capture-session.js src/main/guide/capture-session.js platform \u0026 capture capture-session.js ._oncaptureevent() guidecapturesession rerenderstepimage() .getstatepayload() .stop() .start() .pause() .resume() .togglepause() buildnormalizedfieldblur() .getelapsedsec() ispointinrect() mapcropblurtofull() { entitlements } .constructor() fs path","degree":7,"size":21.3,"x":-420,"y":196,"color":{"background":"#F28E2B","border":"#F5B041","highlight":{"background":"#ffffff","border":"#F28E2B"},"hover":{"background":"#F5B041","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"capture-session.js (src/main/guide) — 18 symbols · 7 connections"},{"id":"src/main/guide/image-ops.js","label":"image-ops.js","dir":"src/main/guide","source_file":"src/main/guide/image-ops.js","file_type":"module","role":"guide","community":0,"community_name":"Guide Mode Modules","layer":"Platform \u0026 Capture","layer_id":"platform-capture","symbol_count":19,"top_symbols":["image-ops.js","encodePngRgba()","decodePngRgba()","computeImageDiffRatio()","drawClickRing()","applyBlurRegions()","cropRgba()","computeCropRect()","bgraToRgba()","downscaleRgbaMaxWidth()","drawRingArc()","makeChunk()"],"search_index":"image-ops.js src/main/guide/image-ops.js platform \u0026 capture image-ops.js encodepngrgba() decodepngrgba() computeimagediffratio() drawclickring() applyblurregions() croprgba() computecroprect() bgratorgba() downscalergbamaxwidth() drawringarc() makechunk() blendpixel() crc32() paethpredictor() sampleluminancegrid() crc_table png_sig zlib","degree":4,"size":21.6,"x":-420,"y":294,"color":{"background":"#F28E2B","border":"#F5B041","highlight":{"background":"#ffffff","border":"#F28E2B"},"hover":{"background":"#F5B041","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"image-ops.js (src/main/guide) — 19 symbols · 4 connections"},{"id":"src/shared/guide-types.js","label":"guide-types.js","dir":"src/shared","source_file":"src/shared/guide-types.js","file_type":"module","role":"guide","community":0,"community_name":"Guide Mode Modules","layer":"Data, Security \u0026 Seam","layer_id":"data-security","symbol_count":5,"top_symbols":["guide-types.js","createStepObject()","createGuideObject()","sanitizeFilenamePart()","slugifyTitle()"],"search_index":"guide-types.js src/shared/guide-types.js data, security \u0026 seam guide-types.js createstepobject() createguideobject() sanitizefilenamepart() slugifytitle()","degree":3,"size":17.6,"x":-140,"y":-245,"color":{"background":"#F28E2B","border":"#F5B041","highlight":{"background":"#ffffff","border":"#F28E2B"},"hover":{"background":"#F5B041","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"guide-types.js (src/shared) — 5 symbols · 3 connections"},{"id":"src/main/guide/guide-store.js","label":"guide-store.js","dir":"src/main/guide","source_file":"src/main/guide/guide-store.js","file_type":"module","role":"guide","community":0,"community_name":"Guide Mode Modules","layer":"Data, Security \u0026 Seam","layer_id":"data-security","symbol_count":22,"top_symbols":["GuideStore","guide-store.js","resolveContainedPath()",".getGuideDir()",".updateGuide()",".getGuide()","reindexSteps()",".addManualStep()",".duplicateGuide()",".createGuide()",".deleteSmartStep()",".reorderSmartSteps()"],"search_index":"guide-store.js src/main/guide/guide-store.js data, security \u0026 seam guidestore guide-store.js resolvecontainedpath() .getguidedir() .updateguide() .getguide() reindexsteps() .addmanualstep() .duplicateguide() .createguide() .deletesmartstep() .reordersmartsteps() .resolveassetpath() .getassetsdir() .saveguide() .deleteguide() .listassetfiles() .listguides() .renameguide() .constructor() fs path","degree":9,"size":22.2,"x":-140,"y":-147,"color":{"background":"#F28E2B","border":"#F5B041","highlight":{"background":"#ffffff","border":"#F28E2B"},"hover":{"background":"#F5B041","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"guide-store.js (src/main/guide) — 22 symbols · 9 connections"},{"id":"src/main/guide/secret-store.js","label":"secret-store.js","dir":"src/main/guide","source_file":"src/main/guide/secret-store.js","file_type":"module","role":"guide","community":0,"community_name":"Guide Mode Modules","layer":"Data, Security \u0026 Seam","layer_id":"data-security","symbol_count":12,"top_symbols":["SecretStore","secret-store.js","._readMap()",".setKey()",".clearKey()",".getKey()",".isAvailable()","._writeMap()",".hasKey()",".constructor()","fs","path"],"search_index":"secret-store.js src/main/guide/secret-store.js data, security \u0026 seam secretstore secret-store.js ._readmap() .setkey() .clearkey() .getkey() .isavailable() ._writemap() .haskey() .constructor() fs path","degree":1,"size":19.9,"x":-140,"y":-49,"color":{"background":"#F28E2B","border":"#F5B041","highlight":{"background":"#ffffff","border":"#F28E2B"},"hover":{"background":"#F5B041","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"secret-store.js (src/main/guide) — 12 symbols · 1 connections"},{"id":"src/main/guide/entitlements.js","label":"entitlements.js","dir":"src/main/guide","source_file":"src/main/guide/entitlements.js","file_type":"module","role":"guide","community":0,"community_name":"Guide Mode Modules","layer":"Data, Security \u0026 Seam","layer_id":"data-security","symbol_count":3,"top_symbols":["canUseGuideMode()","limits()","entitlements.js"],"search_index":"entitlements.js src/main/guide/entitlements.js data, security \u0026 seam canuseguidemode() limits() entitlements.js","degree":2,"size":16.7,"x":-140,"y":49,"color":{"background":"#F28E2B","border":"#F5B041","highlight":{"background":"#ffffff","border":"#F28E2B"},"hover":{"background":"#F5B041","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"entitlements.js (src/main/guide) — 3 symbols · 2 connections"},{"id":"src/main/guide/transcription-provider.js","label":"transcription-provider.js","dir":"src/main/guide","source_file":"src/main/guide/transcription-provider.js","file_type":"module","role":"guide","community":0,"community_name":"Guide Mode Modules","layer":"Data, Security \u0026 Seam","layer_id":"data-security","symbol_count":7,"top_symbols":["NullTranscriptionProvider","TranscriptionProvider","transcription-provider.js",".constructor()",".transcribe()",".constructor()",".transcribe()"],"search_index":"transcription-provider.js src/main/guide/transcription-provider.js data, security \u0026 seam nulltranscriptionprovider transcriptionprovider transcription-provider.js .constructor() .transcribe() .constructor() .transcribe()","degree":1,"size":18.4,"x":-140,"y":147,"color":{"background":"#F28E2B","border":"#F5B041","highlight":{"background":"#ffffff","border":"#F28E2B"},"hover":{"background":"#F5B041","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"transcription-provider.js (src/main/guide) — 7 symbols · 1 connections"},{"id":"src/main/store.js","label":"store.js","dir":"src/main","source_file":"src/main/store.js","file_type":"module","role":"neighbor","community":1,"community_name":"1-Hop QuickCast Neighbors","layer":"Data, Security \u0026 Seam","layer_id":"data-security","symbol_count":41,"top_symbols":["LocalStore","store.js","writeJsonAtomic()","._saveJson()",".renameRecording()",".buildOutputBaseName()",".resolveRecordingOutputPath()",".constructor()",".deleteRecording()",".writeSidecarTxt()","formatDateFolderName()","getDefaultSettings()"],"search_index":"store.js src/main/store.js data, security \u0026 seam localstore store.js writejsonatomic() ._savejson() .renamerecording() .buildoutputbasename() .resolverecordingoutputpath() .constructor() .deleterecording() .writesidecartxt() formatdatefoldername() getdefaultsettings() migratelegacylibrary() default_hotkeys .deletecustompreset() .formatdatefoldername() .formattimestampforfilename() .getrecordingbyid() .resolverecordingsavedir() .sanitizecaseid() .updaterecording() retryfsop() migratelegacysettings() normalizevaliddate() .getallpresets() .gettempdir() .listlibrary() .savecustompreset() .uniquefilepath() .updatesettings() .upsertrecording() formatdurationhms() getdefaultsavefolder() ._loadjson() migratelegacylibraryitem() .getlegacyrecoverydir() .getsettings() builtin_presets fs path retryable_fs_codes","degree":3,"size":25.3,"x":-140,"y":245,"color":{"background":"#4E79A7","border":"#76B2F5","highlight":{"background":"#ffffff","border":"#4E79A7"},"hover":{"background":"#76B2F5","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"store.js (src/main) — 41 symbols · 3 connections"},{"id":"src/main/guide/smart-provider.js","label":"smart-provider.js","dir":"src/main/guide","source_file":"src/main/guide/smart-provider.js","file_type":"module","role":"guide","community":0,"community_name":"Guide Mode Modules","layer":"Smart Steps \u0026 Exports","layer_id":"smart-exports","symbol_count":4,"top_symbols":["SmartStepsProvider","smart-provider.js",".constructor()",".process()"],"search_index":"smart-provider.js src/main/guide/smart-provider.js smart steps \u0026 exports smartstepsprovider smart-provider.js .constructor() .process()","degree":2,"size":17.2,"x":140,"y":-343,"color":{"background":"#F28E2B","border":"#F5B041","highlight":{"background":"#ffffff","border":"#F28E2B"},"hover":{"background":"#F5B041","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"smart-provider.js (src/main/guide) — 4 symbols · 2 connections"},{"id":"src/main/guide/smart-schema.js","label":"smart-schema.js","dir":"src/main/guide","source_file":"src/main/guide/smart-schema.js","file_type":"module","role":"guide","community":0,"community_name":"Guide Mode Modules","layer":"Smart Steps \u0026 Exports","layer_id":"smart-exports","symbol_count":6,"top_symbols":["validateSmartResult()","smart-schema.js","applySmartResultToGuide()","extractJsonPayload()","computeSmartDiffPreview()","SMART_RESULT_JSON_SCHEMA"],"search_index":"smart-schema.js src/main/guide/smart-schema.js smart steps \u0026 exports validatesmartresult() smart-schema.js applysmartresulttoguide() extractjsonpayload() computesmartdiffpreview() smart_result_json_schema","degree":5,"size":18,"x":140,"y":-245,"color":{"background":"#F28E2B","border":"#F5B041","highlight":{"background":"#ffffff","border":"#F28E2B"},"hover":{"background":"#F5B041","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"smart-schema.js (src/main/guide) — 6 symbols · 5 connections"},{"id":"src/main/guide/route-local.js","label":"route-local.js","dir":"src/main/guide","source_file":"src/main/guide/route-local.js","file_type":"module","role":"guide","community":0,"community_name":"Guide Mode Modules","layer":"Smart Steps \u0026 Exports","layer_id":"smart-exports","symbol_count":13,"top_symbols":["route-local.js",".process()","LocalSmartStepsProvider","detectPasswordStep()","generateRawTitle()","loadStepImageSafe()","generateStepDescription()","contextChanged()","isQuickCastStep()",".constructor()","fs","path"],"search_index":"route-local.js src/main/guide/route-local.js smart steps \u0026 exports route-local.js .process() localsmartstepsprovider detectpasswordstep() generaterawtitle() loadstepimagesafe() generatestepdescription() contextchanged() isquickcaststep() .constructor() fs path quickcast_window_titles","degree":5,"size":20.2,"x":140,"y":-147,"color":{"background":"#F28E2B","border":"#F5B041","highlight":{"background":"#ffffff","border":"#F28E2B"},"hover":{"background":"#F5B041","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"route-local.js (src/main/guide) — 13 symbols · 5 connections"},{"id":"src/main/guide/route-prompt.js","label":"route-prompt.js","dir":"src/main/guide","source_file":"src/main/guide/route-prompt.js","file_type":"module","role":"guide","community":0,"community_name":"Guide Mode Modules","layer":"Smart Steps \u0026 Exports","layer_id":"smart-exports","symbol_count":7,"top_symbols":["route-prompt.js","previewPromptImport()","applyPromptImport()","exportPromptBundle()","buildPromptMarkdown()","fs","path"],"search_index":"route-prompt.js src/main/guide/route-prompt.js smart steps \u0026 exports route-prompt.js previewpromptimport() applypromptimport() exportpromptbundle() buildpromptmarkdown() fs path","degree":3,"size":18.4,"x":140,"y":-49,"color":{"background":"#F28E2B","border":"#F5B041","highlight":{"background":"#ffffff","border":"#F28E2B"},"hover":{"background":"#F5B041","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"route-prompt.js (src/main/guide) — 7 symbols · 3 connections"},{"id":"src/main/guide/route-api.js","label":"route-api.js","dir":"src/main/guide","source_file":"src/main/guide/route-api.js","file_type":"module","role":"guide","community":0,"community_name":"Guide Mode Modules","layer":"Smart Steps \u0026 Exports","layer_id":"smart-exports","symbol_count":12,"top_symbols":["route-api.js","testProviderKey()",".process()","ApiSmartStepsProvider","loadDownscaledImageBase64()","fetchWithTimeout()","buildStepPayload()","redactKeyFromMessage()",".constructor()","fs","path","SYSTEM_PROMPT"],"search_index":"route-api.js src/main/guide/route-api.js smart steps \u0026 exports route-api.js testproviderkey() .process() apismartstepsprovider loaddownscaledimagebase64() fetchwithtimeout() buildsteppayload() redactkeyfrommessage() .constructor() fs path system_prompt","degree":6,"size":19.9,"x":140,"y":49,"color":{"background":"#F28E2B","border":"#F5B041","highlight":{"background":"#ffffff","border":"#F28E2B"},"hover":{"background":"#F5B041","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"route-api.js (src/main/guide) — 12 symbols · 6 connections"},{"id":"src/main/guide/ai-providers.js","label":"ai-providers.js","dir":"src/main/guide","source_file":"src/main/guide/ai-providers.js","file_type":"module","role":"guide","community":0,"community_name":"Guide Mode Modules","layer":"Smart Steps \u0026 Exports","layer_id":"smart-exports","symbol_count":6,"top_symbols":["ai-providers.js","isTrustedProviderKeyUrl()","validateBaseUrl()","getProviderMeta()","PROVIDER_CATALOG","TRUSTED_KEY_PAGE_URLS"],"search_index":"ai-providers.js src/main/guide/ai-providers.js smart steps \u0026 exports ai-providers.js istrustedproviderkeyurl() validatebaseurl() getprovidermeta() provider_catalog trusted_key_page_urls","degree":2,"size":18,"x":140,"y":147,"color":{"background":"#F28E2B","border":"#F5B041","highlight":{"background":"#ffffff","border":"#F28E2B"},"hover":{"background":"#F5B041","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"ai-providers.js (src/main/guide) — 6 symbols · 2 connections"},{"id":"src/main/guide/exporters.js","label":"exporters.js","dir":"src/main/guide","source_file":"src/main/guide/exporters.js","file_type":"module","role":"guide","community":0,"community_name":"Guide Mode Modules","layer":"Smart Steps \u0026 Exports","layer_id":"smart-exports","symbol_count":15,"top_symbols":["exporters.js","exportGuideMarkdownZip()","buildGuideHtml()","buildSkillMarkdown()","buildSkillMetadataDefaults()","exportGuideHtml()","exportGuidePdf()","exportGuideSkillMd()","buildGuideExportBaseName()","getExportSteps()","readStepImageBase64()","escapeHtml()"],"search_index":"exporters.js src/main/guide/exporters.js smart steps \u0026 exports exporters.js exportguidemarkdownzip() buildguidehtml() buildskillmarkdown() buildskillmetadatadefaults() exportguidehtml() exportguidepdf() exportguideskillmd() buildguideexportbasename() getexportsteps() readstepimagebase64() escapehtml() escapeyamlstring() fs path","degree":4,"size":20.7,"x":140,"y":245,"color":{"background":"#F28E2B","border":"#F5B041","highlight":{"background":"#ffffff","border":"#F28E2B"},"hover":{"background":"#F5B041","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"exporters.js (src/main/guide) — 15 symbols · 4 connections"},{"id":"src/main/guide/zip-writer.js","label":"zip-writer.js","dir":"src/main/guide","source_file":"src/main/guide/zip-writer.js","file_type":"module","role":"guide","community":0,"community_name":"Guide Mode Modules","layer":"Smart Steps \u0026 Exports","layer_id":"smart-exports","symbol_count":4,"top_symbols":["createZipBuffer()","zip-writer.js","crc32()","CRC_TABLE"],"search_index":"zip-writer.js src/main/guide/zip-writer.js smart steps \u0026 exports createzipbuffer() zip-writer.js crc32() crc_table","degree":1,"size":17.2,"x":140,"y":343,"color":{"background":"#F28E2B","border":"#F5B041","highlight":{"background":"#ffffff","border":"#F28E2B"},"hover":{"background":"#F5B041","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"zip-writer.js (src/main/guide) — 4 symbols · 1 connections"},{"id":"src/main/main.js","label":"main.js","dir":"src/main","source_file":"src/main/main.js","file_type":"module","role":"neighbor","community":1,"community_name":"1-Hop QuickCast Neighbors","layer":"App Shell \u0026 Renderer","layer_id":"shell-renderer","symbol_count":55,"top_symbols":["main.js","setupIPC()","refreshCaptureOutline()","destroyAuxiliaryWindows()","sendRecordingCommand()","hideCaptureOutline()","broadcastAnnotatorState()","createMainWindow()","openRegionSelector()","startOutlineWindowTracking()","stopOutlineWindowTracking()","broadcastBubbleGeometry()"],"search_index":"main.js src/main/main.js app shell \u0026 renderer main.js setupipc() refreshcaptureoutline() destroyauxiliarywindows() sendrecordingcommand() hidecaptureoutline() broadcastannotatorstate() createmainwindow() openregionselector() startoutlinewindowtracking() stopoutlinewindowtracking() broadcastbubblegeometry() createorshowbubblewindow() getbubblepxsize() updatetraymenu() createorshowannotatorwindow() setannotatordrawmode() renderoutlinelayout() getbubbledefaultbounds() geteffectiveplatformadapter() stopguidesessionandnotify() registerglobalhotkeys() synctrayenabled() createorshowcontrolbar() hideannotatorwindow() showcountdownwindow() getmappeddisplays() ensureguidestores() checkallpermissions() hidecontrolbar() assertguideallowed() gettrayiconpath() ensureoutlinewindowfordisplay() cleanuprecoverablepaths() findrecoverablepaths() getthumbcachedir() hidebubblewindow() capturedisplayrgbafromelectron() buildappmenu() getguideoverlaybounds() renderhtmltopdfbuffer() annotatorstate {\n  app,\n  browserwindow,\n  ipcmain,\n  desktopcapturer,\n  systempreferences,\n  screen,\n  shell,\n  dialog,\n  clipboard,\n  globalshortcut,\n  menu,\n  tray,\n  nativeimage,\n  session,\n  safestorage\n} bubble_sizes captureoutlinewindows fs gotsingleinstancelock lifecycleguard os path { pathtofileurl } pendingoutlinepayloads recordingstate regionselectorwindows tempsessionmanager","degree":17,"size":27.2,"x":420,"y":-294,"color":{"background":"#4E79A7","border":"#76B2F5","highlight":{"background":"#ffffff","border":"#4E79A7"},"hover":{"background":"#76B2F5","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"main.js (src/main) — 55 symbols · 17 connections"},{"id":"src/main/backend-helpers.js","label":"backend-helpers.js","dir":"src/main","source_file":"src/main/backend-helpers.js","file_type":"module","role":"neighbor","community":1,"community_name":"1-Hop QuickCast Neighbors","layer":"App Shell \u0026 Renderer","layer_id":"shell-renderer","symbol_count":32,"top_symbols":["backend-helpers.js","TempSessionManager","syncLibraryFolder()","RecordingLifecycleGuard","registerHotkeysWithRegistry()","checkForUpdates()","importMp4Files()","listRecoverableSessions()","resolveTargetDisplay()","computeAnnotatorBounds()","computeControlBarBounds()",".initSession()"],"search_index":"backend-helpers.js src/main/backend-helpers.js app shell \u0026 renderer backend-helpers.js tempsessionmanager synclibraryfolder() recordinglifecycleguard registerhotkeyswithregistry() checkforupdates() importmp4files() listrecoverablesessions() resolvetargetdisplay() computeannotatorbounds() computecontrolbarbounds() .initsession() buildpermissionsreport() computecountdownbounds() .getstatus() .cantogglerecord() registermp4entry() .appendchunk() .finalizesession() writefileatomic() .setstatus() isnewerversion() readmetasafe() permission_settings_urls .abortsession() .closeall() .constructor() .canstartrecording() .constructor() fs hotkey_actions path","degree":2,"size":24,"x":420,"y":-196,"color":{"background":"#4E79A7","border":"#76B2F5","highlight":{"background":"#ffffff","border":"#4E79A7"},"hover":{"background":"#76B2F5","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"backend-helpers.js (src/main) — 32 symbols · 2 connections"},{"id":"src/preload/main-preload.js","label":"main-preload.js","dir":"src/preload","source_file":"src/preload/main-preload.js","file_type":"module","role":"neighbor","community":1,"community_name":"1-Hop QuickCast Neighbors","layer":"App Shell \u0026 Renderer","layer_id":"shell-renderer","symbol_count":2,"top_symbols":["main-preload.js","{ contextBridge, ipcRenderer }"],"search_index":"main-preload.js src/preload/main-preload.js app shell \u0026 renderer main-preload.js { contextbridge, ipcrenderer }","degree":4,"size":16.1,"x":420,"y":-98,"color":{"background":"#4E79A7","border":"#76B2F5","highlight":{"background":"#ffffff","border":"#4E79A7"},"hover":{"background":"#76B2F5","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"main-preload.js (src/preload) — 2 symbols · 4 connections"},{"id":"src/renderer/guide-editor.js","label":"guide-editor.js","dir":"src/renderer","source_file":"src/renderer/guide-editor.js","file_type":"module","role":"guide","community":0,"community_name":"Guide Mode Modules","layer":"App Shell \u0026 Renderer","layer_id":"shell-renderer","symbol_count":41,"top_symbols":["GuideModeController","._bindEvents()",".renderEditor()","._bindSmartAndExportButtons()","._el()","._getCurrentSteps()",".setListMode()","._bindBlurCanvas()","._bindSettingsEvents()","._onCaptureStopped()",".openGuide()",".refreshLibrary()"],"search_index":"guide-editor.js src/renderer/guide-editor.js app shell \u0026 renderer guidemodecontroller ._bindevents() .rendereditor() ._bindsmartandexportbuttons() ._el() ._getcurrentsteps() .setlistmode() ._bindblurcanvas() ._bindsettingsevents() ._oncapturestopped() .openguide() .refreshlibrary() .syncsettingsui() .confirmpromptimport() .renderlibrary() .runapiprocess() .togglecapture() .addmanualstep() ._bindelements() ._clearstepblurs() .confirmskillexport() .constructor() .deletesmartstep() ._finalizenarration() .init() ._movestep() .openskillmodal() .previewpromptimport() ._renderselectedsteppreview() .runlocalprocess() .showlibrary() .stopcapture() ._toggleblurdraw() ._drawblurdraft() .exportpromptbundle() ._oncapturestate() ._runexport() ._saveguidesettings() .startcapture() ._updatestepfield() guide-editor.js","degree":3,"size":25.3,"x":420,"y":0,"color":{"background":"#F28E2B","border":"#F5B041","highlight":{"background":"#ffffff","border":"#F28E2B"},"hover":{"background":"#F5B041","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"guide-editor.js (src/renderer) — 41 symbols · 3 connections"},{"id":"src/renderer/app.js","label":"app.js","dir":"src/renderer","source_file":"src/renderer/app.js","file_type":"module","role":"neighbor","community":1,"community_name":"1-Hop QuickCast Neighbors","layer":"App Shell \u0026 Renderer","layer_id":"shell-renderer","symbol_count":48,"top_symbols":["app.js","wireUIEvents()","handleStopRecording()","init()","refreshSources()","syncHomeControlsFromSettings()","startOrStopRecording()","renderLibrary()","renderPresets()","showToast()","checkRecovery()","openInEditor()"],"search_index":"app.js src/renderer/app.js app shell \u0026 renderer app.js wireuievents() handlestoprecording() init() refreshsources() synchomecontrolsfromsettings() startorstoprecording() renderlibrary() renderpresets() showtoast() checkrecovery() openineditor() opensettingsmodal() pickcaptureregion() restoreregionfordisplay() synccaptureoutlinepreview() escapehtml() getactivedisplay() persistregionfordisplay() refreshlibrary() renderpermissions() startmicmeter() populatemediadevices() showview() synchotkeylabels() syncregioncontrols() updatesummarytext() formatsize() getsavedregionfordisplay() refreshpermissions() updatefilenamepreview() handleimportpaths() formatduration() normalizeregionagainstdisplays() resetmodalscroll() stopmicmeter() syncwelcomebanner() updatesystemaudiohints() applycapabilitiesui() formataccelerator() runselftest() syncpermbuttons() tofileurl() formatbytesmb() renderupdatebanner() cancelhotkeycapture() keyeventtoaccelerator() probescreencaptureregistration()","degree":3,"size":26.3,"x":420,"y":98,"color":{"background":"#4E79A7","border":"#76B2F5","highlight":{"background":"#ffffff","border":"#4E79A7"},"hover":{"background":"#76B2F5","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"app.js (src/renderer) — 48 symbols · 3 connections"},{"id":"src/renderer/controlbar.js","label":"controlbar.js","dir":"src/renderer","source_file":"src/renderer/controlbar.js","file_type":"module","role":"neighbor","community":1,"community_name":"1-Hop QuickCast Neighbors","layer":"App Shell \u0026 Renderer","layer_id":"shell-renderer","symbol_count":12,"top_symbols":["controlbar.js","formatTime()","camBtn","clickCountLabel","dragHandle","drawBtn","markerBtn","micBtn","pauseBtn","recDot","stopBtn","timerLabel"],"search_index":"controlbar.js src/renderer/controlbar.js app shell \u0026 renderer controlbar.js formattime() cambtn clickcountlabel draghandle drawbtn markerbtn micbtn pausebtn recdot stopbtn timerlabel","degree":1,"size":19.9,"x":420,"y":196,"color":{"background":"#4E79A7","border":"#76B2F5","highlight":{"background":"#ffffff","border":"#4E79A7"},"hover":{"background":"#76B2F5","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"controlbar.js (src/renderer) — 12 symbols · 1 connections"},{"id":"src/renderer/index.html","label":"index.html","dir":"src/renderer","source_file":"src/renderer/index.html","file_type":"module","role":"neighbor","community":1,"community_name":"1-Hop QuickCast Neighbors","layer":"App Shell \u0026 Renderer","layer_id":"shell-renderer","symbol_count":12,"top_symbols":["QuickCast Main Application HTML (index.html)","Local-Only Content Security Policy (default-src 'self', connect-src 'none')","Home \u0026 Capture Workbench View (#homeView)","Bay C: Microphone, System Audio, Camera Bubble \u0026 Capture Aids","Bay A: Transport \u0026 Tally Aperture (Record Button, Hotkeys, Case ID, Filename Preview)","Bay B: Capture Source, Quality, FPS \u0026 Region Inputs","Main Window Scripts (recorder-engine.js, editor.js, app.js)","styles.css Stylesheet Reference","Video Editor View (#editorView: Stage, Blur, Crop, Timeline, Cuts, Auto-Trim, Chapters, Export)","App Header \u0026 Primary Navigation (Home \u0026 Library, Editor, Test my setup, Permissions, Settings)","Application Modals (Permissions, Welcome, 3s Self-Test, Crash Recovery, Settings)","Recording Presets Strip \u0026 Recent Recordings Archive (#presetsGrid, #libraryGrid)"],"search_index":"index.html src/renderer/index.html app shell \u0026 renderer quickcast main application html (index.html) local-only content security policy (default-src 'self', connect-src 'none') home \u0026 capture workbench view (#homeview) bay c: microphone, system audio, camera bubble \u0026 capture aids bay a: transport \u0026 tally aperture (record button, hotkeys, case id, filename preview) bay b: capture source, quality, fps \u0026 region inputs main window scripts (recorder-engine.js, editor.js, app.js) styles.css stylesheet reference video editor view (#editorview: stage, blur, crop, timeline, cuts, auto-trim, chapters, export) app header \u0026 primary navigation (home \u0026 library, editor, test my setup, permissions, settings) application modals (permissions, welcome, 3s self-test, crash recovery, settings) recording presets strip \u0026 recent recordings archive (#presetsgrid, #librarygrid)","degree":2,"size":19.9,"x":420,"y":294,"color":{"background":"#4E79A7","border":"#76B2F5","highlight":{"background":"#ffffff","border":"#4E79A7"},"hover":{"background":"#76B2F5","border":"#ffffff"}},"font":{"size":13,"color":"#ffffff","face":"-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"},"title":"index.html (src/renderer) — 12 symbols · 2 connections"}];
+const RAW_EDGES = [{"from":"src/main/guide/capture-session.js","to":"src/main/guide/image-ops.js","kind":"ast","dashes":false,"width":4.2,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (17 symbol links)","astCount":17,"relations":"calls, imports, imports_from"},{"from":"src/main/guide/capture-session.js","to":"src/main/guide/route-local.js","kind":"ast","dashes":false,"width":3.69,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (8 symbol links)","astCount":8,"relations":"calls, imports, imports_from"},{"from":"src/main/guide/capture-session.js","to":"src/shared/guide-types.js","kind":"ast","dashes":false,"width":2.7,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (3 symbol links)","astCount":3,"relations":"calls, imports, imports_from"},{"from":"src/main/guide/capture-session.js","to":"src/main/guide/smart-schema.js","kind":"ast","dashes":false,"width":3.2,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (5 symbol links)","astCount":5,"relations":"calls, imports, imports_from"},{"from":"src/main/guide/capture-session.js","to":"src/main/guide/guide-store.js","kind":"ast","dashes":false,"width":2.7,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (3 symbol links)","astCount":3,"relations":"calls, imports, imports_from"},{"from":"src/main/guide/exporters.js","to":"src/shared/guide-types.js","kind":"ast","dashes":false,"width":3.39,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (6 symbol links)","astCount":6,"relations":"calls, imports, imports_from"},{"from":"src/main/guide/exporters.js","to":"src/main/guide/guide-store.js","kind":"ast","dashes":false,"width":2.97,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (4 symbol links)","astCount":4,"relations":"calls, imports, imports_from"},{"from":"src/main/guide/exporters.js","to":"src/main/guide/zip-writer.js","kind":"ast","dashes":false,"width":2.7,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (3 symbol links)","astCount":3,"relations":"calls, imports, imports_from"},{"from":"src/main/guide/guide-store.js","to":"src/shared/guide-types.js","kind":"ast","dashes":false,"width":3.69,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (8 symbol links)","astCount":8,"relations":"calls, imports, imports_from"},{"from":"src/main/guide/guide-store.js","to":"src/main/store.js","kind":"ast","dashes":false,"width":3.39,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (6 symbol links)","astCount":6,"relations":"calls, imports, imports_from"},{"from":"src/main/guide/route-api.js","to":"src/main/guide/ai-providers.js","kind":"ast","dashes":false,"width":3.55,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (7 symbol links)","astCount":7,"relations":"calls, imports, imports_from"},{"from":"src/main/guide/route-api.js","to":"src/main/guide/smart-schema.js","kind":"ast","dashes":false,"width":3.2,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (5 symbol links)","astCount":5,"relations":"calls, imports, imports_from"},{"from":"src/main/guide/route-api.js","to":"src/main/guide/guide-store.js","kind":"ast","dashes":false,"width":2.7,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (3 symbol links)","astCount":3,"relations":"calls, imports, imports_from"},{"from":"src/main/guide/route-api.js","to":"src/main/guide/image-ops.js","kind":"ast","dashes":false,"width":3.55,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (7 symbol links)","astCount":7,"relations":"calls, imports, imports_from"},{"from":"src/main/guide/route-local.js","to":"src/main/guide/guide-store.js","kind":"ast","dashes":false,"width":2.7,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (3 symbol links)","astCount":3,"relations":"calls, imports, imports_from"},{"from":"src/main/guide/route-local.js","to":"src/main/guide/image-ops.js","kind":"ast","dashes":false,"width":3.2,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (5 symbol links)","astCount":5,"relations":"calls, imports, imports_from"},{"from":"src/main/guide/route-prompt.js","to":"src/main/guide/smart-schema.js","kind":"ast","dashes":false,"width":4.05,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (11 symbol links)","astCount":11,"relations":"calls, imports, imports_from"},{"from":"src/main/guide/route-prompt.js","to":"src/main/guide/guide-store.js","kind":"ast","dashes":false,"width":2.7,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (3 symbol links)","astCount":3,"relations":"calls, imports, imports_from"},{"from":"src/main/guide/smart-schema.js","to":"src/main/guide/guide-store.js","kind":"ast","dashes":false,"width":2.7,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (3 symbol links)","astCount":3,"relations":"calls, imports, imports_from"},{"from":"src/main/main.js","to":"src/main/backend-helpers.js","kind":"ast","dashes":false,"width":4.2,"color":{"color":"rgba(78, 121, 167, 0.50)","highlight":"#76B2F5","hover":"#76B2F5"},"title":"AST: calls, imports, imports_from (25 symbol links)","astCount":25,"relations":"calls, imports, imports_from"},{"from":"src/main/main.js","to":"src/main/platform/index.js","kind":"ast","dashes":false,"width":2.35,"color":{"color":"rgba(78, 121, 167, 0.50)","highlight":"#76B2F5","hover":"#76B2F5"},"title":"AST: calls, imports_from (2 symbol links)","astCount":2,"relations":"calls, imports_from"},{"from":"src/main/main.js","to":"src/main/guide/capture-source.js","kind":"ast","dashes":false,"width":2.7,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (3 symbol links)","astCount":3,"relations":"calls, imports, imports_from"},{"from":"src/main/main.js","to":"src/main/guide/capture-session.js","kind":"ast","dashes":false,"width":3.2,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (5 symbol links)","astCount":5,"relations":"calls, imports, imports_from"},{"from":"src/main/main.js","to":"src/main/guide/transcription-provider.js","kind":"ast","dashes":false,"width":2.7,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (3 symbol links)","astCount":3,"relations":"calls, imports, imports_from"},{"from":"src/main/main.js","to":"src/main/guide/route-local.js","kind":"ast","dashes":false,"width":2.97,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (4 symbol links)","astCount":4,"relations":"calls, imports, imports_from"},{"from":"src/main/main.js","to":"src/main/guide/smart-schema.js","kind":"ast","dashes":false,"width":3.2,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (5 symbol links)","astCount":5,"relations":"calls, imports, imports_from"},{"from":"src/main/main.js","to":"src/main/guide/exporters.js","kind":"ast","dashes":false,"width":4.2,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (13 symbol links)","astCount":13,"relations":"calls, imports, imports_from"},{"from":"src/main/main.js","to":"src/main/guide/route-prompt.js","kind":"ast","dashes":false,"width":3.55,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (7 symbol links)","astCount":7,"relations":"calls, imports, imports_from"},{"from":"src/main/main.js","to":"src/main/guide/route-api.js","kind":"ast","dashes":false,"width":3.39,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (6 symbol links)","astCount":6,"relations":"calls, imports, imports_from"},{"from":"src/main/main.js","to":"src/main/guide/ai-providers.js","kind":"ast","dashes":false,"width":2.97,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (4 symbol links)","astCount":4,"relations":"calls, imports, imports_from"},{"from":"src/main/main.js","to":"src/main/guide/entitlements.js","kind":"ast","dashes":false,"width":2.35,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports_from (2 symbol links)","astCount":2,"relations":"calls, imports_from"},{"from":"src/main/main.js","to":"src/main/guide/image-ops.js","kind":"ast","dashes":false,"width":2.7,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (3 symbol links)","astCount":3,"relations":"calls, imports, imports_from"},{"from":"src/main/main.js","to":"src/main/guide/guide-store.js","kind":"ast","dashes":false,"width":2.7,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (3 symbol links)","astCount":3,"relations":"calls, imports, imports_from"},{"from":"src/main/main.js","to":"src/main/guide/secret-store.js","kind":"ast","dashes":false,"width":2.7,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: calls, imports, imports_from (3 symbol links)","astCount":3,"relations":"calls, imports, imports_from"},{"from":"src/main/platform/darwin.js","to":"src/main/backend-helpers.js","kind":"ast","dashes":false,"width":2.97,"color":{"color":"rgba(78, 121, 167, 0.50)","highlight":"#76B2F5","hover":"#76B2F5"},"title":"AST: calls, imports, imports_from (4 symbol links)","astCount":4,"relations":"calls, imports, imports_from"},{"from":"src/main/guide/route-api.js","to":"src/main/guide/smart-provider.js","kind":"ast","dashes":false,"width":2.35,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: imports, imports_from (2 symbol links)","astCount":2,"relations":"imports, imports_from"},{"from":"src/main/guide/route-local.js","to":"src/main/guide/smart-provider.js","kind":"ast","dashes":false,"width":2.35,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: imports, imports_from (2 symbol links)","astCount":2,"relations":"imports, imports_from"},{"from":"src/main/main.js","to":"src/main/store.js","kind":"ast","dashes":false,"width":2.7,"color":{"color":"rgba(78, 121, 167, 0.50)","highlight":"#76B2F5","hover":"#76B2F5"},"title":"AST: imports, imports_from (3 symbol links)","astCount":3,"relations":"imports, imports_from"},{"from":"src/main/guide/capture-session.js","to":"src/main/guide/entitlements.js","kind":"ast","dashes":false,"width":1.85,"color":{"color":"rgba(242, 142, 43, 0.58)","highlight":"#F5B041","hover":"#F5B041"},"title":"AST: imports_from (1 symbol link)","astCount":1,"relations":"imports_from"},{"from":"src/main/platform/index.js","to":"src/main/platform/darwin.js","kind":"ast","dashes":false,"width":1.85,"color":{"color":"rgba(78, 121, 167, 0.50)","highlight":"#76B2F5","hover":"#76B2F5"},"title":"AST: imports_from (1 symbol link)","astCount":1,"relations":"imports_from"},{"from":"src/main/platform/index.js","to":"src/main/platform/win32.js","kind":"ast","dashes":false,"width":1.85,"color":{"color":"rgba(78, 121, 167, 0.50)","highlight":"#76B2F5","hover":"#76B2F5"},"title":"AST: imports_from (1 symbol link)","astCount":1,"relations":"imports_from"},{"from":"src/main/store.js","to":"src/main/platform/index.js","kind":"ast","dashes":false,"width":1.85,"color":{"color":"rgba(78, 121, 167, 0.50)","highlight":"#76B2F5","hover":"#76B2F5"},"title":"AST: imports_from (1 symbol link)","astCount":1,"relations":"imports_from"},{"from":"src/main/main.js","to":"src/preload/main-preload.js","kind":"runtime","dashes":[6,5],"width":1.4,"color":{"color":"rgba(138, 164, 196, 0.48)","highlight":"#76B2F5","hover":"#76B2F5"},"title":"Runtime / IPC: Electron IPC bridge","astCount":0,"relations":"Electron IPC bridge"},{"from":"src/preload/main-preload.js","to":"src/renderer/guide-editor.js","kind":"runtime","dashes":[6,5],"width":1.4,"color":{"color":"rgba(138, 164, 196, 0.48)","highlight":"#76B2F5","hover":"#76B2F5"},"title":"Runtime / IPC: window.quickcast IPC","astCount":0,"relations":"window.quickcast IPC"},{"from":"src/preload/main-preload.js","to":"src/renderer/app.js","kind":"runtime","dashes":[6,5],"width":1.4,"color":{"color":"rgba(138, 164, 196, 0.48)","highlight":"#76B2F5","hover":"#76B2F5"},"title":"Runtime / IPC: window.quickcast IPC","astCount":0,"relations":"window.quickcast IPC"},{"from":"src/preload/main-preload.js","to":"src/renderer/controlbar.js","kind":"runtime","dashes":[6,5],"width":1.4,"color":{"color":"rgba(138, 164, 196, 0.48)","highlight":"#76B2F5","hover":"#76B2F5"},"title":"Runtime / IPC: window.quickcast IPC","astCount":0,"relations":"window.quickcast IPC"},{"from":"src/renderer/index.html","to":"src/renderer/guide-editor.js","kind":"runtime","dashes":[6,5],"width":1.4,"color":{"color":"rgba(138, 164, 196, 0.48)","highlight":"#76B2F5","hover":"#76B2F5"},"title":"Runtime / IPC: loads script","astCount":0,"relations":"loads script"},{"from":"src/renderer/index.html","to":"src/renderer/app.js","kind":"runtime","dashes":[6,5],"width":1.4,"color":{"color":"rgba(138, 164, 196, 0.48)","highlight":"#76B2F5","hover":"#76B2F5"},"title":"Runtime / IPC: loads script","astCount":0,"relations":"loads script"},{"from":"src/renderer/app.js","to":"src/renderer/guide-editor.js","kind":"runtime","dashes":[6,5],"width":1.4,"color":{"color":"rgba(138, 164, 196, 0.48)","highlight":"#76B2F5","hover":"#76B2F5"},"title":"Runtime / IPC: mounts GuideModeController","astCount":0,"relations":"mounts GuideModeController"},{"from":"src/main/guide/capture-source.js","to":"src/main/platform/index.js","kind":"runtime","dashes":[6,5],"width":1.4,"color":{"color":"rgba(138, 164, 196, 0.48)","highlight":"#76B2F5","hover":"#76B2F5"},"title":"Runtime / IPC: click monitor \u0026 context","astCount":0,"relations":"click monitor \u0026 context"},{"from":"src/main/platform/darwin.js","to":"native/macos/quickcast-mac-helper.swift","kind":"runtime","dashes":[6,5],"width":1.4,"color":{"color":"rgba(138, 164, 196, 0.48)","highlight":"#76B2F5","hover":"#76B2F5"},"title":"Runtime / IPC: spawns native helper","astCount":0,"relations":"spawns native helper"}];
+const LEGEND = [{"cid":0,"label":"Guide Mode Modules","color":"#F28E2B","count":17},{"cid":1,"label":"1-Hop QuickCast Neighbors","color":"#4E79A7","count":11}];
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+const nodesDS = new vis.DataSet(RAW_NODES.map(n => ({
+  id: n.id,
+  label: n.label,
+  color: n.color,
+  size: n.size,
+  font: Object.assign({}, n.font),
+  title: n.title,
+  x: n.x,
+  y: n.y,
+  community: n.community,
+  community_name: n.community_name,
+  role: n.role,
+  layer: n.layer,
+  source_file: n.source_file,
+  file_type: n.file_type,
+  symbol_count: n.symbol_count,
+  top_symbols: n.top_symbols,
+  degree: n.degree,
+})));
+
+const edgesDS = new vis.DataSet(RAW_EDGES.map((e, i) => ({
+  id: i,
+  from: e.from,
+  to: e.to,
+  label: '',
+  title: e.title,
+  dashes: e.dashes,
+  width: e.width,
+  color: e.color,
+  kind: e.kind,
+  arrows: { to: { enabled: true, scaleFactor: 0.45 } },
+})));
+
+const container = document.getElementById('graph');
+const network = new vis.Network(container, { nodes: nodesDS, edges: edgesDS }, {
+  physics: {
+    enabled: true,
+    solver: 'forceAtlas2Based',
+    forceAtlas2Based: {
+      gravitationalConstant: -75,
+      centralGravity: 0.008,
+      springLength: 145,
+      springConstant: 0.05,
+      damping: 0.45,
+      avoidOverlap: 0.9,
+    },
+    stabilization: { iterations: 110, fit: true },
+  },
+  interaction: {
+    hover: true,
+    tooltipDelay: 120,
+    dragNodes: true,
+    dragView: true,
+    zoomView: true,
+    hideEdgesOnDrag: false,
+    navigationButtons: false,
+    keyboard: false,
+  },
+  nodes: { shape: 'dot', borderWidth: 2 },
+  edges: { smooth: { type: 'continuous', roundness: 0.18 }, selectionWidth: 2.5 },
+});
+
+function fitWithPadding(animate) {
+  network.fit({ animation: false });
+  const scale = network.getScale();
+  const pos = network.getViewPosition();
+  network.moveTo({
+    position: { x: pos.x, y: pos.y + 18 },
+    scale: scale * 0.92,
+    animation: animate ? { duration: 240, easingFunction: 'easeInOutQuad' } : false,
+  });
+}
+
+network.once('stabilizationIterationsDone', () => {
+  network.setOptions({ physics: { enabled: false } });
+  fitWithPadding(false);
+});
+
+// Zoom & fit toolbar buttons
+document.getElementById('zoom-in').addEventListener('click', () => {
+  const scale = network.getScale();
+  network.moveTo({ scale: Math.min(scale * 1.28, 4), animation: { duration: 180, easingFunction: 'easeInOutQuad' } });
+});
+document.getElementById('zoom-out').addEventListener('click', () => {
+  const scale = network.getScale();
+  network.moveTo({ scale: Math.max(scale / 1.28, 0.2), animation: { duration: 180, easingFunction: 'easeInOutQuad' } });
+});
+document.getElementById('zoom-fit').addEventListener('click', () => {
+  fitWithPadding(true);
+});
+
+// Theme toggle (Graphify pattern: Light / Dark / System persisted in localStorage)
+const THEME_KEY = 'graphify-theme';
+const themeMQ = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
+let themeLabelColor = '#ffffff';
+function themePref() {
+  let p = null;
+  try { p = localStorage.getItem(THEME_KEY); } catch (e) {}
+  return (p === 'light' || p === 'dark' || p === 'system') ? p : null;
+}
+function applyTheme(pref) {
+  const t = pref === 'light' ? 'light' : (pref === 'system' && themeMQ && themeMQ.matches) ? 'light' : 'dark';
+  const root = document.documentElement;
+  if (!root) return;
+  root.setAttribute('data-theme', t);
+  document.querySelectorAll('[data-theme-choice]').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.themeChoice === (pref || 'dark')));
+  });
+  const labelColor = getComputedStyle(root).getPropertyValue('--node-label').trim();
+  if (labelColor && labelColor !== themeLabelColor) {
+    themeLabelColor = labelColor;
+    nodesDS.update(nodesDS.get().map(n => ({ id: n.id, font: Object.assign({}, n.font, { color: labelColor }) })));
+  }
+}
+document.querySelectorAll('[data-theme-choice]').forEach(b => {
+  b.addEventListener('click', () => {
+    const pref = b.dataset.themeChoice;
+    try { localStorage.setItem(THEME_KEY, pref); } catch (e) {}
+    applyTheme(pref);
+  });
+});
+if (themeMQ) {
+  const onSchemeChange = () => { if (themePref() === 'system') applyTheme('system'); };
+  if (themeMQ.addEventListener) themeMQ.addEventListener('change', onSchemeChange);
+  else if (themeMQ.addListener) themeMQ.addListener(onSchemeChange);
+}
+applyTheme(themePref());
+
+function showInfo(nodeId) {
+  const n = nodesDS.get(nodeId);
+  if (!n) return;
+  const neighborIds = network.getConnectedNodes(nodeId);
+  const neighborItems = neighborIds.map(nid => {
+    const nb = nodesDS.get(nid);
+    const color = nb && nb.color && nb.color.background ? nb.color.background : '#555';
+    return '<span class="neighbor-link" style="border-left-color:' + esc(color) + '" data-nid="' + esc(nid) + '">' + esc(nb ? nb.label : nid) + '</span>';
+  }).join('');
+  const badgeClass = n.role === 'guide' ? 'guide' : 'neighbor';
+  const badgeText = n.role === 'guide' ? 'GUIDE' : 'NEIGHBOR';
+  let html = '<div class="field"><b>' + esc(n.label) + '</b><span class="role-badge ' + badgeClass + '">' + badgeText + '</span></div>';
+  html += '<div class="field">Group: ' + esc(n.community_name || '') + '</div>';
+  html += '<div class="field">Layer: ' + esc(n.layer || '') + '</div>';
+  html += '<div class="field">Source: <code>' + esc(n.source_file || '-') + '</code></div>';
+  html += '<div class="field">AST Symbols: ' + esc(n.symbol_count) + ' &middot; Connections: ' + esc(neighborIds.length) + '</div>';
+  if (Array.isArray(n.top_symbols) && n.top_symbols.length) {
+    html += '<div class="field" style="margin-top:6px;color:var(--text-2);font-size:11px">Key Symbols</div><div class="symbol-chips">' +
+      n.top_symbols.map(sym => '<span class="symbol-chip">' + esc(sym) + '</span>').join('') +
+      '</div>';
+  }
+  if (neighborIds.length) {
+    html += '<div class="field" style="margin-top:8px;color:var(--text-2);font-size:11px">Neighbors (' + neighborIds.length + ')</div><div id="neighbors-list">' + neighborItems + '</div>';
+  }
+  document.getElementById('info-content').innerHTML = html;
+}
+
+function focusNode(nodeId) {
+  const n = nodesDS.get(nodeId);
+  if (n && hiddenCommunities.has(n.community)) {
+    setCommunityVisible(n.community, true);
+  }
+  clearSearchDim();
+  network.focus(nodeId, { scale: 1.35, animation: { duration: 240, easingFunction: 'easeInOutQuad' } });
+  network.selectNodes([nodeId]);
+  showInfo(nodeId);
+}
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('.neighbor-link');
+  if (el && el.dataset.nid !== undefined) focusNode(el.dataset.nid);
+});
+
+let hoveredNodeId = null;
+network.on('hoverNode', params => {
+  hoveredNodeId = params.node;
+  container.style.cursor = 'pointer';
+});
+network.on('blurNode', () => {
+  hoveredNodeId = null;
+  container.style.cursor = 'default';
+});
+network.on('click', params => {
+  if (params.nodes.length > 0) {
+    showInfo(params.nodes[0]);
+  } else if (hoveredNodeId !== null) {
+    showInfo(hoveredNodeId);
+    network.selectNodes([hoveredNodeId]);
+  } else {
+    document.getElementById('info-content').innerHTML = '<span class="empty">Click a module node to inspect its source path, symbols, and connections.</span>';
+  }
+});
+
+// Search / filter box
+const searchInput = document.getElementById('search');
+const searchResults = document.getElementById('search-results');
+const searchClear = document.getElementById('search-clear');
+
+function clearSearchDim() {
+  nodesDS.update(RAW_NODES.map(n => ({ id: n.id, opacity: 1 })));
+}
+
+function applySearchFilter(query) {
+  const q = query.toLowerCase().trim();
+  searchResults.innerHTML = '';
+  searchClear.style.display = q ? 'inline-block' : 'none';
+  if (!q) {
+    searchResults.style.display = 'none';
+    clearSearchDim();
+    return [];
+  }
+  const matches = RAW_NODES.filter(n => n.search_index.includes(q));
+  const matchIds = new Set(matches.map(m => m.id));
+  nodesDS.update(RAW_NODES.map(n => ({ id: n.id, opacity: matchIds.has(n.id) ? 1 : 0.16 })));
+
+  if (!matches.length) {
+    searchResults.style.display = 'block';
+    const empty = document.createElement('div');
+    empty.className = 'search-item';
+    empty.style.color = 'var(--muted)';
+    empty.style.cursor = 'default';
+    empty.textContent = 'No matching modules';
+    searchResults.appendChild(empty);
+    return [];
+  }
+
+  searchResults.style.display = 'block';
+  matches.slice(0, 20).forEach(n => {
+    const el = document.createElement('div');
+    el.className = 'search-item';
+    el.setAttribute('role', 'option');
+    el.dataset.nodeId = n.id;
+    el.style.borderLeft = '3px solid ' + n.color.background;
+    el.style.paddingLeft = '8px';
+    el.innerHTML = esc(n.label) + '<small>' + esc(n.dir) + '</small>';
+    el.onclick = () => {
+      focusNode(n.id);
+      searchResults.style.display = 'none';
+    };
+    searchResults.appendChild(el);
+  });
+  return matches;
+}
+
+searchInput.addEventListener('input', () => {
+  applySearchFilter(searchInput.value);
+});
+searchInput.addEventListener('focus', () => {
+  if (searchInput.value.trim()) applySearchFilter(searchInput.value);
+});
+searchInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    const matches = applySearchFilter(searchInput.value);
+    if (matches.length > 0) {
+      focusNode(matches[0].id);
+      searchResults.style.display = 'none';
+    }
+  } else if (e.key === 'Escape') {
+    searchInput.value = '';
+    applySearchFilter('');
+  }
+});
+searchClear.addEventListener('click', () => {
+  searchInput.value = '';
+  applySearchFilter('');
+  searchInput.focus();
+});
+document.addEventListener('click', e => {
+  if (!searchResults.contains(e.target) && e.target !== searchInput) {
+    searchResults.style.display = 'none';
+  }
+});
+
+// Group / community visibility toggles
+const hiddenCommunities = new Set();
+const selectAllCb = document.getElementById('select-all-cb');
+
+function updateSelectAllState() {
+  const total = LEGEND.length;
+  const hidden = hiddenCommunities.size;
+  selectAllCb.checked = hidden === 0;
+  selectAllCb.indeterminate = hidden > 0 && hidden < total;
+}
+
+function setCommunityVisible(cid, visible) {
+  const item = document.querySelector('.legend-item[data-community="' + cid + '"]');
+  const cb = item ? item.querySelector('.legend-cb') : null;
+  if (visible) {
+    hiddenCommunities.delete(cid);
+    if (item) item.classList.remove('dimmed');
+  } else {
+    hiddenCommunities.add(cid);
+    if (item) item.classList.add('dimmed');
+  }
+  if (cb) cb.checked = visible;
+  nodesDS.update(
+    RAW_NODES.filter(n => n.community === cid).map(n => ({ id: n.id, hidden: !visible }))
+  );
+  updateSelectAllState();
+}
+
+function toggleAllCommunities(hide) {
+  document.querySelectorAll('.legend-item').forEach(item => {
+    hide ? item.classList.add('dimmed') : item.classList.remove('dimmed');
+  });
+  document.querySelectorAll('.legend-cb').forEach(cb => {
+    cb.checked = !hide;
+  });
+  LEGEND.forEach(c => {
+    if (hide) hiddenCommunities.add(c.cid); else hiddenCommunities.delete(c.cid);
+  });
+  nodesDS.update(RAW_NODES.map(n => ({ id: n.id, hidden: hide })));
+  updateSelectAllState();
+}
+
+const legendEl = document.getElementById('legend');
+LEGEND.forEach(c => {
+  const item = document.createElement('div');
+  item.className = 'legend-item';
+  item.dataset.community = String(c.cid);
+  const cb = document.createElement('input');
+  cb.type = 'checkbox';
+  cb.className = 'legend-cb';
+  cb.checked = true;
+  cb.addEventListener('change', e => {
+    e.stopPropagation();
+    setCommunityVisible(c.cid, cb.checked);
+  });
+  item.innerHTML = '<div class="legend-dot" style="background:' + esc(c.color) + '"></div>' +
+    '<span class="legend-label">' + esc(c.label) + '</span>' +
+    '<span class="legend-count">' + esc(c.count) + '</span>';
+  item.prepend(cb);
+  item.onclick = e => {
+    if (e.target === cb) return;
+    cb.checked = !cb.checked;
+    cb.dispatchEvent(new Event('change'));
+  };
+  legendEl.appendChild(item);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,2 @@
+# Exclude vendored third-party frontend bundles from QuickCast's code graph
+docs/assets/vendor/
