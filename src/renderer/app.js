@@ -923,15 +923,21 @@
         }
         const geom = typeof window !== 'undefined' ? window.QuickCastRegionGeometry : null;
         let regionInvalid = !state.selectedRegion;
+        let wasDisconnected = false;
         if (!regionInvalid && geom && Array.isArray(state.displays) && state.displays.length > 0) {
           const reconciled = geom.reconcileRegionAfterDisplayChange(state.selectedRegion, state.displays);
           if (reconciled.action === 'reset') {
             regionInvalid = true;
+            wasDisconnected = true;
             state.selectedRegion = null;
+            syncRegionControls();
+          } else if (reconciled.action === 'adjusted' && reconciled.region) {
+            state.selectedRegion = reconciled.region;
+            syncRegionControls();
           }
         }
         if (regionInvalid) {
-          if (state.selectedRegion === null) {
+          if (wasDisconnected) {
             showToast('Selected display disconnected — select a new region.');
           }
           const picked = await pickCaptureRegion(chosen.display_id);
@@ -1216,6 +1222,7 @@
     });
 
     modal.classList.remove('hidden');
+    syncCaptureOutlinePreview();
   }
 
   async function pickCaptureRegion(displayId) {
@@ -1614,28 +1621,33 @@
         document.getElementById('welcomeSavePath').textContent = state.settings.saveFolder;
         document.getElementById('welcomeModal').classList.remove('hidden');
       }
+      syncCaptureOutlinePreview();
     });
 
     document.getElementById('welcomeDoneBtn').addEventListener('click', async () => {
       state.settings = await api.markFirstRunComplete();
       document.getElementById('welcomeModal').classList.add('hidden');
+      syncCaptureOutlinePreview();
     });
 
     // Self-test modal
     document.getElementById('btnSelfTest').addEventListener('click', () => {
       editor.pause();
       document.getElementById('selfTestModal').classList.remove('hidden');
+      syncCaptureOutlinePreview();
     });
     document.getElementById('selfTestCloseBtn').addEventListener('click', () => {
       const vid = document.getElementById('selfTestVideo');
       vid.pause();
       vid.src = '';
       document.getElementById('selfTestModal').classList.add('hidden');
+      syncCaptureOutlinePreview();
     });
     document.getElementById('selfTestRunBtn').addEventListener('click', runSelfTest);
 
     document.getElementById('recoveryDismissBtn').addEventListener('click', () => {
       document.getElementById('recoveryModal').classList.add('hidden');
+      syncCaptureOutlinePreview();
     });
 
     // Settings modal

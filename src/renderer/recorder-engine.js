@@ -273,6 +273,7 @@
       await this.api.prepareRecordingUI({
         sourceId: this.sourceId,
         sourceType: this.captureMode,
+        displayId: anchorDisplayId || opts.displayId || '',
         region: this.region,
         fps: this.fps,
         status: 'countdown',
