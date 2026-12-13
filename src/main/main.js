@@ -1596,7 +1596,7 @@ function setupIPC() {
   ipcMain.handle('editor:detectSilences', (_, payload) => ffmpegService.detectSilences(payload));
 
   ipcMain.handle('editor:export', async (_, payload) => {
-    const { recordingId, inputPath, trimStart, trimEnd, cuts, blurs, crop, chapters, preset } = payload;
+    const { recordingId, inputPath, trimStart, trimEnd, cuts, keptIntervals, blurs, crop, chapters, preset } = payload;
     const dir = path.dirname(inputPath);
     const origBase = path.basename(inputPath, path.extname(inputPath));
     const suffix = preset === 'email' ? ' - edited (email)' : ' - edited';
@@ -1614,6 +1614,7 @@ function setupIPC() {
         trimStart,
         trimEnd,
         cuts,
+        keptIntervals,
         blurs,
         crop,
         chapters,
@@ -1681,7 +1682,7 @@ function setupIPC() {
   });
 
   ipcMain.handle('editor:exportGif', async (_, payload) => {
-    const { inputPath, trimStart, trimEnd, cuts, blurs, crop } = payload;
+    const { inputPath, trimStart, trimEnd, cuts, keptIntervals, blurs, crop } = payload;
     const dir = path.dirname(inputPath);
     const origBase = path.basename(inputPath, path.extname(inputPath));
     const outputPath = store.uniqueFilePath(dir, `${origBase} - clip`, '.gif');
@@ -1696,6 +1697,7 @@ function setupIPC() {
         trimStart,
         trimEnd,
         cuts,
+        keptIntervals,
         blurs,
         crop,
         signal: controller.signal,
