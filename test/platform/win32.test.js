@@ -219,4 +219,6 @@ test('win32: C# helper supports --dpi-aware=1, --click-context, and UIA password
   assert.equal(ctx.appName, 'msedge');
   assert.equal(ctx.isPasswordField, true);
   assert.deepEqual(ctx.fieldBounds, { x: 100, y: 200, width: 200, height: 30 });
+  assert.match(win32.CSHARP_HELPER_SOURCE, /WindowFromPoint\(new POINT \{ X = x, Y = y \}\)/);
+  assert.match(win32.CSHARP_HELPER_SOURCE, /GetAncestor\(target, GA_ROOT\)/);
 });

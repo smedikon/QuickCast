@@ -79,3 +79,10 @@ test('main-preload.js exposes Guide Mode IPC APIs', () => {
     assert.ok(preload.includes(fn), `main-preload.js must expose ${fn}`);
   }
 });
+
+test('main.js enforces video/guide re-entrancy, strips immutable fields on guide:update, and falls back to rawSteps in guide:updateStepBlur', () => {
+  const mainSrc = fs.readFileSync(path.join(ROOT, 'src', 'main', 'main.js'), 'utf8');
+  assert.match(mainSrc, /Stop the active Guide capture session before starting a video recording/);
+  assert.match(mainSrc, /delete safePatch\.rawSteps/);
+  assert.match(mainSrc, /Array\.isArray\(guide\.smartSteps\)[\s\S]*guide\.rawSteps/);
+});

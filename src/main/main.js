@@ -206,8 +206,13 @@ function sendRecordingCommand(action) {
       return true;
     }
   }
-  if (action === 'toggle-record' && !lifecycleGuard.canToggleRecord()) {
-    return false;
+  if (action === 'toggle-record') {
+    if (activeGuideSession && activeGuideSession.state !== 'idle') {
+      return false;
+    }
+    if (!lifecycleGuard.canToggleRecord()) {
+      return false;
+    }
   }
   if (action === 'toggle-draw') {
     if (recordingState.status === 'recording' || recordingState.status === 'paused') {
@@ -637,14 +642,20 @@ function createOrShowControlBar(targetDisplay = null, customWidth = null) {
     controlBarWindow.loadFile(path.join(__dirname, '..', 'renderer', 'controlbar.html'));
     controlBarWindow.once('ready-to-show', () => {
       if (controlBarWindow && !controlBarWindow.isDestroyed()) {
-        controlBarWindow.webContents.send('controlbar:state', recordingState);
+        const payload = (activeGuideSession && activeGuideSession.state !== 'idle')
+          ? activeGuideSession.getStatePayload()
+          : recordingState;
+        controlBarWindow.webContents.send('controlbar:state', payload);
         controlBarWindow.showInactive();
       }
     });
   } else {
     controlBarWindow.setBounds(bounds);
     platform.applyCaptureExclusion(controlBarWindow, true);
-    controlBarWindow.webContents.send('controlbar:state', recordingState);
+    const payload = (activeGuideSession && activeGuideSession.state !== 'idle')
+      ? activeGuideSession.getStatePayload()
+      : recordingState;
+    controlBarWindow.webContents.send('controlbar:state', payload);
     controlBarWindow.showInactive();
   }
 }
@@ -1738,6 +1749,9 @@ function setupIPC() {
   });
 
   ipcMain.handle('recording:prepareUI', async (_, opts = {}) => {
+    if (activeGuideSession && activeGuideSession.state !== 'idle') {
+      throw new Error('Stop the active Guide capture session before starting a video recording.');
+    }
     if (lifecycleGuard.getStatus() === 'finalizing') {
       throw new Error('Recording is currently finalizing.');
     }
@@ -2499,7 +2513,12 @@ function setupIPC() {
 
   ipcMain.handle('guide:update', (_, { guideId, patch }) => {
     assertGuideAllowed();
-    return ensureGuideStores().guideStore.updateGuide(guideId, patch);
+    const safePatch = patch && typeof patch === 'object' ? { ...patch } : {};
+    delete safePatch.rawSteps;
+    delete safePatch.id;
+    delete safePatch.schemaVersion;
+    delete safePatch.createdAt;
+    return ensureGuideStores().guideStore.updateGuide(guideId, safePatch);
   });
 
   ipcMain.handle('guide:rename', (_, { guideId, title }) => {
@@ -2563,6 +2582,14 @@ function setupIPC() {
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send('guide:captureState', payload);
         }
+      },
+      onWarning: (msg) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('guide:captureState', {
+            ...(activeGuideSession ? activeGuideSession.getStatePayload() : {}),
+            warning: msg
+          });
+        }
       }
     });
 
@@ -2589,6 +2616,9 @@ function setupIPC() {
 
   ipcMain.handle('guide:saveNarration', async (_, { guideId, uint8Array }) => {
     assertGuideAllowed();
+    if (!uint8Array || !uint8Array.length) {
+      throw new Error('No narration audio provided.');
+    }
     const gs = ensureGuideStores().guideStore;
     const rel = 'assets/narration.webm';
     const abs = gs.resolveAssetPath(guideId, rel);
@@ -2622,13 +2652,17 @@ function setupIPC() {
     const guide = gs.getGuide(guideId);
     if (!guide) throw new Error('Guide not found.');
     const guideDir = gs.getGuideDir(guideId);
-    const list = Array.isArray(guide.smartSteps) ? [...guide.smartSteps] : [];
+    const list = Array.isArray(guide.smartSteps)
+      ? [...guide.smartSteps]
+      : (guide.rawSteps || []).map((s) => ({ ...s, sourceStepId: s.id }));
     const idx = list.findIndex((s) => s.id === stepId);
     if (idx === -1) throw new Error('Step not found.');
+    const rawStep = (guide.rawSteps || []).find((r) => r.id === (list[idx].sourceStepId || list[idx].id));
+    const cleanRegions = Array.isArray(regions) ? regions : [];
     const updatedStep = rerenderStepImage(guideDir, {
       ...list[idx],
-      redactionRegions: Array.isArray(regions) ? regions : [],
-      redacted: Array.isArray(regions) && regions.length > 0
+      redactionRegions: cleanRegions,
+      redacted: Boolean((rawStep && rawStep.redacted) || cleanRegions.length > 0)
     });
     list[idx] = updatedStep;
     return gs.updateGuide(guideId, { smartSteps: list });
@@ -2966,6 +3000,10 @@ if (gotSingleInstanceLock) {
     isQuitting = true;
     globalShortcut.unregisterAll();
     if (activeGuideSession && activeGuideSession.state !== 'idle') {
+      if (activeGuideSession.timer) {
+        clearInterval(activeGuideSession.timer);
+        activeGuideSession.timer = null;
+      }
       try { activeGuideSession.captureSource.stop(); } catch {}
     }
     if (inputMonitor) {

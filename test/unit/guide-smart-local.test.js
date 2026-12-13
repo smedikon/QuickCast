@@ -104,6 +104,24 @@ test('applySmartResultToGuide preserves rawSteps and manual steps and records sm
   assert.equal(updated.smartSteps[1].id, 'manual-1');
   assert.equal(updated.smartSource.route, 'local');
   assert.deepEqual(updated.droppedStepIds, ['step-002']);
+
+  // Preserves user-applied blur regions on re-processing
+  const withBlur = {
+    ...updated,
+    smartSteps: [
+      { ...updated.smartSteps[0], redacted: true, redactionRegions: [{ id: 'b1', x: 0.1, y: 0.1, w: 0.2, h: 0.2 }] },
+      updated.smartSteps[1]
+    ]
+  };
+  const reprocessed = applySmartResultToGuide(withBlur, validated.data, { route: 'prompt', provider: 'prompt-bundle' });
+  assert.equal(reprocessed.smartSteps[0].redacted, true);
+  assert.equal(reprocessed.smartSteps[0].redactionRegions.length, 1);
+});
+
+test('detectPasswordStep flags password cues in windowTitle as well as elementLabel', () => {
+  const { detectPasswordStep } = require('../../src/main/guide/route-local');
+  assert.equal(detectPasswordStep({ elementLabel: null, windowTitle: 'Change Password — Portal' }), true);
+  assert.equal(detectPasswordStep({ elementLabel: 'Submit', windowTitle: 'Dashboard' }), false);
 });
 
 test('Route A heuristics: QuickCast drop, double-click collapse, 600ms/12px merge, duplicate screenshot drop, rawTitle, password flag, zero network', async () => {

@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { createZipBuffer } = require('./zip-writer');
 const { slugifyTitle, sanitizeFilenamePart } = require('../../shared/guide-types');
+const { resolveContainedPath } = require('./guide-store');
 
 function escapeHtml(str) {
   return String(str || '')
@@ -32,7 +33,7 @@ function buildGuideExportBaseName(guide) {
 function readStepImageBase64(guideDir, relPath) {
   if (!guideDir || !relPath) return null;
   try {
-    const abs = path.join(guideDir, relPath);
+    const abs = resolveContainedPath(guideDir, relPath);
     if (!fs.existsSync(abs)) return null;
     return fs.readFileSync(abs).toString('base64');
   } catch {
@@ -231,11 +232,15 @@ function exportGuideMarkdownZip(guide, guideDir, outputPath) {
       lines.push(step.description, '');
     }
     if (step.imagePath && guideDir) {
-      const abs = path.join(guideDir, step.imagePath);
-      if (fs.existsSync(abs)) {
-        const assetName = `assets/step-${String(num).padStart(2, '0')}.png`;
-        entries.push({ name: assetName, data: fs.readFileSync(abs) });
-        lines.push(`![Step ${num}: ${title}](${assetName})`, '');
+      try {
+        const abs = resolveContainedPath(guideDir, step.imagePath);
+        if (fs.existsSync(abs)) {
+          const assetName = `assets/step-${String(num).padStart(2, '0')}.png`;
+          entries.push({ name: assetName, data: fs.readFileSync(abs) });
+          lines.push(`![Step ${num}: ${title}](${assetName})`, '');
+        }
+      } catch {
+        // Ignore invalid asset paths safely
       }
     }
   });

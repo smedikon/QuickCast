@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const entitlements = require('../../src/main/guide/entitlements');
-const { GuideStore } = require('../../src/main/guide/guide-store');
+const { GuideStore, resolveContainedPath } = require('../../src/main/guide/guide-store');
 const { slugifyTitle, createGuideObject, createStepObject } = require('../../src/shared/guide-types');
 
 test('entitlements seam exposes canUseGuideMode() = true and unlimited limits()', () => {
@@ -114,4 +114,11 @@ test('GuideStore CRUD, search, duplicate, path traversal guard, and immutable ra
   } finally {
     fs.rmSync(userDataDir, { recursive: true, force: true });
   }
+});
+
+test('resolveContainedPath rejects traversal outside guideDir', () => {
+  const baseDir = path.join(os.tmpdir(), 'qc-contain-test');
+  assert.throws(() => resolveContainedPath(baseDir, '../secrets/keys.enc'), /traversal|escapes/i);
+  assert.throws(() => resolveContainedPath(baseDir, '/etc/passwd'), /traversal/i);
+  assert.equal(resolveContainedPath(baseDir, 'assets/step-01.png'), path.resolve(baseDir, 'assets/step-01.png'));
 });

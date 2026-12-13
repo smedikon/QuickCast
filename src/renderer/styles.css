@@ -1969,7 +1969,7 @@ input[type="password"]:focus-visible, textarea:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--space-2);
+  padding: 0;
 }
 
 .guide-step-img {

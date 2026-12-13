@@ -9,6 +9,19 @@ function reindexSteps(steps) {
   return (steps || []).map((s, idx) => ({ ...s, index: idx + 1 }));
 }
 
+function resolveContainedPath(baseDir, relPath) {
+  const raw = String(relPath || '').trim();
+  if (!raw || path.isAbsolute(raw) || raw.includes('..')) {
+    throw new Error('Invalid asset path: path traversal is not allowed.');
+  }
+  const root = path.resolve(baseDir);
+  const resolved = path.resolve(root, raw);
+  if (resolved !== root && !resolved.startsWith(root + path.sep)) {
+    throw new Error('Invalid asset path: escapes guide directory.');
+  }
+  return resolved;
+}
+
 /**
  * Local-first storage for Guides under <userData>/guides/<guideId>/.
  * Keeps rawSteps immutable and smartSteps independently editable.
@@ -33,16 +46,7 @@ class GuideStore {
   }
 
   resolveAssetPath(guideId, relPath) {
-    const raw = String(relPath || '').trim();
-    if (!raw || path.isAbsolute(raw) || raw.includes('..')) {
-      throw new Error('Invalid asset path: path traversal is not allowed.');
-    }
-    const guideDir = path.resolve(this.getGuideDir(guideId));
-    const resolved = path.resolve(guideDir, raw);
-    if (resolved !== guideDir && !resolved.startsWith(guideDir + path.sep)) {
-      throw new Error('Invalid asset path: escapes guide directory.');
-    }
-    return resolved;
+    return resolveContainedPath(this.getGuideDir(guideId), relPath);
   }
 
   createGuide(opts = {}) {
@@ -221,5 +225,6 @@ class GuideStore {
 
 module.exports = {
   GuideStore,
-  reindexSteps
+  reindexSteps,
+  resolveContainedPath
 };

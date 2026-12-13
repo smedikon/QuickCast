@@ -19,6 +19,7 @@ const {
 } = require('./image-ops');
 const { LocalSmartStepsProvider, generateRawTitle, detectPasswordStep } = require('./route-local');
 const { validateSmartResult, applySmartResultToGuide } = require('./smart-schema');
+const { resolveContainedPath } = require('./guide-store');
 const { createStepObject } = require('../../shared/guide-types');
 
 function isPointInRect(x, y, rect) {
@@ -67,8 +68,8 @@ function mapCropBlurToFull(blurBox, cropRect, displayBounds) {
 
 function rerenderStepImage(guideDir, step) {
   if (!guideDir || !step || !step.screenshotPath || !step.imagePath) return step;
-  const fullPath = path.join(guideDir, step.screenshotPath);
-  const cropPath = path.join(guideDir, step.imagePath);
+  const fullPath = resolveContainedPath(guideDir, step.screenshotPath);
+  const cropPath = resolveContainedPath(guideDir, step.imagePath);
   if (!fs.existsSync(fullPath)) return step;
 
   const fullImg = decodePngRgba(fs.readFileSync(fullPath));
@@ -301,7 +302,7 @@ class GuideCaptureSession {
         cropRect,
         appName: tempStep.appName,
         windowTitle: tempStep.windowTitle,
-        elementLabel: tempStep.elementLabel,
+        elementLabel: isPassword && tempStep.elementLabel ? '[REDACTED]' : tempStep.elementLabel,
         rawTitle,
         title: rawTitle,
         description: '',
@@ -322,38 +323,46 @@ class GuideCaptureSession {
   }
 
   async stop({ duplicateThreshold = 0.025 } = {}) {
+    if (this._stopPromise) return this._stopPromise;
     if (this.state === 'idle') return null;
-    if (this.state === 'capturing') {
-      this.elapsedMs += Date.now() - this.lastResumeAtMs;
-    }
-    this.state = 'stopping';
-    if (this.timer) {
-      clearInterval(this.timer);
-      this.timer = null;
-    }
-    this.captureSource.stop();
-    await this.queue;
-
-    let finalGuide = this.guide;
-    if (finalGuide && finalGuide.rawSteps.length > 0) {
-      const localProvider = new LocalSmartStepsProvider({ duplicateThreshold });
-      const guideDir = this.guideStore.getGuideDir(finalGuide.id);
-      const res = await localProvider.process(finalGuide, { guideDir, duplicateThreshold });
-      const validated = validateSmartResult(res, finalGuide.rawSteps);
-      if (validated.ok) {
-        finalGuide = applySmartResultToGuide(finalGuide, validated.data, {
-          route: 'local',
-          provider: 'local-heuristics',
-          processedAt: new Date().toISOString()
-        });
-        finalGuide = this.guideStore.saveGuide(finalGuide);
+    this._stopPromise = (async () => {
+      if (this.state === 'capturing') {
+        this.elapsedMs += Date.now() - this.lastResumeAtMs;
       }
-    }
+      this.state = 'stopping';
+      if (this.timer) {
+        clearInterval(this.timer);
+        this.timer = null;
+      }
+      this.captureSource.stop();
+      await this.queue;
 
-    this.state = 'idle';
-    this.guide = null;
-    this.onStateChange(this.getStatePayload());
-    return finalGuide;
+      let finalGuide = this.guide;
+      if (finalGuide && finalGuide.rawSteps.length > 0) {
+        const localProvider = new LocalSmartStepsProvider({ duplicateThreshold });
+        const guideDir = this.guideStore.getGuideDir(finalGuide.id);
+        const res = await localProvider.process(finalGuide, { guideDir, duplicateThreshold });
+        const validated = validateSmartResult(res, finalGuide.rawSteps);
+        if (validated.ok) {
+          finalGuide = applySmartResultToGuide(finalGuide, validated.data, {
+            route: 'local',
+            provider: 'local-heuristics',
+            processedAt: new Date().toISOString()
+          });
+          finalGuide = this.guideStore.saveGuide(finalGuide);
+        }
+      }
+
+      this.state = 'idle';
+      this.guide = null;
+      this.onStateChange(this.getStatePayload());
+      return finalGuide;
+    })();
+    try {
+      return await this._stopPromise;
+    } finally {
+      this._stopPromise = null;
+    }
   }
 }
 

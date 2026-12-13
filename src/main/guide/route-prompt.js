@@ -9,6 +9,7 @@ const {
   applySmartResultToGuide,
   computeSmartDiffPreview
 } = require('./smart-schema');
+const { resolveContainedPath } = require('./guide-store');
 
 function buildPromptMarkdown(guideTitle) {
   return [
@@ -40,11 +41,15 @@ function exportPromptBundle(guide, guideDir, outputDir) {
   const sanitizedSteps = rawSteps.map((s) => {
     let imageFile = null;
     if (s.imagePath && guideDir) {
-      const srcPath = path.join(guideDir, s.imagePath);
-      if (fs.existsSync(srcPath)) {
-        const fileName = path.basename(s.imagePath);
-        fs.copyFileSync(srcPath, path.join(imagesDir, fileName));
-        imageFile = `images/${fileName}`;
+      try {
+        const srcPath = resolveContainedPath(guideDir, s.imagePath);
+        if (fs.existsSync(srcPath)) {
+          const fileName = path.basename(s.imagePath);
+          fs.copyFileSync(srcPath, path.join(imagesDir, fileName));
+          imageFile = `images/${fileName}`;
+        }
+      } catch {
+        // Skip invalid asset path safely
       }
     }
     return {

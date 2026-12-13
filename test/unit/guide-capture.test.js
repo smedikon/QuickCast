@@ -112,6 +112,7 @@ test('GuideCaptureSession integration: self-click exclusion, pause/resume, passw
     assert.equal(finished.smartSteps.length, 2);
     assert.equal(finished.smartSource.route, 'local');
     assert.equal(finished.rawSteps[1].redacted, true);
+    assert.equal(finished.rawSteps[1].elementLabel, '[REDACTED]');
     assert.ok(finished.rawSteps[1].redactionRegions.length >= 1);
 
     // Verify files exist on disk and are valid PNGs
@@ -143,6 +144,12 @@ test('GuideCaptureSession integration: self-click exclusion, pause/resume, passw
     await exportGuidePdf(finished, guideDir, pdfPath, async () => Buffer.from('%PDF-1.4\n%%EOF'));
     assert.ok(fs.statSync(pdfPath).size > 0);
     assert.equal(fetchCalled, false);
+
+    // Concurrent stop() is idempotent
+    source.start(() => {});
+    session.start({ title: 'Idempotent' });
+    const [r1, r2] = await Promise.all([session.stop(), session.stop()]);
+    assert.equal(r1.id, r2.id);
   } finally {
     globalThis.fetch = origFetch;
     fs.rmSync(userDataDir, { recursive: true, force: true });

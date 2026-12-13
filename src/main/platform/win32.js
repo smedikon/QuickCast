@@ -73,6 +73,11 @@ namespace QuickCastInputHelper {
         static extern IntPtr WindowFromPoint(POINT Point);
 
         [DllImport("user32.dll")]
+        static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
+
+        const uint GA_ROOT = 2;
+
+        [DllImport("user32.dll")]
         static extern int GetWindowLong(IntPtr hWnd, int nIndex);
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -169,15 +174,20 @@ namespace QuickCastInputHelper {
 
         static void PrintClickContext(int x, int y) {
             EnablePerMonitorDpi();
-            IntPtr fg = GetForegroundWindow();
+            IntPtr target = WindowFromPoint(new POINT { X = x, Y = y });
+            if (target != IntPtr.Zero) {
+                IntPtr root = GetAncestor(target, GA_ROOT);
+                if (root != IntPtr.Zero) target = root;
+            }
+            if (target == IntPtr.Zero) target = GetForegroundWindow();
             uint pid = 0;
-            if (fg != IntPtr.Zero) GetWindowThreadProcessId(fg, out pid);
+            if (target != IntPtr.Zero) GetWindowThreadProcessId(target, out pid);
             string appName = "";
             if (pid > 0) {
                 try { appName = Process.GetProcessById((int)pid).ProcessName; } catch {}
             }
             StringBuilder winSb = new StringBuilder(512);
-            if (fg != IntPtr.Zero) GetWindowText(fg, winSb, winSb.Capacity);
+            if (target != IntPtr.Zero) GetWindowText(target, winSb, winSb.Capacity);
             string winTitle = winSb.ToString();
 
             string elementLabel = null;

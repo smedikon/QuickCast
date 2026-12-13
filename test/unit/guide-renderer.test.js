@@ -341,3 +341,45 @@ test('GuideModeController supports drag-to-reorder, manual step asset selector, 
   await selectEl.dispatchEvent('change');
   assert.equal(updatedPatch.smartSteps.find((s) => s.id === 'step-m1').imagePath, 'assets/step-002.png');
 });
+
+test('GuideModeController restores saved aiProvider/includeNarration in syncSettingsUI and toasts capture warnings', async () => {
+  const guideTypesCode = fs.readFileSync(path.join(ROOT, 'src', 'shared', 'guide-types.js'), 'utf8');
+  const guideEditorCode = fs.readFileSync(path.join(RENDERER_DIR, 'guide-editor.js'), 'utf8');
+  const { document, getEl } = createDomMock();
+
+  const toasts = [];
+  getEl('guideAiProviderSelect').value = 'gemini';
+  const api = {
+    guideList: async () => [],
+    guideGetProviderHelp: async () => ({
+      gemini: { defaultBaseUrl: 'https://gemini.example', defaultModel: 'gemini-2.5-flash', helpSteps: ['g'], billingNotice: 'b' },
+      anthropic: { defaultBaseUrl: 'https://api.anthropic.com/v1', defaultModel: 'claude-sonnet-4-20250514', helpSteps: ['a'], billingNotice: 'b' }
+    }),
+    guideGetApiKeyStatus: async () => ({ encryptionAvailable: true, hasKey: true }),
+    updateSettings: async (p) => p,
+    onGuideCaptureState: () => () => {},
+    onGuideCaptureStopped: () => () => {}
+  };
+
+  const sandbox = { window: {}, document, console, confirm: () => true, prompt: () => 'Renamed' };
+  vm.createContext(sandbox);
+  vm.runInContext(guideTypesCode, sandbox);
+  vm.runInContext(guideEditorCode, sandbox);
+
+  const ctrl = new sandbox.window.GuideModeController(api, (m) => toasts.push(m), {
+    aiProvider: 'anthropic',
+    aiBaseUrl: 'https://custom.anthropic.local/v1',
+    aiModel: 'claude-3-7-sonnet',
+    duplicateThreshold: 0.05,
+    includeNarration: true
+  });
+  await ctrl.init();
+
+  assert.equal(getEl('guideAiProviderSelect').value, 'anthropic');
+  assert.equal(getEl('guideAiBaseUrlInput').value, 'https://custom.anthropic.local/v1');
+  assert.equal(getEl('guideAiModelInput').value, 'claude-3-7-sonnet');
+  assert.equal(getEl('guideNarrationToggle').checked, true);
+
+  ctrl._onCaptureState({ status: 'recording', clickCount: 1, warning: 'Disk space low' });
+  assert.ok(toasts.includes('Disk space low'));
+});

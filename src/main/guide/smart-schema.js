@@ -125,12 +125,20 @@ function validateSmartResult(payload, rawSteps = []) {
 
 function applySmartResultToGuide(guide, validatedData, smartSource) {
   const rawById = new Map((guide.rawSteps || []).map((s) => [s.id, s]));
+  const existingSmartById = new Map(
+    (Array.isArray(guide.smartSteps) ? guide.smartSteps : []).map((s) => [s.sourceStepId || s.id, s])
+  );
   const existingManuals = Array.isArray(guide.smartSteps)
     ? guide.smartSteps.filter((s) => s.type === 'manual')
     : [];
 
   const nextSmart = validatedData.kept.map((item, idx) => {
     const raw = rawById.get(item.stepId);
+    const prevSmart = existingSmartById.get(raw.id);
+    const regions = (prevSmart && Array.isArray(prevSmart.redactionRegions) && prevSmart.redactionRegions.length > 0)
+      ? prevSmart.redactionRegions
+      : (raw.redactionRegions || []);
+    const redacted = Boolean(raw.redacted || (prevSmart && prevSmart.redacted) || regions.length > 0);
     return {
       ...raw,
       id: raw.id,
@@ -138,6 +146,8 @@ function applySmartResultToGuide(guide, validatedData, smartSource) {
       type: item.stepType || raw.type,
       title: item.title,
       description: item.description,
+      redacted,
+      redactionRegions: regions,
       sourceStepId: raw.id
     };
   });

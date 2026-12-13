@@ -316,6 +316,11 @@
           }
         });
       }
+      if (this.narrationToggle) {
+        this.narrationToggle.addEventListener('change', () => {
+          this._saveGuideSettings({ includeNarration: Boolean(this.narrationToggle.checked) });
+        });
+      }
     }
 
     async _saveGuideSettings(patch) {
@@ -342,12 +347,13 @@
       const helpStepsEl = this._el('guideAiHelpSteps');
       const keyStatusEl = this._el('guideAiKeyStatus');
 
-      const p = (provSel && provSel.value) || this.settings.aiProvider || 'gemini';
-      if (provSel && !provSel.value) provSel.value = p;
+      const p = this.settings.aiProvider || (provSel && provSel.value) || 'gemini';
+      if (provSel) provSel.value = p;
       const meta = this.providerCatalog[p];
-      if (baseInput && !baseInput.value) baseInput.value = this.settings.aiBaseUrl || (meta && meta.defaultBaseUrl) || '';
-      if (modelInput && !modelInput.value) modelInput.value = this.settings.aiModel || (meta && meta.defaultModel) || '';
+      if (baseInput) baseInput.value = this.settings.aiBaseUrl || (meta && meta.defaultBaseUrl) || '';
+      if (modelInput) modelInput.value = this.settings.aiModel || (meta && meta.defaultModel) || '';
       if (dupInput) dupInput.value = String(this.settings.duplicateThreshold || 0.025);
+      if (this.narrationToggle) this.narrationToggle.checked = Boolean(this.settings.includeNarration);
 
       if (p === 'openai-compatible') {
         if (helpLink) helpLink.classList.add('hidden');
@@ -502,6 +508,9 @@
         this.captureStatusEl.textContent = this.isCapturing
           ? `${st.status === 'paused' ? 'Paused' : 'Capturing'} · ${st.clickCount || 0} clicks`
           : 'Ready';
+      }
+      if (st.warning) {
+        this.showToast(st.warning);
       }
     }
 

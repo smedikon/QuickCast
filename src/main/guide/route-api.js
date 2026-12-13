@@ -6,6 +6,7 @@ const { SmartStepsProvider } = require('./smart-provider');
 const { getProviderMeta, validateBaseUrl } = require('./ai-providers');
 const { extractJsonPayload, validateSmartResult } = require('./smart-schema');
 const { decodePngRgba, encodePngRgba, downscaleRgbaMaxWidth } = require('./image-ops');
+const { resolveContainedPath } = require('./guide-store');
 
 const SYSTEM_PROMPT = [
   'You are distilling raw desktop click captures into a clear, accurate step-by-step tutorial.',
@@ -25,7 +26,7 @@ function redactKeyFromMessage(msg, apiKey) {
 function loadDownscaledImageBase64(step, guideDir) {
   if (!guideDir || !step.imagePath) return null;
   try {
-    const abs = path.join(guideDir, step.imagePath);
+    const abs = resolveContainedPath(guideDir, step.imagePath);
     if (!fs.existsSync(abs)) return null;
     const rawBuf = fs.readFileSync(abs);
     const decoded = decodePngRgba(rawBuf);

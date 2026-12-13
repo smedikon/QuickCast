@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { SmartStepsProvider } = require('./smart-provider');
 const { decodePngRgba, computeImageDiffRatio } = require('./image-ops');
+const { resolveContainedPath } = require('./guide-store');
 
 const QUICKCAST_WINDOW_TITLES = new Set([
   'quickcast',
@@ -29,7 +30,8 @@ function detectPasswordStep(step) {
   if (!step) return false;
   if (step.redacted) return true;
   const label = String(step.elementLabel || '');
-  return PASSWORD_CUE_RE.test(label);
+  const win = String(step.windowTitle || '');
+  return PASSWORD_CUE_RE.test(label) || PASSWORD_CUE_RE.test(win);
 }
 
 function generateRawTitle(step) {
@@ -80,7 +82,7 @@ function loadStepImageSafe(step, guideDir) {
   const rel = step.screenshotPath || step.imagePath;
   if (!rel) return null;
   try {
-    const abs = path.join(guideDir, rel);
+    const abs = resolveContainedPath(guideDir, rel);
     if (!fs.existsSync(abs)) return null;
     return decodePngRgba(fs.readFileSync(abs));
   } catch {

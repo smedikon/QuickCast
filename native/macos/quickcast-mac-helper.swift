@@ -259,7 +259,9 @@ case "click-context":
             var sizeRef: CFTypeRef?
             if AXUIElementCopyAttributeValue(el, kAXPositionAttribute as String as CFString, &posRef) == .success,
                AXUIElementCopyAttributeValue(el, kAXSizeAttribute as String as CFString, &sizeRef) == .success,
-               let pVal = posRef, let sVal = sizeRef {
+               let pVal = posRef, let sVal = sizeRef,
+               CFGetTypeID(pVal) == AXValueGetTypeID(),
+               CFGetTypeID(sVal) == AXValueGetTypeID() {
                 var pt = CGPoint.zero
                 var sz = CGSize.zero
                 if AXValueGetValue(pVal as! AXValue, .cgPoint, &pt),
