@@ -16,6 +16,7 @@ const ADAPTER_METHODS = [
   'openPermissionSettings',
   'getWindowInfo',
   'startInputMonitor',
+  'getClickContext',
   'applyCaptureExclusion',
   'checkSystemAudioSupport'
 ];

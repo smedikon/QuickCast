@@ -8,9 +8,14 @@ const { spawn, execFile, execFileSync } = require('child_process');
 
 const CSHARP_HELPER_SOURCE = `
 using System;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+#if HAS_UIA
+using System.Windows;
+using System.Windows.Automation;
+#endif
 
 namespace QuickCastInputHelper {
     class Program {
@@ -58,7 +63,26 @@ namespace QuickCastInputHelper {
         [DllImport("dwmapi.dll")]
         static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out RECT pvAttribute, int cbAttribute);
 
+        [DllImport("user32.dll")]
+        static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+        [DllImport("user32.dll")]
+        static extern IntPtr WindowFromPoint(POINT Point);
+
+        [DllImport("user32.dll")]
+        static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam, uint fuFlags, uint uTimeout, out IntPtr lpdwResult);
+
         const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+        const int GWL_STYLE = -16;
+        const int ES_PASSWORD = 0x0020;
+        const uint EM_GETPASSWORDCHAR = 0x00D2;
+        const uint SMTO_ABORTIFHUNG = 0x0002;
 
         static void EnablePerMonitorDpi() {
             try {
@@ -143,9 +167,78 @@ namespace QuickCastInputHelper {
             return (GetAsyncKeyState(vk) & 0x8000) != 0;
         }
 
+        static void PrintClickContext(int x, int y) {
+            EnablePerMonitorDpi();
+            IntPtr fg = GetForegroundWindow();
+            uint pid = 0;
+            if (fg != IntPtr.Zero) GetWindowThreadProcessId(fg, out pid);
+            string appName = "";
+            if (pid > 0) {
+                try { appName = Process.GetProcessById((int)pid).ProcessName; } catch {}
+            }
+            StringBuilder winSb = new StringBuilder(512);
+            if (fg != IntPtr.Zero) GetWindowText(fg, winSb, winSb.Capacity);
+            string winTitle = winSb.ToString();
+
+            string elementLabel = null;
+            bool isPassword = false;
+            string boundsJson = "null";
+
+#if HAS_UIA
+            try {
+                AutomationElement el = AutomationElement.FromPoint(new System.Windows.Point(x, y));
+                if (el != null) {
+                    try { isPassword = el.Current.IsPassword; } catch {}
+                    try {
+                        string nm = el.Current.Name;
+                        if (!string.IsNullOrWhiteSpace(nm)) elementLabel = nm.Trim();
+                    } catch {}
+                    try {
+                        System.Windows.Rect br = el.Current.BoundingRectangle;
+                        if (!br.IsEmpty && br.Width > 1 && br.Height > 1) {
+                            boundsJson = string.Format("{{\\"physX\\":{0},\\"physY\\":{1},\\"physWidth\\":{2},\\"physHeight\\":{3}}}",
+                                (int)Math.Round(br.Left), (int)Math.Round(br.Top), (int)Math.Round(br.Width), (int)Math.Round(br.Height));
+                        }
+                    } catch {}
+                }
+            } catch {}
+#endif
+
+            if (!isPassword) {
+                try {
+                    POINT pt = new POINT { X = x, Y = y };
+                    IntPtr hw = WindowFromPoint(pt);
+                    if (hw != IntPtr.Zero) {
+                        int style = GetWindowLong(hw, GWL_STYLE);
+                        if ((style & ES_PASSWORD) != 0) isPassword = true;
+                        if (!isPassword) {
+                            IntPtr res;
+                            if (SendMessageTimeout(hw, EM_GETPASSWORDCHAR, IntPtr.Zero, IntPtr.Zero, SMTO_ABORTIFHUNG, 150, out res) != IntPtr.Zero && res != IntPtr.Zero) {
+                                isPassword = true;
+                            }
+                        }
+                        if (boundsJson == "null") {
+                            RECT r;
+                            if (GetWindowRect(hw, out r) && (r.Right - r.Left) > 1 && (r.Bottom - r.Top) > 1) {
+                                boundsJson = string.Format("{{\\"physX\\":{0},\\"physY\\":{1},\\"physWidth\\":{2},\\"physHeight\\":{3}}}",
+                                    r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
+                            }
+                        }
+                    }
+                } catch {}
+            }
+
+            string lblJson = elementLabel == null ? "null" : ("\\"" + EscapeJson(elementLabel.Length > 120 ? elementLabel.Substring(0, 120) : elementLabel) + "\\"");
+            Console.WriteLine(string.Format(
+                "{{\\"appName\\":\\"{0}\\",\\"windowTitle\\":\\"{1}\\",\\"ownerPid\\":{2},\\"elementLabel\\":{3},\\"isPasswordField\\":{4},\\"fieldBounds\\":{5}}}",
+                EscapeJson(appName), EscapeJson(winTitle), pid, lblJson, isPassword ? "true" : "false", boundsJson
+            ));
+        }
+
         static void Main(string[] args) {
             bool trackClicks = true;
             bool trackKeys = false;
+            bool dpiAware = false;
             IntPtr targetHwnd = IntPtr.Zero;
             IntPtr windowInfoHwnd = IntPtr.Zero;
 
@@ -158,6 +251,14 @@ namespace QuickCastInputHelper {
                     PrintWindowInfo(windowInfoHwnd);
                     return;
                 }
+                if (args[i] == "--click-context" && i + 2 < args.Length) {
+                    int cx = 0, cy = 0;
+                    int.TryParse(args[i + 1], out cx);
+                    int.TryParse(args[i + 2], out cy);
+                    PrintClickContext(cx, cy);
+                    return;
+                }
+                if (args[i] == "--dpi-aware=1") dpiAware = true;
                 if (args[i] == "--clicks=0") trackClicks = false;
                 if (args[i] == "--keys=1") trackKeys = true;
                 if (args[i] == "--hwnd" && i + 1 < args.Length) {
@@ -167,6 +268,7 @@ namespace QuickCastInputHelper {
                     }
                 }
             }
+            if (dpiAware) EnablePerMonitorDpi();
 
             bool prevLeft = false;
             bool prevRight = false;
@@ -526,7 +628,16 @@ function ensureInputHelperCompiled(userDataDir) {
     fs.mkdirSync(binDir, { recursive: true });
     const srcPath = path.join(binDir, 'qc-input-helper.cs');
     fs.writeFileSync(srcPath, CSHARP_HELPER_SOURCE, 'utf8');
-    execFileSync(csc, ['/nologo', '/optimize+', `/out:${exePath}`, '/r:System.dll', srcPath], {
+    const cscArgs = ['/nologo', '/optimize+', `/out:${exePath}`, '/r:System.dll'];
+    const wpfDir = path.join(path.dirname(csc), 'WPF');
+    const uiaClient = path.join(wpfDir, 'UIAutomationClient.dll');
+    const uiaTypes = path.join(wpfDir, 'UIAutomationTypes.dll');
+    const winBase = path.join(wpfDir, 'WindowsBase.dll');
+    if (fs.existsSync(uiaClient) && fs.existsSync(uiaTypes) && fs.existsSync(winBase)) {
+      cscArgs.push('/d:HAS_UIA', `/r:${uiaClient}`, `/r:${uiaTypes}`, `/r:${winBase}`);
+    }
+    cscArgs.push(srcPath);
+    execFileSync(csc, cscArgs, {
       windowsHide: true,
       timeout: 15000
     });
@@ -571,6 +682,9 @@ function startInputMonitor(opts = {}, onEvent = null) {
     `--clicks=${clickHighlight ? '1' : '0'}`,
     `--keys=${keystrokeOverlay ? '1' : '0'}`
   ];
+  if (options.dpiAware) {
+    args.push('--dpi-aware=1');
+  }
   if (options.hwnd) {
     args.push('--hwnd', String(options.hwnd));
   }
@@ -633,6 +747,56 @@ function checkSystemAudioSupport() {
   };
 }
 
+function runClickContextHelperExec(x, y, userDataDir) {
+  return new Promise((resolve, reject) => {
+    const compiled = ensureInputHelperCompiled(userDataDir);
+    if (!compiled.ok) return reject(new Error(compiled.reason || 'helper unavailable'));
+    execFile(compiled.exePath, ['--click-context', String(Math.round(x)), String(Math.round(y))], { windowsHide: true, timeout: 350 }, (err, stdout) => {
+      if (err) return reject(err);
+      try {
+        resolve(JSON.parse(String(stdout || '').trim() || '{}'));
+      } catch {
+        reject(new Error('invalid helper JSON'));
+      }
+    });
+  });
+}
+
+async function getClickContext(x, y, ctx = {}) {
+  let physX = Math.round(Number(x) || 0);
+  let physY = Math.round(Number(y) || 0);
+  if (ctx.screen && typeof ctx.screen.dipToScreenPoint === 'function' && !ctx.alreadyPhysical) {
+    try {
+      const p = ctx.screen.dipToScreenPoint({ x: physX, y: physY });
+      physX = Math.round(p.x);
+      physY = Math.round(p.y);
+    } catch {
+      // keep raw
+    }
+  }
+  try {
+    const raw = typeof ctx.runClickContextHelper === 'function'
+      ? await ctx.runClickContextHelper(physX, physY)
+      : (process.platform === 'win32' && ctx.userDataDir ? await runClickContextHelperExec(physX, physY, ctx.userDataDir) : null);
+    if (!raw || typeof raw !== 'object') {
+      return { appName: '', windowTitle: '', ownerPid: null, elementLabel: null, isPasswordField: false, fieldBounds: null };
+    }
+    const fieldBounds = raw.fieldBounds && typeof raw.fieldBounds === 'object'
+      ? (Number.isFinite(raw.fieldBounds.physWidth) ? convertPhysicalRectToDip(raw.fieldBounds, ctx) : raw.fieldBounds)
+      : null;
+    return {
+      appName: String(raw.appName || ''),
+      windowTitle: String(raw.windowTitle || ''),
+      ownerPid: Number.isFinite(raw.ownerPid) ? raw.ownerPid : null,
+      elementLabel: raw.elementLabel ? String(raw.elementLabel) : null,
+      isPasswordField: Boolean(raw.isPasswordField),
+      fieldBounds
+    };
+  } catch {
+    return { appName: '', windowTitle: '', ownerPid: null, elementLabel: null, isPasswordField: false, fieldBounds: null };
+  }
+}
+
 module.exports = {
   CSHARP_HELPER_SOURCE,
   normalizeWin32InputEvent,
@@ -648,6 +812,7 @@ module.exports = {
   openPermissionSettings,
   getWindowInfo,
   startInputMonitor,
+  getClickContext,
   applyCaptureExclusion,
   checkSystemAudioSupport,
   convertPhysicalRectToDip
