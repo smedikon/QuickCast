@@ -40,10 +40,70 @@ namespace QuickCastInputHelper {
         [DllImport("user32.dll")]
         static extern bool IsWindow(IntPtr hWnd);
 
+        [DllImport("user32.dll")]
+        static extern bool IsIconic(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        static extern bool IsWindowVisible(IntPtr hWnd);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+
+        [DllImport("user32.dll")]
+        static extern bool SetProcessDPIAware();
+
+        [DllImport("user32.dll")]
+        static extern IntPtr SetProcessDpiAwarenessContext(IntPtr dpiContext);
+
         [DllImport("dwmapi.dll")]
         static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out RECT pvAttribute, int cbAttribute);
 
         const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+
+        static void EnablePerMonitorDpi() {
+            try {
+                // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = (IntPtr)(-4)
+                if (SetProcessDpiAwarenessContext(new IntPtr(-4)) == IntPtr.Zero) {
+                    SetProcessDPIAware();
+                }
+            } catch {
+                try { SetProcessDPIAware(); } catch {}
+            }
+        }
+
+        static string EscapeJson(string s) {
+            if (string.IsNullOrEmpty(s)) return "";
+            return s.Replace("\\\\", "\\\\\\\\").Replace("\\"", "\\\\\\"").Replace("\\r", " ").Replace("\\n", " ");
+        }
+
+        static void PrintWindowInfo(IntPtr hwnd) {
+            EnablePerMonitorDpi();
+            if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) {
+                Console.WriteLine("{\\"exists\\":false,\\"uncertain\\":false}");
+                return;
+            }
+            bool minimized = IsIconic(hwnd);
+            bool visible = IsWindowVisible(hwnd) && !minimized;
+            RECT r;
+            if (DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, out r, Marshal.SizeOf(typeof(RECT))) != 0) {
+                GetWindowRect(hwnd, out r);
+            }
+            int w = Math.Max(0, r.Right - r.Left);
+            int h = Math.Max(0, r.Bottom - r.Top);
+            StringBuilder sb = new StringBuilder(512);
+            GetWindowText(hwnd, sb, sb.Capacity);
+            string title = EscapeJson(sb.ToString());
+            Console.WriteLine(string.Format(
+                "{{\\"exists\\":true,\\"uncertain\\":false,\\"isMinimized\\":{0},\\"isOnScreen\\":{1},\\"physX\\":{2},\\"physY\\":{3},\\"physWidth\\":{4},\\"physHeight\\":{5},\\"title\\":\\"{6}\\"}}",
+                minimized ? "true" : "false",
+                visible ? "true" : "false",
+                r.Left,
+                r.Top,
+                w,
+                h,
+                title
+            ));
+        }
 
         static string GetKeyLabel(int vk) {
             if (vk >= 0x41 && vk <= 0x5A) return ((char)vk).ToString();
@@ -87,8 +147,17 @@ namespace QuickCastInputHelper {
             bool trackClicks = true;
             bool trackKeys = false;
             IntPtr targetHwnd = IntPtr.Zero;
+            IntPtr windowInfoHwnd = IntPtr.Zero;
 
             for (int i = 0; i < args.Length; i++) {
+                if (args[i] == "--window-info" && i + 1 < args.Length) {
+                    long val = 0;
+                    if (long.TryParse(args[i + 1], out val)) {
+                        windowInfoHwnd = new IntPtr(val);
+                    }
+                    PrintWindowInfo(windowInfoHwnd);
+                    return;
+                }
                 if (args[i] == "--clicks=0") trackClicks = false;
                 if (args[i] == "--keys=1") trackKeys = true;
                 if (args[i] == "--hwnd" && i + 1 < args.Length) {
@@ -316,12 +385,102 @@ function extractWindowHandle(val) {
   return /^\d+$/.test(raw) ? raw : '';
 }
 
+function convertPhysicalRectToDip(physRect, ctx = {}) {
+  if (!physRect || !Number.isFinite(Number(physRect.physWidth)) || !Number.isFinite(Number(physRect.physHeight))) {
+    return null;
+  }
+  const rect = {
+    x: Math.round(Number(physRect.physX) || 0),
+    y: Math.round(Number(physRect.physY) || 0),
+    width: Math.max(0, Math.round(Number(physRect.physWidth) || 0)),
+    height: Math.max(0, Math.round(Number(physRect.physHeight) || 0))
+  };
+  if (ctx.screen && typeof ctx.screen.screenToDipRect === 'function') {
+    try {
+      const dip = ctx.screen.screenToDipRect(null, rect);
+      if (dip && Number.isFinite(dip.width) && Number.isFinite(dip.height)) {
+        return {
+          x: Math.round(dip.x),
+          y: Math.round(dip.y),
+          width: Math.round(dip.width),
+          height: Math.round(dip.height)
+        };
+      }
+    } catch {
+      // fall back below
+    }
+  }
+  let sf = 1;
+  if (ctx.screen && typeof ctx.screen.getDisplayNearestPoint === 'function') {
+    try {
+      const d = ctx.screen.getDisplayNearestPoint({ x: rect.x, y: rect.y });
+      if (d && Number.isFinite(d.scaleFactor) && d.scaleFactor > 0) {
+        sf = d.scaleFactor;
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return {
+    x: Math.round(rect.x / sf),
+    y: Math.round(rect.y / sf),
+    width: Math.round(rect.width / sf),
+    height: Math.round(rect.height / sf)
+  };
+}
+
+function runWindowInfoHelperExec(hwndStr, userDataDir) {
+  return new Promise((resolve, reject) => {
+    const compiled = ensureInputHelperCompiled(userDataDir);
+    if (!compiled.ok) {
+      return reject(new Error(compiled.reason || 'helper unavailable'));
+    }
+    execFile(compiled.exePath, ['--window-info', String(hwndStr)], { windowsHide: true, timeout: 1500 }, (err, stdout) => {
+      if (err) return reject(err);
+      try {
+        resolve(JSON.parse(String(stdout || '').trim() || '{}'));
+      } catch {
+        reject(new Error('invalid helper JSON'));
+      }
+    });
+  });
+}
+
 async function getWindowInfo(sourceId, ctx = {}) {
   const rawId = sourceId === null || sourceId === undefined ? '' : String(sourceId).trim();
   const targetHandle = extractWindowHandle(sourceId);
   if (!rawId && !targetHandle) {
     return { exists: false, uncertain: true };
   }
+
+  const shouldUseHelper =
+    targetHandle &&
+    (typeof ctx.runWindowInfoHelper === 'function' || (process.platform === 'win32' && ctx.userDataDir));
+
+  if (shouldUseHelper) {
+    try {
+      const rawInfo = typeof ctx.runWindowInfoHelper === 'function'
+        ? await ctx.runWindowInfoHelper(targetHandle)
+        : await runWindowInfoHelperExec(targetHandle, ctx.userDataDir);
+      if (rawInfo && rawInfo.exists === false) {
+        return { exists: false, uncertain: Boolean(rawInfo.uncertain) };
+      }
+      if (rawInfo && rawInfo.exists === true) {
+        const dip = convertPhysicalRectToDip(rawInfo, ctx);
+        return {
+          exists: true,
+          uncertain: false,
+          isMinimized: Boolean(rawInfo.isMinimized),
+          isOnScreen: rawInfo.isOnScreen !== false && !rawInfo.isMinimized,
+          ...(dip || {}),
+          title: rawInfo.title || ''
+        };
+      }
+    } catch {
+      // Fall back to desktopCapturer below
+    }
+  }
+
   if (ctx.desktopCapturer && typeof ctx.desktopCapturer.getSources === 'function') {
     try {
       const sources = await ctx.desktopCapturer.getSources({
@@ -477,5 +636,6 @@ module.exports = {
   getWindowInfo,
   startInputMonitor,
   applyCaptureExclusion,
-  checkSystemAudioSupport
+  checkSystemAudioSupport,
+  convertPhysicalRectToDip
 };

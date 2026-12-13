@@ -137,3 +137,46 @@ test('win32: openPermissionSettings opens ms-settings privacy URLs for camera an
   assert.deepEqual(await win32.openPermissionSettings('camera', {}), { ok: true });
   assert.deepEqual(opened, ['ms-settings:privacy-webcam', 'ms-settings:privacy-microphone']);
 });
+
+test('win32: getWindowInfo converts DWM physical bounds to logical DIPs and surfaces minimized/destroyed states', async () => {
+  const info = await win32.getWindowInfo('window:4242:0', {
+    runWindowInfoHelper: async (hwnd) => {
+      assert.equal(hwnd, '4242');
+      return {
+        exists: true,
+        uncertain: false,
+        isMinimized: false,
+        isOnScreen: true,
+        physX: -2880,
+        physY: 150,
+        physWidth: 1500,
+        physHeight: 900,
+        title: 'Editor Window'
+      };
+    },
+    screen: {
+      screenToDipRect: (_, r) => ({
+        x: Math.round(r.x / 1.5),
+        y: Math.round(r.y / 1.5),
+        width: Math.round(r.width / 1.5),
+        height: Math.round(r.height / 1.5)
+      })
+    }
+  });
+  assert.deepEqual(info, {
+    exists: true,
+    uncertain: false,
+    isMinimized: false,
+    isOnScreen: true,
+    x: -1920,
+    y: 100,
+    width: 1000,
+    height: 600,
+    title: 'Editor Window'
+  });
+
+  const destroyed = await win32.getWindowInfo(4242, {
+    runWindowInfoHelper: async () => ({ exists: false, uncertain: false })
+  });
+  assert.deepEqual(destroyed, { exists: false, uncertain: false });
+});

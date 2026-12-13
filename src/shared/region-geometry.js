@@ -469,6 +469,162 @@
     return byDisplayId;
   }
 
+  function computeCaptureTargetBounds({ targetType = 'screen', region = null, display = null, windowBounds = null, displays = [] } = {}) {
+    const normList = normalizeDisplays(displays);
+    if (targetType === 'region') {
+      if (!region || !Number.isFinite(Number(region.width)) || !Number.isFinite(Number(region.height))) {
+        return null;
+      }
+      if (Number(region.width) < MIN_REGION_SIZE || Number(region.height) < MIN_REGION_SIZE) {
+        return null;
+      }
+      const normalized = normalizeRegion(region, normList);
+      return {
+        x: normalized.x,
+        y: normalized.y,
+        width: normalized.width,
+        height: normalized.height
+      };
+    }
+    if (targetType === 'window') {
+      if (!windowBounds || windowBounds.exists === false || windowBounds.isMinimized === true || windowBounds.isOnScreen === false) {
+        return null;
+      }
+      const w = Math.round(Number(windowBounds.width) || 0);
+      const h = Math.round(Number(windowBounds.height) || 0);
+      if (w < 2 || h < 2) return null;
+      return {
+        x: Math.round(Number(windowBounds.x) || 0),
+        y: Math.round(Number(windowBounds.y) || 0),
+        width: w,
+        height: h
+      };
+    }
+    const targetDisp = display
+      ? normalizeDisplay(display, 0)
+      : (normList.find((d) => d.isPrimary) || normList[0]);
+    return targetDisp ? { ...targetDisp.bounds } : null;
+  }
+
+  function computeOutlineLayout({
+    targetType = 'screen',
+    region = null,
+    display = null,
+    windowBounds = null,
+    displays = [],
+    strokeWidth = 3,
+    phase = 'preview',
+    label = ''
+  } = {}) {
+    const normList = normalizeDisplays(displays);
+    const targetBounds = computeCaptureTargetBounds({
+      targetType,
+      region,
+      display,
+      windowBounds,
+      displays: normList
+    });
+
+    if (!targetBounds) {
+      return {
+        visible: false,
+        targetType,
+        phase,
+        targetBounds: null,
+        strokeWidth,
+        slices: []
+      };
+    }
+
+    const s = Math.max(1, Math.round(Number(strokeWidth) || 3));
+
+    if (targetType === 'screen') {
+      const targetDisp = display
+        ? normalizeDisplay(display, 0)
+        : (normList.find((d) => d.bounds.x === targetBounds.x && d.bounds.y === targetBounds.y) || normList[0]);
+      const db = targetDisp.bounds;
+      const showPill = phase === 'preview' || phase === 'countdown';
+      const pillText = showPill ? (label || `${targetDisp.label} · ${db.width}×${db.height}`) : '';
+      return {
+        visible: true,
+        targetType,
+        phase,
+        targetBounds,
+        strokeWidth: s,
+        slices: [
+          {
+            displayId: targetDisp.id,
+            displayBounds: { ...db },
+            captureLocal: { x: 0, y: 0, width: db.width, height: db.height },
+            outlineBoxLocal: { x: 0, y: 0, width: db.width, height: db.height },
+            edges: { left: true, right: true, top: true, bottom: true },
+            corners: ['nw', 'ne', 'se', 'sw'],
+            placement: 'inset',
+            pillText
+          }
+        ]
+      };
+    }
+
+    const intersected = intersectRegionWithDisplays(targetBounds, normList);
+    const slices = intersected.map((sl) => {
+      const db = sl.displayBounds;
+      const localBox = computeLocalRegionBox(targetBounds, db);
+      const cap = localBox ? localBox.localRect : sl.displayLocalDip;
+      const edges = localBox ? localBox.edges : { left: true, right: true, top: true, bottom: true };
+
+      const left = edges.left ? Math.max(0, cap.x - s) : 0;
+      const top = edges.top ? Math.max(0, cap.y - s) : 0;
+      const right = edges.right ? Math.min(db.width, cap.x + cap.width + s) : db.width;
+      const bottom = edges.bottom ? Math.min(db.height, cap.y + cap.height + s) : db.height;
+
+      const corners = [];
+      if (edges.left && edges.top) corners.push('nw');
+      if (edges.right && edges.top) corners.push('ne');
+      if (edges.right && edges.bottom) corners.push('se');
+      if (edges.left && edges.bottom) corners.push('sw');
+
+      return {
+        displayId: sl.displayId,
+        displayBounds: { ...db },
+        captureLocal: cap,
+        outlineBoxLocal: {
+          x: left,
+          y: top,
+          width: Math.max(2, right - left),
+          height: Math.max(2, bottom - top)
+        },
+        edges,
+        corners,
+        placement: 'outset',
+        pillText: ''
+      };
+    });
+
+    return {
+      visible: slices.length > 0,
+      targetType,
+      phase,
+      targetBounds,
+      strokeWidth: s,
+      slices
+    };
+  }
+
+  function hasBoundsChanged(prev, next, thresholdDip = 1) {
+    if (!prev && !next) return false;
+    if (!prev || !next) return true;
+    if (Boolean(prev.isMinimized) !== Boolean(next.isMinimized)) return true;
+    if (Boolean(prev.isOnScreen) !== Boolean(next.isOnScreen)) return true;
+    const t = Number(thresholdDip) || 1;
+    return (
+      Math.abs((Number(prev.x) || 0) - (Number(next.x) || 0)) >= t ||
+      Math.abs((Number(prev.y) || 0) - (Number(next.y) || 0)) >= t ||
+      Math.abs((Number(prev.width) || 0) - (Number(next.width) || 0)) >= t ||
+      Math.abs((Number(prev.height) || 0) - (Number(next.height) || 0)) >= t
+    );
+  }
+
   return {
     MIN_REGION_SIZE,
     MIN_SLICE_CROP,
@@ -485,6 +641,9 @@
     resizeVirtualRegionByHandle,
     applyAspectPresetInVirtualDesktop,
     reconcileRegionAfterDisplayChange,
-    matchDisplaySources
+    matchDisplaySources,
+    computeCaptureTargetBounds,
+    computeOutlineLayout,
+    hasBoundsChanged
   };
 });
