@@ -19,10 +19,10 @@ function makePngBuffer() {
 
 test('ai-providers catalog includes canonical key URLs, steps, billing notice, and URL allowlist', () => {
   assert.equal(PROVIDER_CATALOG.gemini.keyPageUrl, 'https://aistudio.google.com/apikey');
-  assert.equal(PROVIDER_CATALOG.anthropic.keyPageUrl, 'https://console.anthropic.com/settings/keys');
+  assert.equal(PROVIDER_CATALOG.anthropic.keyPageUrl, 'https://platform.claude.com/keys/api-keys');
   assert.equal(PROVIDER_CATALOG.openai.keyPageUrl, 'https://platform.openai.com/api-keys');
   assert.equal(PROVIDER_CATALOG.openrouter.keyPageUrl, 'https://openrouter.ai/keys');
-  assert.equal(PROVIDER_CATALOG.perplexity.keyPageUrl, 'https://www.perplexity.ai/settings/api');
+  assert.equal(PROVIDER_CATALOG.perplexity.keyPageUrl, 'https://console.perplexity.ai/');
 
   for (const [id, entry] of Object.entries(PROVIDER_CATALOG)) {
     assert.ok(Array.isArray(entry.helpSteps) && entry.helpSteps.length >= 2, `${id} missing helpSteps`);

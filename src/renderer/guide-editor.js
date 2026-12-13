@@ -398,6 +398,7 @@
         const stepsCount = Array.isArray(g.smartSteps) ? g.smartSteps.length : (g.rawSteps || []).length;
         const rawCount = (g.rawSteps || []).length;
         const appStr = g.sourceApp ? ` · ${g.sourceApp}` : '';
+        const dateStr = g.updatedAt ? ` · ${String(g.updatedAt).slice(0, 10)}` : '';
         row.innerHTML = `
           <div>
             <div class="guide-library-title"></div>
@@ -411,7 +412,7 @@
           </div>
         `;
         row.querySelector('.guide-library-title').textContent = g.title || 'Untitled Guide';
-        row.querySelector('.helper-text').textContent = `${stepsCount} steps (${rawCount} raw clicks)${appStr}`;
+        row.querySelector('.helper-text').textContent = `${stepsCount} steps (${rawCount} raw clicks)${appStr}${dateStr}`;
         row.querySelector('.btn-open').addEventListener('click', () => this.openGuide(g.id));
         row.querySelector('.btn-rename').addEventListener('click', async () => {
           const next = global.prompt ? global.prompt('Rename guide:', g.title) : null;
@@ -574,13 +575,13 @@
 
       if (this.statusBadgeEl) {
         if (!g.smartSource) {
-          this.statusBadgeEl.textContent = 'Not processed yet';
+          this.statusBadgeEl.textContent = 'Not processed';
         } else if (g.smartSource.route === 'local') {
-          this.statusBadgeEl.textContent = 'Basic steps (local)';
+          this.statusBadgeEl.textContent = 'Local heuristics';
         } else if (g.smartSource.route === 'prompt') {
-          this.statusBadgeEl.textContent = 'Smart steps (Prompt bundle)';
+          this.statusBadgeEl.textContent = 'Prompt bundle';
         } else {
-          this.statusBadgeEl.textContent = `Smart steps (API · ${g.smartSource.provider || 'AI'})`;
+          this.statusBadgeEl.textContent = `API · ${g.smartSource.provider || 'AI'}`;
         }
       }
 
@@ -648,8 +649,9 @@
                 </div>
                 <div class="row-inline step-actions"></div>
               </div>
-              <input class="step-title-input" type="text" placeholder="Step title">
-              <textarea class="step-desc-input" rows="2" placeholder="Step description"></textarea>
+              ${isReadOnly
+                ? '<div class="guide-raw-title"></div><div class="helper-text mono-readout raw-meta-sub">Read-only raw click</div>'
+                : '<input class="step-title-input" type="text" placeholder="Step title"><textarea class="step-desc-input" rows="2" placeholder="Step description"></textarea>'}
             </div>
           `;
           card.addEventListener('click', (e) => {
@@ -659,17 +661,28 @@
           });
 
           const appEl = card.querySelector('.step-app');
-          appEl.textContent = [step.appName, step.redacted ? 'Redacted' : ''].filter(Boolean).join(' · ');
+          const tsLabel = isReadOnly && typeof step.timestampMs === 'number'
+            ? `${(step.timestampMs / 1000).toFixed(1)}s`
+            : '';
+          appEl.textContent = [
+            step.appName,
+            tsLabel,
+            isReadOnly && step.elementLabel ? step.elementLabel : '',
+            step.redacted ? 'Redacted' : ''
+          ].filter(Boolean).join(' · ');
 
-          const titleEl = card.querySelector('.step-title-input');
-          titleEl.value = step.title || step.rawTitle || '';
-          titleEl.disabled = isReadOnly;
-          titleEl.addEventListener('change', () => this._updateStepField(step.id, 'title', titleEl.value));
+          if (isReadOnly) {
+            const rawTitleEl = card.querySelector('.guide-raw-title');
+            if (rawTitleEl) rawTitleEl.textContent = step.title || step.rawTitle || '';
+          } else {
+            const titleEl = card.querySelector('.step-title-input');
+            titleEl.value = step.title || step.rawTitle || '';
+            titleEl.addEventListener('change', () => this._updateStepField(step.id, 'title', titleEl.value));
 
-          const descEl = card.querySelector('.step-desc-input');
-          descEl.value = step.description || '';
-          descEl.disabled = isReadOnly;
-          descEl.addEventListener('change', () => this._updateStepField(step.id, 'description', descEl.value));
+            const descEl = card.querySelector('.step-desc-input');
+            descEl.value = step.description || '';
+            descEl.addEventListener('change', () => this._updateStepField(step.id, 'description', descEl.value));
+          }
 
           const actionsEl = card.querySelector('.step-actions');
           if (!isReadOnly && actionsEl) {

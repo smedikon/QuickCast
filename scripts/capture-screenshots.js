@@ -462,6 +462,203 @@ function runScreenshotCapture({
       const editorShot = await mainWindow.webContents.capturePage();
       fs.writeFileSync(path.join(outDir, 'editor-view.png'), editorShot.toPNG());
 
+      // 8. Capture Guide Mode (Smart Capture) UI screenshots (100% synthetic data)
+      createOrShowControlBar();
+      const guideBarWin = getControlBarWindow();
+      if (guideBarWin && !guideBarWin.isDestroyed()) {
+        const b = guideBarWin.getBounds();
+        guideBarWin.setBounds({ x: b.x, y: b.y, width: 360, height: 54 });
+        guideBarWin.webContents.send('controlbar:state', {
+          mode: 'guide',
+          status: 'recording',
+          elapsedSec: 28,
+          clickCount: 14
+        });
+        await guideBarWin.webContents.executeJavaScript('document.activeElement && document.activeElement.blur();');
+        await new Promise((r) => setTimeout(r, 400));
+        const pillShot = await guideBarWin.webContents.capturePage();
+        fs.writeFileSync(path.join(outDir, 'guide-pill.png'), pillShot.toPNG());
+      }
+      hideControlBar();
+
+      await mainWindow.webContents.executeJavaScript(`
+        (() => {
+          document.querySelectorAll('.modal-backdrop').forEach(el => el.classList.add('hidden'));
+          const navGuides = document.getElementById('navGuidesBtn');
+          if (navGuides) navGuides.click();
+        })();
+      `);
+      await new Promise((r) => setTimeout(r, 350));
+      await mainWindow.webContents.executeJavaScript(`
+        (() => {
+          const libPane = document.getElementById('guidesLibraryPane');
+          const edPane = document.getElementById('guideEditorPane');
+          if (libPane) libPane.classList.remove('hidden');
+          if (edPane) edPane.classList.add('hidden');
+          const empty = document.getElementById('guidesEmpty');
+          if (empty) empty.classList.add('hidden');
+          const list = document.getElementById('guidesList');
+          if (list) {
+            list.innerHTML = [
+              { title: 'Configure SSO SAML Provider in Okta', meta: '10 steps (35 raw clicks) · Google Chrome · 2026-12-12' },
+              { title: 'Reset MFA Token for Staging Admin', meta: '6 steps (14 raw clicks) · System Settings · 2026-12-12' }
+            ].map((g) => (
+              '<div class="guide-library-row">' +
+                '<div>' +
+                  '<div class="guide-library-title">' + g.title + '</div>' +
+                  '<div class="helper-text mono-readout">' + g.meta + '</div>' +
+                '</div>' +
+                '<div class="row-inline">' +
+                  '<button class="btn-sm btn-primary" type="button">Open</button>' +
+                  '<button class="btn-sm" type="button">Rename</button>' +
+                  '<button class="btn-sm" type="button">Duplicate</button>' +
+                  '<button class="btn-sm btn-danger-outline" type="button">Delete</button>' +
+                '</div>' +
+              '</div>'
+            )).join('');
+          }
+        })();
+      `);
+      await new Promise((r) => setTimeout(r, 300));
+      fs.writeFileSync(path.join(outDir, 'guide-library.png'), (await mainWindow.webContents.capturePage()).toPNG());
+
+      await mainWindow.webContents.executeJavaScript(`
+        (() => {
+          const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+          const libPane = document.getElementById('guidesLibraryPane');
+          const edPane = document.getElementById('guideEditorPane');
+          if (libPane) libPane.classList.add('hidden');
+          if (edPane) edPane.classList.remove('hidden');
+          ['guideAddManualBtn', 'guideToggleBlurBtn', 'guideClearBlurBtn'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.classList.remove('hidden');
+          });
+
+          document.getElementById('guideTitleInput').value = 'Configure SSO SAML Provider in Okta';
+          document.getElementById('guideCaseIdInput').value = 'INC-4821';
+          document.getElementById('guideSummaryInput').value = 'Distilled 35 raw clicks in Google Chrome into 10 verified setup steps.';
+          const badge = document.getElementById('guideSmartStatusBadge');
+          if (badge) badge.textContent = 'API · gemini';
+
+          document.querySelectorAll('#guideListModeSeg button').forEach((b) => {
+            if (b.dataset.listMode === 'smart') { b.classList.add('active'); b.textContent = 'Smart Steps (10)'; }
+            else { b.classList.remove('active'); b.textContent = 'All Clicks (35)'; }
+          });
+
+          const makeStepThumb = (heading, highlightLabel, ringX, ringY, isRedacted) => {
+            const c = document.createElement('canvas');
+            c.width = 960; c.height = 640;
+            const g = c.getContext('2d');
+            g.fillStyle = '#0F1115'; g.fillRect(0, 0, 960, 640);
+            g.fillStyle = '#171A20'; g.fillRect(40, 36, 880, 568);
+            g.strokeStyle = '#2D3139'; g.lineWidth = 2; g.strokeRect(40, 36, 880, 568);
+            g.fillStyle = '#1E222A'; g.fillRect(40, 36, 880, 46);
+            g.fillStyle = '#EFF1F5'; g.font = '600 16px -apple-system, sans-serif';
+            g.fillText(heading, 68, 65);
+            g.fillStyle = '#969CA8'; g.font = '400 14px -apple-system, sans-serif';
+            g.fillText('Identity Provider Metadata URL', 80, 140);
+            g.fillStyle = '#090B0E'; g.fillRect(80, 156, 600, 42);
+            g.strokeStyle = '#2D3139'; g.strokeRect(80, 156, 600, 42);
+            g.fillStyle = '#EFF1F5'; g.font = '400 14px monospace';
+            g.fillText(isRedacted ? '••••••••••••••••••••••••' : 'https://idp.example.com/app/saml/metadata', 96, 182);
+            if (isRedacted) {
+              g.fillStyle = '#1E222A'; g.fillRect(88, 162, 260, 30);
+            }
+            g.fillStyle = '#F2B233'; g.fillRect(80, 240, 210, 44);
+            g.fillStyle = '#0F1115'; g.font = '600 14px -apple-system, sans-serif';
+            g.fillText(highlightLabel, 118, 267);
+            g.strokeStyle = '#F2B233'; g.lineWidth = 4;
+            g.beginPath(); g.arc(ringX, ringY, 24, 0, Math.PI * 2); g.stroke();
+            g.strokeStyle = '#FFFFFF'; g.lineWidth = 2;
+            g.beginPath(); g.arc(ringX, ringY, 28, 0, Math.PI * 2); g.stroke();
+            return c.toDataURL('image/png');
+          };
+
+          const thumb1 = makeStepThumb('Admin Console — Security Menu', 'Open Single Sign-On', 185, 262, false);
+          const thumb2 = makeStepThumb('Admin Console — Single Sign-On Settings', 'Verify & Save SAML', 185, 262, false);
+          const thumb3 = makeStepThumb('Admin Console — Client Secret', 'Save Secret', 185, 178, true);
+          window.__guideDemoThumbUrl = thumb2;
+
+          const stepImg = document.getElementById('guideStepImage');
+          const noImg = document.getElementById('guideNoImageState');
+          if (stepImg) { stepImg.src = thumb2; stepImg.classList.remove('hidden'); }
+          if (noImg) noImg.classList.add('hidden');
+          const metaEl = document.getElementById('guideStepMeta');
+          if (metaEl) metaEl.textContent = 'Google Chrome · Admin Console — SSO Settings · Element: Verify & Save SAML';
+
+          const stepsList = document.getElementById('guideStepsList');
+          const smartSample = [
+            { n: 1, app: 'Google Chrome', title: 'Open SSO Settings in Admin Console', desc: 'Navigate to Security > Single Sign-On.', thumb: thumb1 },
+            { n: 2, app: 'Google Chrome', title: 'Click "Verify & Save SAML"', desc: 'Confirm metadata URL and save the identity provider.', thumb: thumb2 },
+            { n: 3, app: 'Google Chrome · Redacted', title: 'Enter Client Secret in protected field', desc: 'Paste the generated secret from your vault.', thumb: thumb3 }
+          ];
+          if (stepsList) {
+            stepsList.innerHTML = smartSample.map((s, idx) => (
+              '<div class="guide-step-card' + (idx === 1 ? ' selected' : '') + '">' +
+                '<div class="guide-step-thumb-wrap"><img class="guide-step-thumb" src="' + s.thumb + '" alt=""></div>' +
+                '<div class="guide-step-body">' +
+                  '<div class="row-inline" style="justify-content:space-between;">' +
+                    '<div class="row-inline"><span class="guide-step-num">' + s.n + '</span><span class="helper-text mono-readout">' + esc(s.app) + '</span></div>' +
+                    '<div class="row-inline"><button class="btn-sm">Up</button><button class="btn-sm">Down</button><button class="btn-sm btn-danger-outline">Remove</button></div>' +
+                  '</div>' +
+                  '<input class="step-title-input" type="text" value="' + esc(s.title) + '">' +
+                  '<textarea class="step-desc-input" rows="2">' + esc(s.desc) + '</textarea>' +
+                '</div>' +
+              '</div>'
+            )).join('');
+          }
+        })();
+      `);
+      await new Promise((r) => setTimeout(r, 300));
+      fs.writeFileSync(path.join(outDir, 'guide-editor.png'), (await mainWindow.webContents.capturePage()).toPNG());
+
+      await mainWindow.webContents.executeJavaScript(`
+        (() => {
+          const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+          ['guideAddManualBtn', 'guideToggleBlurBtn', 'guideClearBlurBtn'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.classList.add('hidden');
+          });
+          document.querySelectorAll('#guideListModeSeg button').forEach((b) => {
+            if (b.dataset.listMode === 'raw') { b.classList.add('active'); b.textContent = 'All Clicks (35)'; }
+            else { b.classList.remove('active'); b.textContent = 'Smart Steps (10)'; }
+          });
+          const dataUrl = window.__guideDemoThumbUrl || '';
+          const stepsList = document.getElementById('guideStepsList');
+          if (stepsList) {
+            const rawSample = [
+              { n: 1, app: 'Google Chrome · 0.4s · Security', title: 'Click "Security" in Admin Console', note: 'Raw click #1 · 1280×960 · Read-only history' },
+              { n: 2, app: 'Google Chrome · 1.2s · Single Sign-On', title: 'Click "Single Sign-On" in Admin Console', note: 'Raw click #2 · 1280×960 · Read-only history' },
+              { n: 3, app: 'Google Chrome · 1.5s', title: 'Click in Google Chrome', note: 'Raw click #3 · Dropped by Smart Steps (duplicate frame)' },
+              { n: 4, app: 'Google Chrome · 4.1s · Verify & Save SAML', title: 'Click "Verify & Save SAML" in Google Chrome', note: 'Raw click #4 · 1280×960 · Read-only history' }
+            ];
+            stepsList.innerHTML = rawSample.map((s, idx) => (
+              '<div class="guide-step-card' + (idx === 0 ? ' selected' : '') + '">' +
+                '<div class="guide-step-thumb-wrap"><img class="guide-step-thumb" src="' + dataUrl + '" alt=""></div>' +
+                '<div class="guide-step-body">' +
+                  '<div class="row-inline"><span class="guide-step-num">' + s.n + '</span><span class="helper-text mono-readout">' + esc(s.app) + '</span></div>' +
+                  '<div class="guide-raw-title">' + esc(s.title) + '</div>' +
+                  '<div class="helper-text mono-readout">' + esc(s.note) + '</div>' +
+                '</div>' +
+              '</div>'
+            )).join('');
+          }
+        })();
+      `);
+      await new Promise((r) => setTimeout(r, 250));
+      fs.writeFileSync(path.join(outDir, 'guide-all-clicks.png'), (await mainWindow.webContents.capturePage()).toPNG());
+
+      // 9. Capture Guide AI Settings section inside Settings modal
+      await mainWindow.webContents.executeJavaScript(`
+        (() => {
+          document.getElementById('btnOpenSettings').click();
+          const modalCard = document.querySelector('#settingsModal .modal-card');
+          if (modalCard) modalCard.scrollTop = modalCard.scrollHeight;
+        })();
+      `);
+      await new Promise((r) => setTimeout(r, 250));
+      fs.writeFileSync(path.join(outDir, 'guide-settings.png'), (await mainWindow.webContents.capturePage()).toPNG());
+
       console.log(JSON.stringify({ screenshotsCaptured: true, platform, outDir }));
     } catch (err) {
       console.error('SCREENSHOT_FAIL:', err);

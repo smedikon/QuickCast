@@ -1979,6 +1979,13 @@ input[type="password"]:focus-visible, textarea:focus-visible {
   border-radius: var(--radius-chip);
 }
 
+.guide-raw-title {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--color-ink);
+  line-height: 1.4;
+}
+
 .guide-blur-canvas {
   position: absolute;
   inset: 0;

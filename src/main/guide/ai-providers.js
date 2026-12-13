@@ -21,9 +21,9 @@ const PROVIDER_CATALOG = {
     label: 'Anthropic (Claude)',
     defaultBaseUrl: 'https://api.anthropic.com/v1',
     defaultModel: 'claude-sonnet-4-20250514',
-    keyPageUrl: 'https://console.anthropic.com/settings/keys',
+    keyPageUrl: 'https://platform.claude.com/keys/api-keys',
     helpSteps: [
-      'Sign in at Anthropic Console (console.anthropic.com/settings/keys).',
+      'Sign in at Claude Platform (platform.claude.com/keys/api-keys).',
       'Click "Create Key", give it a name, and copy it immediately.',
       'Note: Claude Code subscriptions do not provide a pasteable key; use an Anthropic API key here or use Claude Code via Prompt Bundle.'
     ],
@@ -63,9 +63,9 @@ const PROVIDER_CATALOG = {
     label: 'Perplexity',
     defaultBaseUrl: 'https://api.perplexity.ai',
     defaultModel: 'sonar-pro',
-    keyPageUrl: 'https://www.perplexity.ai/settings/api',
+    keyPageUrl: 'https://console.perplexity.ai/',
     helpSteps: [
-      'Sign in at Perplexity Settings (perplexity.ai/settings/api).',
+      'Sign in at Perplexity API Platform (console.perplexity.ai).',
       'Generate an API key under the API section and copy it.',
       'Use Base URL https://api.perplexity.ai and a supported Perplexity model.'
     ],

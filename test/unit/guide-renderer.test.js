@@ -233,7 +233,7 @@ test('GuideModeController manages library, Smart/All Clicks toggle, deletes from
 
   await ctrl.openGuide('guide-1');
   assert.equal(getEl('guideTitleInput').value, 'Login Guide');
-  assert.match(getEl('guideSmartStatusBadge').textContent, /Basic steps/i);
+  assert.match(getEl('guideSmartStatusBadge').textContent, /Local heuristics/i);
 
   // Switch to All Clicks and back
   await ctrl.setListMode('raw');
