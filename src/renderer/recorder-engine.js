@@ -4,6 +4,7 @@
       this.api = api;
       this.state = 'idle'; // idle | countdown | recording | paused | finalizing
       this.sessionId = null;
+      this.startedAt = null;
 
       this.screenStream = null;
       this.camStream = null;
@@ -407,12 +408,14 @@
       }
 
       // Create crash-safe temp session
+      this.startedAt = new Date().toISOString();
       const tempInfo = await this.api.initTempSession({
         caseId: this.caseId,
         sourceName: this.sourceName,
         sourceTitle: this.sourceName,
         quality: this.quality,
-        chapters: []
+        chapters: [],
+        startedAt: this.startedAt
       });
       this.sessionId = tempInfo.sessionId;
 
@@ -795,6 +798,7 @@
       await this.chunkQueue;
       this._cleanupStreams();
 
+      const startedAt = this.startedAt;
       const entry = await this.api.finalizeTempSession({
         sessionId: this.sessionId,
         caseId: this.caseId,
@@ -802,10 +806,12 @@
         sourceTitle: this.sourceName,
         quality: this.quality,
         chapters: this.chapters,
-        durationHintSec
+        durationHintSec,
+        startedAt
       });
 
       this.sessionId = null;
+      this.startedAt = null;
       this._setState('idle');
       return entry;
     }
