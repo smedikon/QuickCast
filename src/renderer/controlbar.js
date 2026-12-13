@@ -1,6 +1,7 @@
 const dragHandle = document.getElementById('dragHandle');
 const recDot = document.getElementById('recDot');
 const timerLabel = document.getElementById('timerLabel');
+const clickCountLabel = document.getElementById('clickCountLabel');
 const pauseBtn = document.getElementById('pauseBtn');
 const micBtn = document.getElementById('micBtn');
 const camBtn = document.getElementById('camBtn');
@@ -20,6 +21,20 @@ window.controlBarApi.onState((state) => {
   const isPaused = state.status === 'paused';
   recDot.classList.toggle('paused', isPaused);
   pauseBtn.textContent = isPaused ? 'Resume' : 'Pause';
+
+  const isGuide = state.mode === 'guide';
+  if (clickCountLabel) {
+    clickCountLabel.classList.toggle('hidden', !isGuide);
+    if (isGuide) {
+      const n = Number(state.clickCount) || 0;
+      clickCountLabel.textContent = `${n} ${n === 1 ? 'click' : 'clicks'}`;
+    }
+  }
+  micBtn.classList.toggle('hidden', isGuide);
+  camBtn.classList.toggle('hidden', isGuide);
+  drawBtn.classList.toggle('hidden', isGuide);
+  markerBtn.classList.toggle('hidden', isGuide);
+  if (isGuide) return;
 
   micBtn.textContent = state.micMuted ? 'Mic muted' : 'Mic on';
   micBtn.classList.toggle('off', Boolean(state.micMuted));

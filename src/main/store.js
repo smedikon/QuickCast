@@ -59,7 +59,8 @@ const DEFAULT_HOTKEYS = {
   startStop: 'CommandOrControl+Shift+R',
   pauseResume: 'CommandOrControl+Shift+P',
   chapterMarker: 'CommandOrControl+Shift+M',
-  toggleDraw: 'CommandOrControl+Shift+D'
+  toggleDraw: 'CommandOrControl+Shift+D',
+  guideStartStop: 'CommandOrControl+Shift+G'
 };
 
 function getDefaultSaveFolder() {
@@ -85,6 +86,13 @@ function getDefaultSettings() {
     encoderMode: 'auto',
     organizeByDateFolders: false,
     hotkeys: { ...DEFAULT_HOTKEYS },
+    guideMode: {
+      aiProvider: 'gemini',
+      aiBaseUrl: '',
+      aiModel: '',
+      duplicateThreshold: 0.025,
+      includeNarration: false
+    },
     lastUsed: {
       presetId: 'tutorial',
       captureMode: 'screen', // 'screen' | 'window' | 'region'
@@ -279,6 +287,10 @@ class LocalStore {
         ...def,
         ...migrated,
         hotkeys: { ...DEFAULT_HOTKEYS, ...(migrated.hotkeys || {}) },
+        guideMode: {
+          ...def.guideMode,
+          ...(migrated.guideMode && typeof migrated.guideMode === 'object' ? migrated.guideMode : {})
+        },
         lastUsed: {
           ...def.lastUsed,
           ...(migrated.lastUsed || {}),
@@ -342,6 +354,12 @@ class LocalStore {
     }
     if (patch.hotkeys) {
       next.hotkeys = { ...this.settings.hotkeys, ...patch.hotkeys };
+    }
+    if (patch.guideMode && typeof patch.guideMode === 'object') {
+      next.guideMode = { ...(this.settings.guideMode || {}), ...patch.guideMode };
+      if (next.guideMode.duplicateThreshold !== undefined) {
+        next.guideMode.duplicateThreshold = Math.max(0.001, Math.min(0.5, Number(next.guideMode.duplicateThreshold) || 0.025));
+      }
     }
     if (next.fps !== undefined) {
       next.fps = Number(next.fps) === 60 ? 60 : 30;
