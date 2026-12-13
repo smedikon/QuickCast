@@ -67,6 +67,8 @@ let countdownWindow = null;
 let regionSelectorWindow = null;
 const regionSelectorWindows = new Map();
 const captureOutlineWindows = new Map();
+const pendingOutlinePayloads = new Map();
+let outlineRefreshSeq = 0;
 let outlineTrackTimer = null;
 let outlineTrackInFlight = false;
 let lastOutlineSpec = null;
@@ -119,6 +121,8 @@ if (gotSingleInstanceLock) {
 
 function destroyAuxiliaryWindows() {
   stopOutlineWindowTracking();
+  outlineRefreshSeq += 1;
+  pendingOutlinePayloads.clear();
   for (const win of captureOutlineWindows.values()) {
     if (win && !win.isDestroyed()) {
       try {
@@ -707,6 +711,8 @@ function stopOutlineWindowTracking() {
 
 function hideCaptureOutline({ preserveSpec = true } = {}) {
   stopOutlineWindowTracking();
+  outlineRefreshSeq += 1;
+  pendingOutlinePayloads.clear();
   if (!preserveSpec) {
     lastOutlineSpec = null;
   }
@@ -747,7 +753,19 @@ function ensureOutlineWindowForDisplay(disp) {
   try { win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch {}
   win.setIgnoreMouseEvents(true);
   win.loadFile(path.join(__dirname, '..', 'renderer', 'capture-outline.html'));
+  win.webContents.on('did-finish-load', () => {
+    if (win.isDestroyed()) return;
+    const pending = pendingOutlinePayloads.get(disp.id);
+    if (pending && pending.visible) {
+      win.webContents.send('outline:update', pending);
+      win.showInactive();
+    } else {
+      win.webContents.send('outline:update', { visible: false });
+      win.hide();
+    }
+  });
   win.on('closed', () => {
+    pendingOutlinePayloads.delete(disp.id);
     captureOutlineWindows.delete(disp.id);
   });
   captureOutlineWindows.set(disp.id, win);
@@ -757,6 +775,7 @@ function ensureOutlineWindowForDisplay(disp) {
 function renderOutlineLayout(layout) {
   const activeIds = new Set();
   if (!layout || !layout.visible) {
+    pendingOutlinePayloads.clear();
     for (const win of captureOutlineWindows.values()) {
       if (win && !win.isDestroyed()) {
         win.webContents.send('outline:update', { visible: false });
@@ -775,23 +794,20 @@ function renderOutlineLayout(layout) {
       targetType: layout.targetType,
       slice
     };
-    const sendAndShow = () => {
-      if (!win.isDestroyed()) {
-        win.webContents.send('outline:update', payload);
-        win.showInactive();
-      }
-    };
-    if (win.webContents.isLoading()) {
-      win.webContents.once('did-finish-load', sendAndShow);
-    } else {
-      sendAndShow();
+    pendingOutlinePayloads.set(slice.displayId, payload);
+    if (!win.webContents.isLoading() && !win.isDestroyed()) {
+      win.webContents.send('outline:update', payload);
+      win.showInactive();
     }
   }
 
   for (const [id, win] of captureOutlineWindows.entries()) {
-    if (!activeIds.has(id) && win && !win.isDestroyed()) {
-      win.webContents.send('outline:update', { visible: false });
-      win.hide();
+    if (!activeIds.has(id)) {
+      pendingOutlinePayloads.delete(id);
+      if (win && !win.isDestroyed()) {
+        win.webContents.send('outline:update', { visible: false });
+        win.hide();
+      }
     }
   }
 }
@@ -830,9 +846,20 @@ function startOutlineWindowTracking(spec) {
 }
 
 async function refreshCaptureOutline(spec) {
+  const seq = ++outlineRefreshSeq;
   lastOutlineSpec = spec ? { ...spec } : null;
   if (!spec || !spec.visible) {
     hideCaptureOutline({ preserveSpec: false });
+    return;
+  }
+  if (
+    spec.phase === 'preview' &&
+    recordingState.status === 'idle' &&
+    mainWindow &&
+    !mainWindow.isDestroyed() &&
+    !mainWindow.isFocused()
+  ) {
+    hideCaptureOutline({ preserveSpec: true });
     return;
   }
   const displays = getMappedDisplays();
@@ -852,6 +879,9 @@ async function refreshCaptureOutline(spec) {
       screen,
       userDataDir: app.getPath('userData')
     });
+    if (seq !== outlineRefreshSeq || regionSelectorWindows.size > 0) return;
+  }
+  if (spec.targetType === 'window') {
     lastOutlineWindowBounds = windowBounds ? { ...windowBounds } : null;
   }
 
@@ -1624,14 +1654,20 @@ function setupIPC() {
       hideCaptureOutline({ preserveSpec: false });
       return true;
     }
-    await refreshCaptureOutline({
+    const spec = {
       visible: true,
       phase: 'preview',
       targetType: cfg.targetType || 'screen',
       sourceId: cfg.sourceId || '',
       displayId: cfg.displayId || '',
       region: cfg.region || null
-    });
+    };
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isFocused()) {
+      lastOutlineSpec = spec;
+      hideCaptureOutline({ preserveSpec: true });
+      return true;
+    }
+    await refreshCaptureOutline(spec);
     return true;
   });
 
@@ -2338,9 +2374,11 @@ if (gotSingleInstanceLock) {
     registerGlobalHotkeys();
 
     const syncOutlineOnDisplayEvent = () => {
-      if (lastOutlineSpec && regionSelectorWindows.size === 0) {
-        refreshCaptureOutline(lastOutlineSpec).catch(() => {});
+      if (!lastOutlineSpec || regionSelectorWindows.size > 0) return;
+      if (recordingState.status === 'idle' && (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isFocused())) {
+        return;
       }
+      refreshCaptureOutline(lastOutlineSpec).catch(() => {});
     };
     screen.on('display-added', syncOutlineOnDisplayEvent);
     screen.on('display-removed', syncOutlineOnDisplayEvent);

@@ -42,6 +42,9 @@ test('lifecycle & hygiene: capture outline windows are capture-excluded, click-t
   assert.match(mainSrc, /ensureOutlineWindowForDisplay[\s\S]*?applyCaptureExclusion\(win,\s*true\)/);
   assert.match(mainSrc, /ensureOutlineWindowForDisplay[\s\S]*?setIgnoreMouseEvents\(true\)/);
   assert.ok(mainSrc.includes("'quickcast capture outline'"), 'capture:getSources must filter out quickcast capture outline');
+  assert.ok(mainSrc.includes('outlineRefreshSeq'), 'refreshCaptureOutline must guard async calls with outlineRefreshSeq');
+  assert.match(mainSrc, /hideCaptureOutline[\s\S]*?pendingOutlinePayloads\.clear\(\)/);
+  assert.match(mainSrc, /syncOutlineOnDisplayEvent[\s\S]*?isFocused\(\)/);
 });
 
 test('lifecycle: mainWindow close prompts Stop & Quit vs Keep Running when recording or exporting', () => {
