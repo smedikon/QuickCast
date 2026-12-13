@@ -5,7 +5,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
 
-const { LocalStore, DEFAULT_HOTKEYS } = require('../../src/main/store');
+const { LocalStore, DEFAULT_HOTKEYS, formatDateFolderName } = require('../../src/main/store');
 const ffmpegService = require('../../src/main/ffmpeg-service');
 const backendHelpers = require('../../src/main/backend-helpers');
 const platform = require('../../src/main/platform');
@@ -485,6 +485,188 @@ test('11. Store persists lastUsed.regionsByDisplay and lastUsed.region safely ac
     assert.deepEqual(loaded.region, rect2);
     assert.deepEqual(loaded.regionsByDisplay['1'], rect1);
     assert.deepEqual(loaded.regionsByDisplay['2'], rect2);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('12. E4 organizeByDateFolders defaults to false, migrates legacy settings, and persists boolean coercion', () => {
+  const tmpDir = makeTmpDir('qc-e4-settings-');
+  const userDataDir = path.join(tmpDir, 'userData');
+  const legacySaveDir = path.join(tmpDir, 'LegacySave');
+  fs.mkdirSync(userDataDir, { recursive: true });
+  fs.mkdirSync(legacySaveDir, { recursive: true });
+
+  try {
+    // Legacy settings.json lacking organizeByDateFolders
+    fs.writeFileSync(
+      path.join(userDataDir, 'settings.json'),
+      JSON.stringify({ saveFolder: legacySaveDir, defaultQuality: '1080p' }),
+      'utf8'
+    );
+
+    const store1 = new LocalStore(userDataDir);
+    assert.equal(store1.getSettings().organizeByDateFolders, false);
+
+    store1.updateSettings({ organizeByDateFolders: 1 });
+    assert.equal(store1.getSettings().organizeByDateFolders, true);
+
+    const store2 = new LocalStore(userDataDir);
+    assert.equal(store2.getSettings().organizeByDateFolders, true);
+
+    store2.updateSettings({ organizeByDateFolders: false });
+    assert.equal(store2.getSettings().organizeByDateFolders, false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('13. E4 save path resolution handles setting off/on, midnight rollover using start date, and sidecar placement', () => {
+  const tmpDir = makeTmpDir('qc-e4-paths-');
+  const userDataDir = path.join(tmpDir, 'userData');
+  const saveDir = path.join(tmpDir, 'SaveFolder');
+  fs.mkdirSync(saveDir, { recursive: true });
+
+  try {
+    const store = new LocalStore(userDataDir);
+    store.updateSettings({ saveFolder: saveDir });
+
+    const startedAt = new Date(2026, 11, 12, 23, 59, 50); // 2026-12-12 23:59:50 local
+    const finishedAt = new Date(2026, 11, 13, 0, 0, 30); // 2026-12-13 00:00:30 local
+
+    assert.equal(formatDateFolderName(startedAt), '2026-12-12');
+    assert.equal(store.formatDateFolderName(startedAt), '2026-12-12');
+
+    // Setting OFF: saves directly in saveFolder using fallbackDate (current behavior)
+    assert.equal(store.resolveRecordingSaveDir(startedAt), saveDir);
+    const offPath = store.resolveRecordingOutputPath({
+      caseId: '',
+      startedAt,
+      fallbackDate: finishedAt
+    });
+    assert.equal(offPath, path.join(saveDir, 'QuickCast 2026-12-13 0000.mp4'));
+    assert.equal(fs.existsSync(path.join(saveDir, '2026-12-12')), false);
+
+    // Setting ON: saves in <saveFolder>/YYYY-MM-DD using recording start date
+    store.updateSettings({ organizeByDateFolders: true });
+    // Toggling ON must not eagerly create empty date folders
+    assert.equal(fs.existsSync(path.join(saveDir, '2026-12-12')), false);
+    assert.equal(store.resolveRecordingSaveDir(startedAt), path.join(saveDir, '2026-12-12'));
+
+    const onPath = store.resolveRecordingOutputPath({
+      caseId: 'CASE-42',
+      startedAt,
+      fallbackDate: finishedAt
+    });
+    assert.equal(onPath, path.join(saveDir, '2026-12-12', 'CASE-42 - QuickCast 2026-12-12 2359.mp4'));
+    assert.equal(fs.existsSync(path.join(saveDir, '2026-12-12')), true);
+
+    // Collision deduplication and recovery suffix inside date folder
+    fs.writeFileSync(onPath, 'stub', 'utf8');
+    const onPathDup = store.resolveRecordingOutputPath({
+      caseId: 'CASE-42',
+      startedAt,
+      fallbackDate: finishedAt
+    });
+    assert.equal(onPathDup, path.join(saveDir, '2026-12-12', 'CASE-42 - QuickCast 2026-12-12 2359 (2).mp4'));
+
+    const recoveredPath = store.resolveRecordingOutputPath({
+      caseId: 'CASE-42',
+      startedAt,
+      fallbackDate: finishedAt,
+      suffix: ' - recovered'
+    });
+    assert.equal(
+      recoveredPath,
+      path.join(saveDir, '2026-12-12', 'CASE-42 - QuickCast 2026-12-12 2359 - recovered.mp4')
+    );
+
+    // Sidecar .txt sits alongside the MP4 inside the date folder
+    const txtPath = store.writeSidecarTxt(onPath, {
+      caseId: 'CASE-42',
+      recordedAtIso: startedAt.toISOString(),
+      durationSec: 40,
+      sourceTitle: 'Display 1',
+      width: 1920,
+      height: 1080,
+      chapters: []
+    });
+    assert.equal(txtPath, path.join(saveDir, '2026-12-12', 'CASE-42 - QuickCast 2026-12-12 2359.txt'));
+    assert.equal(fs.existsSync(txtPath), true);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('14. E4 syncLibraryFolder discovers recordings in both root and YYYY-MM-DD folders without moving existing files', async () => {
+  const tmpDir = makeTmpDir('qc-e4-sync-');
+  const userDataDir = path.join(tmpDir, 'userData');
+  const saveDir = path.join(tmpDir, 'SaveFolder');
+  const thumbDir = path.join(tmpDir, 'Thumbs');
+  const dateDir = path.join(saveDir, '2026-12-12');
+  const tempDir = path.join(saveDir, '.quickcast-temp');
+  const otherDir = path.join(saveDir, 'archive');
+  const nestedDir = path.join(dateDir, 'nested');
+
+  fs.mkdirSync(dateDir, { recursive: true });
+  fs.mkdirSync(tempDir, { recursive: true });
+  fs.mkdirSync(otherDir, { recursive: true });
+  fs.mkdirSync(nestedDir, { recursive: true });
+  fs.mkdirSync(thumbDir, { recursive: true });
+
+  try {
+    const store = new LocalStore(userDataDir);
+    store.updateSettings({ saveFolder: saveDir, organizeByDateFolders: false });
+
+    const rootMp4 = path.join(saveDir, 'root-clip.mp4');
+    const dateMp4 = path.join(dateDir, 'date-clip.mp4');
+    const tempMp4 = path.join(tempDir, 'temp-clip.mp4');
+    const otherMp4 = path.join(otherDir, 'ignored-clip.mp4');
+    const nestedMp4 = path.join(nestedDir, 'deep-clip.mp4');
+
+    createSampleMp4(rootMp4, { durationSec: 0.4, withTone: false });
+    createSampleMp4(dateMp4, { durationSec: 0.4, withTone: false });
+    createSampleMp4(tempMp4, { durationSec: 0.4, withTone: false });
+    createSampleMp4(otherMp4, { durationSec: 0.4, withTone: false });
+    createSampleMp4(nestedMp4, { durationSec: 0.4, withTone: false });
+
+    // Even with organizeByDateFolders OFF, sync discovers both root and YYYY-MM-DD clips
+    const syncedOff = await backendHelpers.syncLibraryFolder({
+      store,
+      ffmpegService,
+      thumbCacheDir: thumbDir
+    });
+    const syncedPaths = syncedOff.map((i) => path.resolve(i.filePath)).sort();
+    assert.deepEqual(syncedPaths, [path.resolve(dateMp4), path.resolve(rootMp4)].sort());
+
+    // Toggling ON and back OFF never moves or deletes existing files
+    store.updateSettings({ organizeByDateFolders: true });
+    const syncedOn = await backendHelpers.syncLibraryFolder({
+      store,
+      ffmpegService,
+      thumbCacheDir: thumbDir
+    });
+    assert.equal(syncedOn.length, 2);
+    assert.equal(fs.existsSync(rootMp4), true);
+    assert.equal(fs.existsSync(dateMp4), true);
+
+    store.updateSettings({ organizeByDateFolders: false });
+    const reloaded = new LocalStore(userDataDir);
+    const listed = reloaded.listLibrary();
+    assert.equal(listed.length, 2);
+
+    // Rename & delete work in place inside the date folder
+    const dateEntry = listed.find((i) => path.resolve(i.filePath) === path.resolve(dateMp4));
+    assert.ok(dateEntry);
+    const renamed = await reloaded.renameRecording(dateEntry.id, 'renamed-date-clip');
+    const renamedPath = path.join(dateDir, 'renamed-date-clip.mp4');
+    assert.equal(path.resolve(renamed.filePath), path.resolve(renamedPath));
+    assert.equal(fs.existsSync(renamedPath), true);
+
+    const deleted = await reloaded.deleteRecording(dateEntry.id);
+    assert.equal(deleted, true);
+    assert.equal(fs.existsSync(renamedPath), false);
+    assert.equal(fs.existsSync(rootMp4), true);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

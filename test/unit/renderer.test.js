@@ -2280,3 +2280,266 @@ test('v1.2.5 Permissions modal gating & Reset & Re-request flow across darwin an
   assert.equal(macScreenMissing.getOpenSettingsCalls(), 1);
   assert.equal(macScreenMissing.getEl('permScreenHelpBanner').classList.contains('hidden'), false);
 });
+
+test('E4 Advanced Settings UI: Organize recordings into date folders toggle, filename preview, and start-date propagation', async () => {
+  const indexHtml = readRenderer('index.html');
+  assert.match(indexHtml, /id="advancedSettingsSection"/);
+  assert.match(indexHtml, /Advanced settings/);
+  assert.match(indexHtml, /Organize recordings into date folders/);
+  assert.match(
+    indexHtml,
+    /Save new recordings in YYYY-MM-DD folders under the recordings save folder\. Existing files are never moved\./
+  );
+  assert.match(indexHtml, /<input id="setDateFoldersToggle" type="checkbox">/);
+
+  const { windowObj, document, getEl } = createDomSandbox();
+  document.body = { dataset: {} };
+  const updateCalls = [];
+  let currentSettings = {
+    saveFolder: '/tmp/QC',
+    defaultQuality: '1080p',
+    fps: 30,
+    encoderMode: 'auto',
+    silenceThresholdSec: 1.5,
+    bubbleSize: 'M',
+    bubbleCorner: 'bottom-right',
+    menuBarIcon: false,
+    countdown: true,
+    computerAudioDefault: false,
+    organizeByDateFolders: false,
+    firstRunCompleted: true,
+    hotkeys: {
+      startStop: 'CommandOrControl+Shift+R',
+      pauseResume: 'CommandOrControl+Shift+P',
+      chapterMarker: 'CommandOrControl+Shift+M',
+      toggleDraw: 'CommandOrControl+Shift+D'
+    },
+    lastUsed: { captureMode: 'screen', sourceId: 'screen:1', quality: '1080p', caseId: '' }
+  };
+
+  const api = {
+    getBootstrap: async () => ({
+      platform: 'darwin',
+      version: '1.2.5',
+      capabilities: {
+        needsPermissionsFlow: true,
+        hasMenuBarToggle: true,
+        fileManagerLabel: 'Reveal in Finder',
+        hardwareEncoderLabel: 'Auto (VideoToolbox)',
+        systemAudioHint: ''
+      },
+      settings: currentSettings,
+      presets: [],
+      library: [],
+      permissions: { screen: { granted: true, needsRelaunch: false }, camera: { granted: true }, microphone: { granted: true } }
+    }),
+    getPermissionsStatus: async () => ({
+      screen: { granted: true, needsRelaunch: false },
+      camera: { granted: true },
+      microphone: { granted: true }
+    }),
+    checkSystemAudioSupport: async () => ({ nativeLoopbackSupported: true, mode: 'sck' }),
+    getDisplays: async () => [],
+    getDesktopSources: async () => [],
+    listLibrary: async () => [],
+    checkRecoverableRecordings: async () => [],
+    setRecordingState: async () => {},
+    updateSettings: async (patch) => {
+      updateCalls.push(patch);
+      currentSettings = { ...currentSettings, ...patch };
+      return currentSettings;
+    },
+    onProgress: () => () => {},
+    onControlCommand: () => () => {},
+    onOpenSettings: () => () => {},
+    onOpenPermissions: () => () => {}
+  };
+
+  class StubRecorderEngine {
+    constructor() {
+      this.state = 'idle';
+      this.onStateChange = () => {};
+      this.onElapsed = () => {};
+      this.onNotice = () => {};
+      this.onAudioWarning = () => {};
+    }
+  }
+  class StubEditor {
+    pause() {}
+    hasUnsavedEdits() {
+      return false;
+    }
+  }
+
+  const ctx = {
+    window: windowObj,
+    document,
+    navigator: { mediaDevices: { enumerateDevices: async () => [] } },
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    Date,
+    Math,
+    URL,
+    Blob,
+    console
+  };
+  windowObj.quickcast = api;
+  ctx.RecorderEngine = StubRecorderEngine;
+  ctx.QuickCastEditor = StubEditor;
+  windowObj.RecorderEngine = StubRecorderEngine;
+  windowObj.QuickCastEditor = StubEditor;
+
+  vm.runInNewContext(readRenderer('app.js'), ctx);
+  await windowObj.dispatchEvent('DOMContentLoaded');
+
+  assert.match(getEl('filenamePreview').textContent, /^QuickCast \d{4}-\d{2}-\d{2} \d{4}\.mp4$/);
+
+  await getEl('btnOpenSettings').click();
+  assert.equal(getEl('setDateFoldersToggle').checked, false);
+
+  getEl('setDateFoldersToggle').checked = true;
+  await getEl('setDateFoldersToggle').dispatchEvent({ type: 'change', target: getEl('setDateFoldersToggle') });
+  assert.deepEqual({ ...updateCalls.at(-1) }, { organizeByDateFolders: true });
+  assert.match(getEl('filenamePreview').textContent, /^\d{4}-\d{2}-\d{2}\/QuickCast \d{4}-\d{2}-\d{2} \d{4}\.mp4$/);
+
+  getEl('caseIdInput').value = 'CASE-42';
+  await getEl('caseIdInput').dispatchEvent({ type: 'input', target: getEl('caseIdInput') });
+  assert.match(
+    getEl('filenamePreview').textContent,
+    /^\d{4}-\d{2}-\d{2}\/CASE-42 - QuickCast \d{4}-\d{2}-\d{2} \d{4}\.mp4$/
+  );
+
+  getEl('setDateFoldersToggle').checked = false;
+  await getEl('setDateFoldersToggle').dispatchEvent({ type: 'change', target: getEl('setDateFoldersToggle') });
+  assert.deepEqual({ ...updateCalls.at(-1) }, { organizeByDateFolders: false });
+  assert.match(getEl('filenamePreview').textContent, /^CASE-42 - QuickCast \d{4}-\d{2}-\d{2} \d{4}\.mp4$/);
+
+  // RecorderEngine captures start timestamp before midnight and forwards it to finalizeTempSession after midnight
+  const { document: recDoc } = createDomSandbox();
+  let nowDate = new Date(2026, 11, 12, 23, 59, 50);
+  const MockDate = class extends Date {
+    constructor(...args) {
+      if (args.length === 0) super(nowDate.getTime());
+      else super(...args);
+    }
+    static now() {
+      return nowDate.getTime();
+    }
+  };
+
+  let initMeta = null;
+  let finalizePayload = null;
+  const recApi = {
+    onInputEvent: () => () => {},
+    onBubbleGeometry: () => () => {},
+    getDisplays: async () => [{ id: '1', bounds: { x: 0, y: 0, width: 1280, height: 720 }, scaleFactor: 1 }],
+    prepareRecordingUI: async () => {},
+    initTempSession: async (meta) => {
+      initMeta = meta;
+      return { sessionId: 'sess-midnight' };
+    },
+    appendTempChunk: async () => true,
+    finalizeTempSession: async (payload) => {
+      finalizePayload = payload;
+      return { id: 'rec-midnight', filePath: '/tmp/QC/2026-12-12/clip.mp4' };
+    },
+    setRecordingState: async () => {}
+  };
+
+  const recCtx = {
+    window: {},
+    document: recDoc,
+    navigator: {
+      mediaDevices: {
+        getUserMedia: async () => ({
+          getTracks: () => [{ kind: 'video', readyState: 'live', stop: () => {} }],
+          getVideoTracks: () => [{ kind: 'video', readyState: 'live', stop: () => {} }],
+          getAudioTracks: () => []
+        })
+      }
+    },
+    AudioContext: class {
+      constructor() {
+        this.destination = {};
+      }
+      createMediaStreamDestination() {
+        return { stream: { getAudioTracks: () => [] } };
+      }
+      createOscillator() {
+        return { connect: () => {}, start: () => {} };
+      }
+      createGain() {
+        return { gain: { value: 0 }, connect: () => {} };
+      }
+      close() {
+        return Promise.resolve();
+      }
+    },
+    MediaStream: class {
+      constructor(tracks = []) {
+        this._tracks = tracks;
+      }
+      getVideoTracks() {
+        return this._tracks.filter((t) => t.kind === 'video');
+      }
+      getAudioTracks() {
+        return this._tracks.filter((t) => t.kind === 'audio');
+      }
+      getTracks() {
+        return this._tracks;
+      }
+    },
+    MediaRecorder: class {
+      constructor() {
+        this.state = 'inactive';
+        this.ondataavailable = null;
+        this.onstop = null;
+      }
+      static isTypeSupported() {
+        return true;
+      }
+      start() {
+        this.state = 'recording';
+      }
+      stop() {
+        this.state = 'inactive';
+        if (this.onstop) this.onstop();
+      }
+    },
+    Worker: class {
+      postMessage() {}
+      terminate() {}
+    },
+    Date: MockDate,
+    Math,
+    performance: { now: () => 0 },
+    setInterval,
+    clearInterval,
+    setTimeout,
+    clearTimeout,
+    console
+  };
+  vm.runInNewContext(readRenderer('recorder-engine.js'), recCtx);
+  const engine = new recCtx.window.RecorderEngine(recApi);
+  await engine.start({
+    captureMode: 'screen',
+    sourceId: 'screen:1:0',
+    sourceName: 'Display 1',
+    quality: '1080p',
+    fps: 30,
+    countdown: false,
+    micEnabled: false,
+    cameraEnabled: false,
+    computerAudio: false
+  });
+
+  const expectedStartedAt = new Date(2026, 11, 12, 23, 59, 50).toISOString();
+  assert.equal(initMeta.startedAt, expectedStartedAt);
+
+  // Advance clock past midnight before stopping
+  nowDate = new Date(2026, 11, 13, 0, 0, 30);
+  await engine.stop();
+  assert.equal(finalizePayload.startedAt, expectedStartedAt);
+});
