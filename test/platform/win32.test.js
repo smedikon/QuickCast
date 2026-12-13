@@ -63,7 +63,37 @@ test('win32: getWindowInfo checks desktopCapturer window sources when provided',
   assert.deepEqual(found, { exists: true, title: 'Notepad' });
 
   const missing = await win32.getWindowInfo('window:999:0', {});
-  assert.deepEqual(missing, { exists: false });
+  assert.equal(missing.exists, false);
+});
+
+test('win32: getWindowInfo matches the HWND whether given as number, string, or source id (recorder passes a number)', async () => {
+  let requested = null;
+  const desktopCapturer = {
+    async getSources(opts) {
+      requested = opts;
+      return [{ id: 'window:123:0', name: 'Notepad' }];
+    }
+  };
+  for (const id of [123, '123', 'window:123:0']) {
+    const info = await win32.getWindowInfo(id, { desktopCapturer });
+    assert.equal(info.exists, true, `id ${JSON.stringify(id)} must resolve`);
+    assert.equal(info.title, 'Notepad');
+  }
+  assert.deepEqual(requested.thumbnailSize, { width: 0, height: 0 }, 'liveness probe must not render thumbnails');
+});
+
+test('win32: getWindowInfo miss is uncertain (enumeration hides minimized or hung windows)', async () => {
+  const info = await win32.getWindowInfo(456, {
+    desktopCapturer: { async getSources() { return [{ id: 'window:123:0', name: 'Notepad' }]; } }
+  });
+  assert.equal(info.exists, false);
+  assert.equal(info.uncertain, true);
+
+  const errInfo = await win32.getWindowInfo(456, {
+    desktopCapturer: { async getSources() { throw new Error('enumeration failed'); } }
+  });
+  assert.equal(errInfo.exists, false);
+  assert.equal(errInfo.uncertain, true);
 });
 
 test('win32: copyFileToClipboard falls back to FileNameW buffer when PowerShell fails', async () => {

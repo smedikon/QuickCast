@@ -2280,3 +2280,250 @@ test('v1.2.5 Permissions modal gating & Reset & Re-request flow across darwin an
   assert.equal(macScreenMissing.getOpenSettingsCalls(), 1);
   assert.equal(macScreenMissing.getEl('permScreenHelpBanner').classList.contains('hidden'), false);
 });
+
+test('BUG regression: RecorderEngine + win32.getWindowInfo keeps app-window recording alive across polls on primary and secondary displays', async () => {
+  const win32 = require('../../src/main/platform/win32');
+
+  async function runWindowRecordingCheck(displays, displayId) {
+    const recDom = createDomSandbox();
+    const intervals = [];
+    const cleared = new Set();
+    let nextTimerId = 1;
+    let lastGetSourcesOpts = null;
+    let autoStopCalls = 0;
+
+    const fakeTrack = { kind: 'video', readyState: 'live', stop: () => {}, onended: null };
+    const fakeStream = {
+      getTracks: () => [fakeTrack],
+      getVideoTracks: () => [fakeTrack],
+      getAudioTracks: () => []
+    };
+
+    const api = {
+      onInputEvent: () => () => {},
+      onBubbleGeometry: () => () => {},
+      getDisplays: async () => displays,
+      getWindowInfo: (id) => win32.getWindowInfo(id, {
+        desktopCapturer: {
+          async getSources(opts) {
+            lastGetSourcesOpts = opts;
+            return [{ id: 'window:197524:0', name: 'Notepad — Untitled' }];
+          }
+        }
+      }),
+      prepareRecordingUI: async () => {},
+      initTempSession: async () => ({ sessionId: 's-win' }),
+      appendTempChunk: async () => {},
+      finalizeTempSession: async () => ({ id: 'rec-win', fileName: 'out.mp4', filePath: '/tmp/out.mp4', durationSec: 3, sizeBytes: 100, width: 1280, height: 720 }),
+      setRecordingState: () => {},
+      updateBubbleConfig: async () => {},
+      setBubbleStreamActive: async () => {}
+    };
+
+    class FakeWorker { postMessage() {} terminate() {} }
+    class FakeAudioContext {
+      createMediaStreamDestination() { return { stream: { getAudioTracks: () => [] } }; }
+      createOscillator() { return { connect: () => {}, start: () => {} }; }
+      createGain() { return { gain: { value: 0 }, connect: () => {} }; }
+      close() { return Promise.resolve(); }
+    }
+    class FakeMediaRecorder {
+      constructor() { this.state = 'inactive'; }
+      static isTypeSupported() { return true; }
+      start() { this.state = 'recording'; }
+      stop() { this.state = 'inactive'; if (this.onstop) this.onstop(); }
+    }
+
+    vm.runInNewContext(readRenderer('recorder-engine.js'), {
+      window: recDom.windowObj,
+      document: recDom.document,
+      navigator: {
+        mediaDevices: {
+          getUserMedia: async () => fakeStream,
+          enumerateDevices: async () => []
+        }
+      },
+      Worker: FakeWorker,
+      AudioContext: FakeAudioContext,
+      MediaRecorder: FakeMediaRecorder,
+      MediaStream: class { constructor(t) { this.tracks = t || []; } getAudioTracks() { return []; } },
+      performance: { now: () => 1000 },
+      setInterval: (fn, ms) => {
+        const id = nextTimerId++;
+        intervals.push({ id, fn, ms });
+        return id;
+      },
+      clearInterval: (id) => { cleared.add(id); },
+      console
+    });
+
+    const engine = new recDom.windowObj.RecorderEngine(api);
+    engine.onAutoStop = () => { autoStopCalls += 1; };
+
+    await engine.start({
+      captureMode: 'window',
+      sourceId: 'window:197524:0',
+      sourceName: 'Notepad — Untitled',
+      displayId,
+      cameraEnabled: false,
+      micEnabled: false,
+      computerAudio: false,
+      countdown: false
+    });
+
+    const pollTimer = intervals.find((t) => t.ms === 900);
+    assert.ok(pollTimer, 'Expected 900ms windowPollInterval to be registered');
+
+    for (let i = 0; i < 3; i += 1) {
+      await pollTimer.fn();
+    }
+
+    assert.equal(autoStopCalls, 0, 'Window recording must not auto-stop when window still exists');
+    assert.equal(engine.state, 'recording');
+    assert.deepEqual(lastGetSourcesOpts.thumbnailSize, { width: 0, height: 0 });
+
+    await engine.stop();
+    assert.equal(cleared.has(pollTimer.id), true);
+  }
+
+  await runWindowRecordingCheck(
+    [{ id: '1', isPrimary: true, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, scaleFactor: 1 }],
+    '1'
+  );
+  await runWindowRecordingCheck(
+    [
+      { id: '1', isPrimary: true, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, scaleFactor: 1 },
+      { id: '2', isPrimary: false, bounds: { x: -1920, y: 0, width: 1920, height: 1080 }, scaleFactor: 1.5 }
+    ],
+    '2'
+  );
+});
+
+test('BUG regression: RecorderEngine window poll ignores uncertain misses and requires 2 consecutive authoritative misses', async () => {
+  const recDom = createDomSandbox();
+  const intervals = [];
+  let nextTimerId = 1;
+  let pollResponses = [];
+  let autoStopCalls = 0;
+  const notices = [];
+  let resolveSlowPoll = null;
+
+  const fakeTrack = { kind: 'video', readyState: 'live', stop: () => {}, onended: null };
+  const fakeStream = {
+    getTracks: () => [fakeTrack],
+    getVideoTracks: () => [fakeTrack],
+    getAudioTracks: () => []
+  };
+
+  const api = {
+    onInputEvent: () => () => {},
+    onBubbleGeometry: () => () => {},
+    getDisplays: async () => [{ id: '1', isPrimary: true, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, scaleFactor: 1 }],
+    getWindowInfo: async () => {
+      const next = pollResponses.shift();
+      if (typeof next === 'function') return next();
+      return next;
+    },
+    prepareRecordingUI: async () => {},
+    initTempSession: async () => ({ sessionId: 's-hyst' }),
+    appendTempChunk: async () => {},
+    finalizeTempSession: async () => ({ id: 'rec-hyst', fileName: 'out.mp4', filePath: '/tmp/out.mp4', durationSec: 3, sizeBytes: 100, width: 1280, height: 720 }),
+    setRecordingState: () => {},
+    updateBubbleConfig: async () => {},
+    setBubbleStreamActive: async () => {}
+  };
+
+  class FakeWorker { postMessage() {} terminate() {} }
+  class FakeAudioContext {
+    createMediaStreamDestination() { return { stream: { getAudioTracks: () => [] } }; }
+    createOscillator() { return { connect: () => {}, start: () => {} }; }
+    createGain() { return { gain: { value: 0 }, connect: () => {} }; }
+    close() { return Promise.resolve(); }
+  }
+  class FakeMediaRecorder {
+    constructor() { this.state = 'inactive'; }
+    static isTypeSupported() { return true; }
+    start() { this.state = 'recording'; }
+    stop() { this.state = 'inactive'; if (this.onstop) this.onstop(); }
+  }
+
+  vm.runInNewContext(readRenderer('recorder-engine.js'), {
+    window: recDom.windowObj,
+    document: recDom.document,
+    navigator: {
+      mediaDevices: {
+        getUserMedia: async () => fakeStream,
+        enumerateDevices: async () => []
+      }
+    },
+    Worker: FakeWorker,
+    AudioContext: FakeAudioContext,
+    MediaRecorder: FakeMediaRecorder,
+    MediaStream: class { constructor(t) { this.tracks = t || []; } getAudioTracks() { return []; } },
+    performance: { now: () => 1000 },
+    setInterval: (fn, ms) => {
+      const id = nextTimerId++;
+      intervals.push({ id, fn, ms });
+      return id;
+    },
+    clearInterval: () => {},
+    console
+  });
+
+  const engine = new recDom.windowObj.RecorderEngine(api);
+  engine.onNotice = (msg) => notices.push(msg);
+  engine.onAutoStop = async () => {
+    autoStopCalls += 1;
+    await engine.stop();
+  };
+
+  pollResponses = [
+    { exists: true, title: 'Notepad' }, // initial getWindowInfo in start()
+    { exists: false, uncertain: true },
+    { exists: false, uncertain: true },
+    { exists: false, uncertain: false },
+    { exists: true, title: 'Notepad' },
+    () => new Promise((r) => { resolveSlowPoll = r; }),
+    { exists: false, uncertain: false },
+    { exists: false, uncertain: false }
+  ];
+
+  await engine.start({
+    captureMode: 'window',
+    sourceId: 'window:197524:0',
+    sourceName: 'Notepad',
+    displayId: '1',
+    cameraEnabled: false,
+    micEnabled: false,
+    computerAudio: false,
+    countdown: false
+  });
+
+  const pollTimer = intervals.find((t) => t.ms === 900);
+  assert.ok(pollTimer);
+
+  // 1. Uncertain misses (e.g., minimized window) must NOT trigger auto-stop
+  await pollTimer.fn();
+  await pollTimer.fn();
+  assert.equal(autoStopCalls, 0);
+
+  // 2. Single authoritative miss followed by exists: true resets counter
+  await pollTimer.fn();
+  assert.equal(autoStopCalls, 0);
+  await pollTimer.fn();
+  assert.equal(autoStopCalls, 0);
+
+  // 3. Overlapping poll while in-flight is ignored
+  const slowPromise = pollTimer.fn();
+  await pollTimer.fn();
+  resolveSlowPoll({ exists: true, title: 'Notepad' });
+  await slowPromise;
+  assert.equal(autoStopCalls, 0);
+
+  // 4. Two consecutive authoritative misses DO trigger auto-stop
+  await pollTimer.fn();
+  assert.equal(autoStopCalls, 0);
+  await pollTimer.fn();
+  assert.equal(autoStopCalls, 1);
+  assert.equal(notices.includes('Recorded window closed — saving captured video.'), true);
+});

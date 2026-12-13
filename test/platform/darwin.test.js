@@ -184,3 +184,13 @@ test('darwin: resetScreenPermission runs tccutil reset ScreenCapture com.quickca
   assert.equal(nativeCalled, true);
   assert.equal(desktopCalled, true);
 });
+
+test('darwin: getWindowInfo returns uncertain: true when helper fails or times out', async () => {
+  const errInfo = await darwin.getWindowInfo(123, {
+    runHelper: async () => {
+      throw new Error('timeout');
+    }
+  });
+  assert.equal(errInfo.exists, false);
+  assert.equal(errInfo.uncertain, true);
+});
