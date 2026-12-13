@@ -1,4 +1,4 @@
-# QuickCast Guide Mode (Smart Capture) — `v2.0.1`
+# QuickCast Guide Mode (Smart Capture) — `v2.0.2`
 
 > **Local-First Click-to-Guide Capture & Distillation for macOS 13+ and Windows 10/11**  
 > Captures global clicks with cropped marked screenshots, keeps raw history forever, distills steps locally (or via your own prompt/API key), and exports SharePoint-ready HTML, PDF, Markdown `.zip`, and `SKILL.md`.
@@ -23,7 +23,7 @@
 
 ## 1. Overview & Screenshots
 
-Guide Mode is an **additive** mode in QuickCast `v2.0.1` alongside video recording. Perform any multi-step task on screen while QuickCast listens to your clicks, captures cropped screenshots centered on the click point with an amber/white ring marker, and produces an editable, numbered tutorial.
+Guide Mode is an **additive** mode in QuickCast `v2.0.2` alongside video recording. Perform any multi-step task on screen while QuickCast listens to your clicks, captures cropped screenshots centered on the click point with an amber/white ring marker, and produces an editable, numbered tutorial.
 
 **Guides Library**
 
@@ -130,7 +130,7 @@ QuickCast ships with **no developer API key**. Route C is 100% optional, and **a
 
 ## 8. Entitlements Seam
 
-Guide Mode checks `src/main/guide/entitlements.js` at every entry point (`assertGuideAllowed()` in `src/main/main.js` and `GuideCaptureSession.start()` in `src/main/guide/capture-session.js`). In QuickCast `v2.0.1`, `canUseGuideMode()` returns `true` and `limits()` returns unlimited (`Infinity` guides/steps, all exports and AI routes enabled) with zero paywall, account, or upgrade copy in the UI. This single module serves as the clean seam where any future plan policy could plug in.
+Guide Mode checks `src/main/guide/entitlements.js` at every entry point (`assertGuideAllowed()` in `src/main/main.js` and `GuideCaptureSession.start()` in `src/main/guide/capture-session.js`). In QuickCast `v2.0.2`, `canUseGuideMode()` returns `true` and `limits()` returns unlimited (`Infinity` guides/steps, all exports and AI routes enabled) with zero paywall, account, or upgrade copy in the UI. This single module serves as the clean seam where any future plan policy could plug in.
 
 ---
 
@@ -140,7 +140,7 @@ Guide Mode checks `src/main/guide/entitlements.js` at every entry point (`assert
 
 ![QuickCast Guide Mode Workflow](docs/diagrams/guide-mode-workflow.svg)
 
-**Guide Mode Module Subgraph (Graphify AST · `v2.0.1`)**
+**Guide Mode Module Subgraph (Graphify AST · `v2.0.2`)**
 
 Below is the Guide Mode subgraph extracted from `graphify-out/graph.json` (showing the new `src/main/guide/*`, `src/shared/guide-types.js`, and `src/renderer/guide-editor.js` modules alongside their direct 1-hop QuickCast neighbors):
 
