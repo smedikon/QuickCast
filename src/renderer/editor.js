@@ -1,6 +1,7 @@
 (function (global) {
   const Selection =
     global.QuickCastTimelineSelection ||
+    (typeof globalThis !== 'undefined' ? globalThis.QuickCastTimelineSelection : null) ||
     (typeof require === 'function' ? require('./timeline-selection') : null);
 
   function toFileUrl(filePath) {
@@ -1081,6 +1082,10 @@
         this._renderCuts();
         this._renderTimeline();
         this._renderBlurOverlay();
+        return;
+      }
+
+      if (drag.mode === 'seek' && drag.moved) {
         return;
       }
 
