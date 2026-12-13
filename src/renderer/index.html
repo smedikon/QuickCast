@@ -397,9 +397,11 @@
                 </div>
               </div>
 
-              <div id="timelineTrack" class="timeline-track-wrap" title="Click to seek, drag amber handles to trim">
+              <div id="timelineTrack" class="timeline-track-wrap" title="Drag to select a kept section (Shift+drag to add), click to seek, drag amber handles to trim">
                 <canvas id="timelineWaveformCanvas" class="timeline-waveform-canvas" aria-hidden="true"></canvas>
                 <div id="timelineKeptBar" class="timeline-kept-bar"></div>
+                <div id="timelineSectionsLayer" class="timeline-sections-layer"></div>
+                <div id="timelineDraftBand" class="timeline-draft-band hidden"></div>
                 <div id="timelineCutsLayer"></div>
                 <div id="timelineMarkersLayer"></div>
                 <div id="trimStartHandle" class="timeline-handle" tabindex="0" role="slider" aria-label="Trim start" title="Trim start"></div>
@@ -422,6 +424,7 @@
                   <button id="edUndoCutBtn" class="btn-sm">Undo last cut</button>
                 </div>
               </div>
+              <div id="timelineHelpHint" class="helper-text">Drag on the timeline to select kept sections (Shift+drag to add another). Shortcuts: Space play/pause, I/O set in/out, [ / ] switch section, Delete remove section.</div>
             </div>
 
             <div id="editorProgressCard" class="progress-panel hidden">
@@ -464,6 +467,8 @@
                   <button id="edDiscardSilencesBtn" class="btn-sm">Discard</button>
                 </div>
               </div>
+              <div class="helper-text">Kept sections (exported as one joined clip)</div>
+              <div id="sectionsList" style="display:flex;flex-direction:column;gap:6px;"></div>
               <div id="cutsList" style="display:flex;flex-direction:column;gap:6px;"></div>
             </div>
 
@@ -787,6 +792,7 @@
   <div id="toastBar" class="toast-bar hidden"></div>
 
   <script src="recorder-engine.js"></script>
+  <script src="timeline-selection.js"></script>
   <script src="editor.js"></script>
   <script src="app.js"></script>
 </body>

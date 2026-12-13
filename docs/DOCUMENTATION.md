@@ -43,7 +43,7 @@ Turning **Camera** ON opens the draggable circular webcam bubble immediately on 
 
 ### Non-Destructive Lightweight Editor
 
-Stopping a capture (or clicking or dropping any `.mp4` into **Recent recordings**) opens the Editor without modifying your original file. Inspect the **audio waveform** and **hover timecode**, drag trim handles, cut middle pauses, run **Auto-trim pauses**, drag and resize timed **Blur regions** directly on the video preview, edit **Chapter markers**, and export to **Standard HD MP4 (1080p)**, **Email MP4 (720p, under 10 MB)**, or **Animated GIF (up to 15s)**. An **unsaved-edits guard** warns before leaving if you have unexported changes.
+Stopping a capture (or clicking or dropping any `.mp4` into **Recent recordings**) opens the Editor without modifying your original file. Inspect the **audio waveform** and **hover timecode**, drag directly on the timeline to select one or more kept sections (`Shift+drag` to add another, drag handles to adjust, or delete a section), or use **Trim start / end**, **Set In / Set Out**, **Cut selection**, and **Auto-trim pauses** on the same timeline. Multiple selected sections export chronologically as **one joined MP4 or GIF**. You can also drag and resize timed **Blur regions** directly on the video preview, edit **Chapter markers**, and export to **Standard HD MP4 (1080p)**, **Email MP4 (720p, under 10 MB)**, or **Animated GIF (up to 15s)**. An **unsaved-edits guard** warns before leaving if you have unexported changes.
 
 ![QuickCast Editor View](screenshots/mac/editor-view.png)
 
@@ -185,6 +185,18 @@ curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/Quic
 | Toggle Draw Annotations | `⌘ + ⇧ + D` | `Ctrl + Shift + D` | Yes *(customizable)* |
 | Exit Draw mode / Cancel Region | `Esc` | `Esc` | When overlay is active |
 | Open Settings | `⌘ + ,` | `Ctrl + ,` | When QuickCast is focused |
+
+### Editor Timeline Shortcuts
+
+| Action | Shortcut | Notes |
+| :--- | :--- | :--- |
+| Play / Pause | `Space` | Works when Editor is open and no input is focused |
+| Seek `-1s` / `+1s` (`-5s` / `+5s` with `Shift`) | `←` / `→` | Scrubs playhead |
+| Nudge focused handle `-0.1s` / `+0.1s` (`-1.0s` / `+1.0s` with `Shift`) | `←` / `→` | When a timeline handle is focused |
+| Set active section In / Out to playhead | `I` / `O` | Adjusts active section start / end (`>= 0.2s`) |
+| Switch previous / next section | `[` / `]` | Selects section and jumps playhead to its start |
+| Delete selected section | `Delete` / `Backspace` | Deleting the last section restores the full clip |
+| Exit blur/crop mode or clear section selection | `Esc` | Restores default timeline focus |
 
 - **macOS Screen Recording shows "Not Granted" after enabling in System Settings or updating**: Click **Reset & Re-request** on the Permissions panel (to clear any stale ad-hoc build entry), or quit and reopen QuickCast (or click **Relaunch QuickCast**).
 - **macOS 13 Ventura computer audio**: Install the free [BlackHole 2ch](https://existential.audio/blackhole/) virtual audio driver; QuickCast detects it automatically as a fallback.

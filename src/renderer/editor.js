@@ -1,4 +1,8 @@
 (function (global) {
+  const Selection =
+    global.QuickCastTimelineSelection ||
+    (typeof require === 'function' ? require('./timeline-selection') : null);
+
   function toFileUrl(filePath) {
     if (!filePath) return '';
     let normalized = String(filePath).replace(/\\/g, '/');
@@ -14,9 +18,14 @@
 
       this.recording = null;
       this.duration = 0;
+      this.selectionState = Selection.createDefaultSelection(0);
+      this.sections = this.selectionState.sections;
+      this.activeSectionId = this.selectionState.activeSectionId;
       this.trimStart = 0;
       this.trimEnd = 0;
       this.cuts = [];
+      this.undoStack = [];
+      this.cutLabels = new Map();
       this.blurs = [];
       this.chapters = [];
       this.detectedSilences = [];
@@ -26,7 +35,9 @@
       this.cropEditState = null;
 
       this.isDrawingBlur = false;
-      this.dragMode = null; // 'trimStart' | 'trimEnd' | 'seek'
+      this.dragMode = null; // 'trimStart' | 'trimEnd' | 'handle' | 'seek' | 'select'
+      this.timelineDrag = null;
+      this.draftSelection = null;
       this.blurStartPt = null;
       this.blurDraftRect = null;
       this.blurEditState = null;
@@ -55,6 +66,8 @@
       this.waveformCtx = this.waveformCanvas && this.waveformCanvas.getContext ? this.waveformCanvas.getContext('2d') : null;
       this.hoverTooltipEl = document.getElementById('timelineHoverTooltip');
       this.keptBarEl = document.getElementById('timelineKeptBar');
+      this.sectionsLayerEl = document.getElementById('timelineSectionsLayer');
+      this.draftBandEl = document.getElementById('timelineDraftBand');
       this.cutsLayerEl = document.getElementById('timelineCutsLayer');
       this.markersLayerEl = document.getElementById('timelineMarkersLayer');
       this.trimStartHandle = document.getElementById('trimStartHandle');
@@ -65,6 +78,7 @@
       this.trimEndInput = document.getElementById('trimEndInput');
       this.cutStartInput = document.getElementById('cutStartInput');
       this.cutEndInput = document.getElementById('cutEndInput');
+      this.sectionsListEl = document.getElementById('sectionsList');
       this.cutsListEl = document.getElementById('cutsList');
 
       this.silenceThresholdInput = document.getElementById('silenceThresholdInput');
@@ -100,7 +114,11 @@
       this.video.addEventListener('loadedmetadata', () => {
         if (!this.duration || this.duration < 0.1) {
           this.duration = this.video.duration || 0;
-          this.trimEnd = this.duration;
+          if (!this.selectionState || this.selectionState.isPristineFullClip || this.selectionState.sections.length === 0) {
+            this._applySelectionState(Selection.createDefaultSelection(this.duration), { markDirty: false });
+          } else {
+            this.selectionState.duration = this.duration;
+          }
         }
         if (this._pendingRestore) {
           const { time, play } = this._pendingRestore;
@@ -111,6 +129,8 @@
           }
         }
         this._syncInputs();
+        this._renderSections();
+        this._renderCuts();
         this._renderTimeline();
         this._renderBlurOverlay();
         this._renderCropOverlay();
@@ -119,13 +139,24 @@
 
       this.video.addEventListener('timeupdate', () => {
         const t = this.video.currentTime;
-        // Skip over any active middle cuts during preview playback
-        const activeCut = this.cuts.find((c) => t >= c.start && t < c.end - 0.04);
-        if (activeCut && !this.video.paused) {
-          const jumpTo = Math.min(this.trimEnd, activeCut.end);
-          this.video.currentTime = jumpTo;
-        }
-        if (t >= this.trimEnd && !this.video.paused) {
+        const sections = this.selectionState ? this.selectionState.sections : [];
+        if (sections.length > 0 && !this.video.paused) {
+          const firstStart = sections[0].start;
+          const lastEnd = sections[sections.length - 1].end;
+          if (t < firstStart - 0.04) {
+            this.video.currentTime = firstStart;
+          } else if (t >= lastEnd) {
+            this.video.pause();
+            this.video.currentTime = firstStart;
+          } else {
+            for (let i = 0; i < sections.length - 1; i += 1) {
+              if (t >= sections[i].end - 0.04 && t < sections[i + 1].start - 0.04) {
+                this.video.currentTime = sections[i + 1].start;
+                break;
+              }
+            }
+          }
+        } else if (t >= this.trimEnd && !this.video.paused) {
           this.video.pause();
           this.video.currentTime = this.trimStart;
         }
@@ -141,18 +172,58 @@
         this.playPauseBtn.textContent = 'Play';
       });
 
-      // Timeline handle dragging & seeking
+      // Timeline handle dragging, section selection & seeking
       this.trimStartHandle.addEventListener('mousedown', (e) => {
         e.stopPropagation();
+        const sections = this.selectionState.sections;
+        const secId = (this.trimStartHandle.dataset && this.trimStartHandle.dataset.sectionId) || (sections[0] && sections[0].id);
         this.dragMode = 'trimStart';
+        this.timelineDrag = {
+          mode: 'handle',
+          sectionId: secId,
+          edge: 'start',
+          startState: Selection.cloneState(this.selectionState),
+          changed: false
+        };
       });
       this.trimEndHandle.addEventListener('mousedown', (e) => {
         e.stopPropagation();
+        const sections = this.selectionState.sections;
+        const last = sections[sections.length - 1];
+        const secId = (this.trimEndHandle.dataset && this.trimEndHandle.dataset.sectionId) || (last && last.id);
         this.dragMode = 'trimEnd';
+        this.timelineDrag = {
+          mode: 'handle',
+          sectionId: secId,
+          edge: 'end',
+          startState: Selection.cloneState(this.selectionState),
+          changed: false
+        };
       });
       this.trackEl.addEventListener('mousedown', (e) => {
-        this.dragMode = 'seek';
-        this._handleTimelinePointer(e);
+        if (this.duration <= 0) return;
+        const t = this._timeFromClientX(e.clientX);
+        const startX = Number(e.clientX) || 0;
+        const hitSection = Selection.findSectionAtTime(this.selectionState, t);
+        const shouldSelect = this.selectionState.isPristineFullClip || !hitSection || Boolean(e.shiftKey);
+
+        this.timelineDrag = {
+          mode: shouldSelect ? 'selectCandidate' : 'seek',
+          startX,
+          startTime: t,
+          currentTime: t,
+          hitSectionId: hitSection ? hitSection.id : null,
+          moved: false
+        };
+        if (!shouldSelect) {
+          this.dragMode = 'seek';
+          this.video.currentTime = t;
+          this._updateTimeDisplay();
+          this._renderPlayhead();
+          this._renderBlurOverlay();
+        } else {
+          this.dragMode = 'select';
+        }
       });
       this.trackEl.addEventListener('mousemove', (e) => {
         if (!this.hoverTooltipEl || !this.duration) return;
@@ -167,40 +238,59 @@
         if (this.hoverTooltipEl) this.hoverTooltipEl.classList.add('hidden');
       });
       window.addEventListener('mousemove', (e) => {
-        if (this.dragMode) {
+        if (this.timelineDrag) {
           this._handleTimelinePointer(e);
         }
       });
-      window.addEventListener('mouseup', () => {
+      window.addEventListener('mouseup', (e) => {
+        if (this.timelineDrag) {
+          this._finishTimelineDrag(e);
+        }
         this.dragMode = null;
+        this.timelineDrag = null;
       });
 
       this.trimStartInput.addEventListener('change', () => {
-        const val = Math.max(0, Math.min(this.trimEnd - 0.2, Number(this.trimStartInput.value) || 0));
-        this.trimStart = Number(val.toFixed(2));
-        this.video.currentTime = this.trimStart;
+        const active = Selection.getActiveSection(this.selectionState);
+        if (!active) return;
+        const raw = Number(this.trimStartInput.value);
+        if (!Number.isFinite(raw)) return this._syncInputs();
+        const next = Selection.resizeSection(this.selectionState, active.id, 'start', raw);
+        this._applySelectionState(next, { pushUndo: true });
+        const updated = Selection.getActiveSection(this.selectionState);
+        if (updated) this.video.currentTime = updated.start;
         this._syncInputs();
+        this._renderSections();
+        this._renderCuts();
         this._renderTimeline();
+        this._renderBlurOverlay();
       });
 
       this.trimEndInput.addEventListener('change', () => {
-        const val = Math.min(this.duration, Math.max(this.trimStart + 0.2, Number(this.trimEndInput.value) || this.duration));
-        this.trimEnd = Number(val.toFixed(2));
+        const active = Selection.getActiveSection(this.selectionState);
+        if (!active) return;
+        const raw = Number(this.trimEndInput.value);
+        if (!Number.isFinite(raw)) return this._syncInputs();
+        const next = Selection.resizeSection(this.selectionState, active.id, 'end', raw);
+        this._applySelectionState(next, { pushUndo: true });
         this._syncInputs();
+        this._renderSections();
+        this._renderCuts();
         this._renderTimeline();
+        this._renderBlurOverlay();
       });
 
       const setCutStartBtn = document.getElementById('setCutStartBtn');
       if (setCutStartBtn) {
         setCutStartBtn.addEventListener('click', () => {
-          const t = Math.max(this.trimStart, Math.min(this.trimEnd, Number(this.video.currentTime || 0)));
+          const t = Math.max(0, Math.min(this.duration, Number(this.video.currentTime || 0)));
           this.cutStartInput.value = t.toFixed(1);
         });
       }
       const setCutEndBtn = document.getElementById('setCutEndBtn');
       if (setCutEndBtn) {
         setCutEndBtn.addEventListener('click', () => {
-          const t = Math.max(this.trimStart, Math.min(this.trimEnd, Number(this.video.currentTime || 0)));
+          const t = Math.max(0, Math.min(this.duration, Number(this.video.currentTime || 0)));
           this.cutEndInput.value = t.toFixed(1);
         });
       }
@@ -211,32 +301,39 @@
         if (!Number.isFinite(s) || !Number.isFinite(e) || e - s < 0.2) {
           return this.showToast('Cut range must be at least 0.2 seconds.');
         }
-        this.cuts.push({
-          id: `cut-${Date.now()}`,
-          start: Number(Math.max(this.trimStart, s).toFixed(2)),
-          end: Number(Math.min(this.trimEnd, e).toFixed(2))
-        });
+        const next = Selection.subtractCut(this.selectionState, s, e);
+        this._applySelectionState(next, { pushUndo: true });
+        this._syncInputs();
+        this._renderSections();
         this._renderCuts();
         this._renderTimeline();
+        if (next.resetToFull) {
+          this.showToast('All sections removed — full clip restored.');
+        }
       });
 
       document.getElementById('edUndoCutBtn').addEventListener('click', () => {
-        if (this.cuts.length === 0) return;
-        this.cuts.pop();
+        if (this.undoStack.length === 0) return;
+        const prev = this.undoStack.pop();
+        this._applySelectionState(prev, { pushUndo: false });
+        this._syncInputs();
+        this._renderSections();
         this._renderCuts();
         this._renderTimeline();
+        this._renderBlurOverlay();
       });
 
       document.getElementById('edResetEditsBtn').addEventListener('click', () => {
-        this.trimStart = 0;
-        this.trimEnd = this.duration;
-        this.cuts = [];
+        this.undoStack = [];
+        this.cutLabels.clear();
         this.blurs = [];
         this.detectedSilences = [];
+        this._applySelectionState(Selection.createDefaultSelection(this.duration), { pushUndo: false, markDirty: false });
         this._resetCrop(true);
         this.silencePreviewBox.classList.add('hidden');
         this.video.currentTime = 0;
         this._syncInputs();
+        this._renderSections();
         this._renderCuts();
         this._renderBlurs();
         this._renderTimeline();
@@ -268,16 +365,18 @@
       });
 
       document.getElementById('edApplySilencesBtn').addEventListener('click', () => {
+        let next = Selection.cloneState(this.selectionState);
         for (const s of this.detectedSilences) {
-          this.cuts.push({
-            id: `sil-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-            start: Number(s.start.toFixed(2)),
-            end: Number(s.end.toFixed(2)),
-            label: 'Silence'
-          });
+          const cs = Number(s.start.toFixed(2));
+          const ce = Number(s.end.toFixed(2));
+          this.cutLabels.set(`${cs.toFixed(2)}-${ce.toFixed(2)}`, 'Silence');
+          next = Selection.subtractCut(next, cs, ce);
         }
+        this._applySelectionState(next, { pushUndo: true });
         this.detectedSilences = [];
         this.silencePreviewBox.classList.add('hidden');
+        this._syncInputs();
+        this._renderSections();
         this._renderCuts();
         this._renderTimeline();
         this.showToast('Silent pauses added to cut list.');
@@ -627,29 +726,93 @@
         return;
       }
 
+      if (e.key === 'Escape' && this.selectionState && this.selectionState.activeSectionId) {
+        e.preventDefault();
+        this._applySelectionState(Selection.selectSection(this.selectionState, null), { pushUndo: false, markDirty: false });
+        this._syncInputs();
+        this._renderSections();
+        this._renderTimeline();
+        return;
+      }
+
       if (e.code === 'Space' || e.key === ' ') {
         e.preventDefault();
         this.togglePlay();
         return;
       }
 
+      if (e.key === 'i' || e.key === 'I') {
+        const active = Selection.getActiveSection(this.selectionState);
+        if (!active) return;
+        e.preventDefault();
+        const t = Number((this.video.currentTime || 0).toFixed(2));
+        const next = Selection.resizeSection(this.selectionState, active.id, 'start', t);
+        this._applySelectionState(next, { pushUndo: true });
+        this._syncInputs();
+        this._renderSections();
+        this._renderCuts();
+        this._renderTimeline();
+        return;
+      }
+
+      if (e.key === 'o' || e.key === 'O') {
+        const active = Selection.getActiveSection(this.selectionState);
+        if (!active) return;
+        e.preventDefault();
+        const t = Number((this.video.currentTime || 0).toFixed(2));
+        const next = Selection.resizeSection(this.selectionState, active.id, 'end', t);
+        this._applySelectionState(next, { pushUndo: true });
+        this._syncInputs();
+        this._renderSections();
+        this._renderCuts();
+        this._renderTimeline();
+        return;
+      }
+
+      if (e.key === '[' || e.key === ']') {
+        const { state: next, section } = Selection.cycleSection(this.selectionState, e.key === '[' ? -1 : 1);
+        if (!section) return;
+        e.preventDefault();
+        this._applySelectionState(next, { pushUndo: false, markDirty: false });
+        this.video.currentTime = section.start;
+        this._syncInputs();
+        this._renderSections();
+        this._renderTimeline();
+        this._renderBlurOverlay();
+        return;
+      }
+
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (this.selectionState && this.selectionState.activeSectionId) {
+          e.preventDefault();
+          this._deleteSectionById(this.selectionState.activeSectionId);
+          return;
+        }
+      }
+
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault();
         const dir = e.key === 'ArrowRight' ? 1 : -1;
-        if (document.activeElement === this.trimStartHandle) {
+        const activeEl = document.activeElement;
+        const handleSectionId = activeEl && activeEl.dataset && activeEl.dataset.sectionId;
+        const handleEdge = activeEl && activeEl.dataset && activeEl.dataset.sectionEdge;
+        if (activeEl === this.trimStartHandle || activeEl === this.trimEndHandle || (handleSectionId && handleEdge)) {
           const step = e.shiftKey ? 1.0 : 0.1;
-          this.trimStart = Number(Math.max(0, Math.min(this.trimEnd - 0.2, this.trimStart + dir * step)).toFixed(2));
-          this.video.currentTime = this.trimStart;
-          this._syncInputs();
-          this._renderTimeline();
-          this._renderBlurOverlay();
-        } else if (document.activeElement === this.trimEndHandle) {
-          const step = e.shiftKey ? 1.0 : 0.1;
-          this.trimEnd = Number(Math.min(this.duration, Math.max(this.trimStart + 0.2, this.trimEnd + dir * step)).toFixed(2));
-          this.video.currentTime = this.trimEnd;
-          this._syncInputs();
-          this._renderTimeline();
-          this._renderBlurOverlay();
+          const edge = activeEl === this.trimStartHandle ? 'start' : (activeEl === this.trimEndHandle ? 'end' : handleEdge);
+          const sections = this.selectionState.sections;
+          const targetId = handleSectionId || (edge === 'start' ? (sections[0] && sections[0].id) : (sections[sections.length - 1] && sections[sections.length - 1].id));
+          const sec = sections.find((s) => s.id === targetId);
+          if (sec) {
+            const next = Selection.resizeSection(this.selectionState, sec.id, edge, sec[edge] + dir * step);
+            this._applySelectionState(next, { pushUndo: false });
+            const updated = next.sections.find((s) => s.id === sec.id);
+            if (updated) this.video.currentTime = updated[edge];
+            this._syncInputs();
+            this._renderSections();
+            this._renderCuts();
+            this._renderTimeline();
+            this._renderBlurOverlay();
+          }
         } else {
           const step = e.shiftKey ? 5 : 1;
           this.video.currentTime = Math.max(0, Math.min(this.duration, (this.video.currentTime || 0) + dir * step));
@@ -675,9 +838,9 @@
       }
 
       this.duration = (probed && probed.durationSec) || entry.durationSec || 0;
-      this.trimStart = 0;
-      this.trimEnd = this.duration;
-      this.cuts = [];
+      this.undoStack = [];
+      this.cutLabels.clear();
+      this._applySelectionState(Selection.createDefaultSelection(this.duration), { pushUndo: false, markDirty: false });
       this.blurs = [];
       this.waveformPeaks = [];
       this.hasExportedCurrentEdits = false;
@@ -697,6 +860,7 @@
       this.cutEndInput.value = Math.min(5, this.duration).toFixed(1);
 
       this._syncInputs();
+      this._renderSections();
       this._renderCuts();
       this._renderBlurs();
       this._renderMarkers();
@@ -706,7 +870,11 @@
 
     hasUnsavedEdits() {
       if (!this.recording || this.hasExportedCurrentEdits) return false;
-      const trimmed = this.trimStart > 0.05 || (this.duration > 0 && this.trimEnd < this.duration - 0.05);
+      const trimmed =
+        (!this.selectionState.isPristineFullClip && this.sections.length > 0) &&
+        (this.sections.length !== 1 ||
+          this.trimStart > 0.05 ||
+          (this.duration > 0 && this.trimEnd < this.duration - 0.05));
       return trimmed || this.cuts.length > 0 || this.blurs.length > 0 || Boolean(this.getExportCrop());
     }
 
@@ -774,7 +942,15 @@
 
     togglePlay() {
       if (this.video.paused) {
-        if (this.video.currentTime < this.trimStart || this.video.currentTime >= this.trimEnd) {
+        const sections = this.selectionState ? this.selectionState.sections : [];
+        if (sections.length > 0) {
+          const t = this.video.currentTime || 0;
+          const inside = sections.find((s) => t >= s.start && t < s.end - 0.04);
+          if (!inside) {
+            const next = sections.find((s) => s.end > t) || sections[0];
+            this.video.currentTime = next.start;
+          }
+        } else if (this.video.currentTime < this.trimStart || this.video.currentTime >= this.trimEnd) {
           this.video.currentTime = this.trimStart;
         }
         this.video.play();
@@ -783,26 +959,164 @@
       }
     }
 
-    _handleTimelinePointer(e) {
+    _timeFromClientX(clientX) {
       const rect = this.trackEl.getBoundingClientRect();
-      if (rect.width <= 0 || this.duration <= 0) return;
-      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-      const t = Number((ratio * this.duration).toFixed(2));
-      if (this.dragMode === 'trimStart') {
-        this.trimStart = Math.min(t, this.trimEnd - 0.2);
-        this.video.currentTime = this.trimStart;
-      } else if (this.dragMode === 'trimEnd') {
-        this.trimEnd = Math.max(t, this.trimStart + 0.2);
-        this.video.currentTime = this.trimEnd;
-      } else {
-        this.video.currentTime = t;
+      if (rect.width <= 0 || this.duration <= 0) return 0;
+      const ratio = Math.max(0, Math.min(1, ((Number(clientX) || 0) - rect.left) / rect.width));
+      return Number((ratio * this.duration).toFixed(2));
+    }
+
+    _applySelectionState(nextState, { pushUndo = false, markDirty = true } = {}) {
+      if (pushUndo && this.selectionState) {
+        this.undoStack.push(Selection.cloneState(this.selectionState));
       }
+      this.selectionState = Selection.cloneState(nextState);
+      this.sections = this.selectionState.sections;
+      this.activeSectionId = this.selectionState.activeSectionId;
+
+      const legacy = Selection.toLegacyTrimAndCuts(this.selectionState, this.duration);
+      this.trimStart = legacy.trimStart;
+      this.trimEnd = legacy.trimEnd;
+      this.cuts = legacy.cuts.map((c) => {
+        const label = this.cutLabels.get(`${c.start.toFixed(2)}-${c.end.toFixed(2)}`);
+        return label ? { ...c, label } : c;
+      });
+      if (markDirty) {
+        this.hasExportedCurrentEdits = false;
+      }
+    }
+
+    _deleteSectionById(id) {
+      if (!id) return;
+      const next = Selection.deleteSection(this.selectionState, id);
+      this._applySelectionState(next, { pushUndo: true });
       this._syncInputs();
+      this._renderSections();
+      this._renderCuts();
       this._renderTimeline();
+      this._renderBlurOverlay();
+      if (next.resetToFull) {
+        this.showToast('Last section removed — full clip restored.');
+      }
+    }
+
+    _handleTimelinePointer(e) {
+      const drag = this.timelineDrag;
+      if (!drag || this.duration <= 0) return;
+      const t = this._timeFromClientX(e.clientX);
+
+      if (drag.mode === 'handle') {
+        const next = Selection.resizeSection(this.selectionState, drag.sectionId, drag.edge, t);
+        const curSec = next.sections.find((s) => s.id === drag.sectionId);
+        const prevSec = this.selectionState.sections.find((s) => s.id === drag.sectionId);
+        if (curSec && (!prevSec || curSec[drag.edge] !== prevSec[drag.edge])) {
+          drag.changed = true;
+        }
+        this._applySelectionState(next, { pushUndo: false });
+        if (curSec) {
+          this.video.currentTime = curSec[drag.edge];
+        }
+        this._syncInputs();
+        this._renderSections();
+        this._renderCuts();
+        this._renderTimeline();
+        this._renderBlurOverlay();
+        return;
+      }
+
+      if (drag.mode === 'selectCandidate' || drag.mode === 'select') {
+        const dx = Math.abs((Number(e.clientX) || 0) - drag.startX);
+        if (dx >= 4) {
+          drag.moved = true;
+          drag.mode = 'select';
+          drag.currentTime = t;
+          this.draftSelection = {
+            start: Math.min(drag.startTime, t),
+            end: Math.max(drag.startTime, t)
+          };
+          this._renderDraftBand();
+        }
+        return;
+      }
+
+      if (drag.mode === 'seek') {
+        if (Math.abs((Number(e.clientX) || 0) - drag.startX) >= 4) {
+          drag.moved = true;
+        }
+        this.video.currentTime = t;
+        this._updateTimeDisplay();
+        this._renderPlayhead();
+        this._renderBlurOverlay();
+      }
+    }
+
+    _finishTimelineDrag() {
+      const drag = this.timelineDrag;
+      this.draftSelection = null;
+      this._renderDraftBand();
+      if (!drag) return;
+
+      if (drag.mode === 'handle') {
+        if (drag.changed && drag.startState) {
+          this.undoStack.push(drag.startState);
+        }
+        return;
+      }
+
+      if (drag.mode === 'select' && drag.moved) {
+        const s = Math.min(drag.startTime, drag.currentTime);
+        const e = Math.max(drag.startTime, drag.currentTime);
+        if (e - s < Selection.MIN_SECTION_SEC) {
+          this.video.currentTime = drag.startTime;
+          this.showToast(`Selection must be at least ${Selection.MIN_SECTION_SEC}s.`);
+          this._updateTimeDisplay();
+          this._renderPlayhead();
+          return;
+        }
+        const next = Selection.addOrReplaceSection(this.selectionState, s, e);
+        this._applySelectionState(next, { pushUndo: true });
+        this.video.currentTime = s;
+        this._syncInputs();
+        this._renderSections();
+        this._renderCuts();
+        this._renderTimeline();
+        this._renderBlurOverlay();
+        return;
+      }
+
+      // Click without drag (< 4px): seek to clicked timestamp and select section if inside one
+      this.video.currentTime = drag.startTime;
+      if (drag.hitSectionId) {
+        const next = Selection.selectSection(this.selectionState, drag.hitSectionId);
+        this._applySelectionState(next, { pushUndo: false, markDirty: false });
+        this._syncInputs();
+        this._renderSections();
+        this._renderTimeline();
+      } else {
+        this._updateTimeDisplay();
+        this._renderPlayhead();
+      }
       this._renderBlurOverlay();
     }
 
+    _renderDraftBand() {
+      if (!this.draftBandEl) return;
+      if (!this.draftSelection || this.duration <= 0) {
+        this.draftBandEl.classList.add('hidden');
+        return;
+      }
+      const dur = Math.max(0.01, this.duration);
+      const leftPct = (this.draftSelection.start / dur) * 100;
+      const widthPct = Math.max(0.4, ((this.draftSelection.end - this.draftSelection.start) / dur) * 100);
+      this.draftBandEl.style.left = `${leftPct}%`;
+      this.draftBandEl.style.width = `${widthPct}%`;
+      this.draftBandEl.classList.remove('hidden');
+    }
+
     _computeKeptDuration() {
+      if (this.selectionState && Selection) {
+        return Selection.getTotalKeptDuration(this.selectionState);
+      }
       let total = Math.max(0, this.trimEnd - this.trimStart);
       for (const c of this.cuts) {
         const s = Math.max(this.trimStart, c.start);
@@ -813,8 +1127,9 @@
     }
 
     _syncInputs() {
-      this.trimStartInput.value = this.trimStart.toFixed(1);
-      this.trimEndInput.value = this.trimEnd.toFixed(1);
+      const active = Selection.getActiveSection(this.selectionState);
+      this.trimStartInput.value = (active ? active.start : this.trimStart).toFixed(1);
+      this.trimEndInput.value = (active ? active.end : this.trimEnd).toFixed(1);
       this._updateTimeDisplay();
     }
 
@@ -834,13 +1149,128 @@
 
     _renderTimeline() {
       const dur = Math.max(0.01, this.duration);
+      const sections = this.selectionState ? this.selectionState.sections : [];
+      const activeId = this.selectionState ? this.selectionState.activeSectionId : null;
       const leftPct = (this.trimStart / dur) * 100;
       const rightPct = (this.trimEnd / dur) * 100;
 
-      this.trimStartHandle.style.left = `${leftPct}%`;
-      this.trimEndHandle.style.left = `${rightPct}%`;
+      if (sections.length > 0) {
+        const first = sections[0];
+        const last = sections[sections.length - 1];
+        this.trimStartHandle.style.left = `${(first.start / dur) * 100}%`;
+        this.trimEndHandle.style.left = `${(last.end / dur) * 100}%`;
+        if (this.trimStartHandle.dataset) {
+          this.trimStartHandle.dataset.sectionId = first.id;
+          this.trimStartHandle.dataset.sectionEdge = 'start';
+        }
+        if (this.trimEndHandle.dataset) {
+          this.trimEndHandle.dataset.sectionId = last.id;
+          this.trimEndHandle.dataset.sectionEdge = 'end';
+        }
+      } else {
+        this.trimStartHandle.style.left = `${leftPct}%`;
+        this.trimEndHandle.style.left = `${rightPct}%`;
+      }
+
       this.keptBarEl.style.left = `${leftPct}%`;
       this.keptBarEl.style.width = `${Math.max(0, rightPct - leftPct)}%`;
+      if (this.sectionsLayerEl) {
+        this.keptBarEl.classList.add('is-sections-managed');
+        this.sectionsLayerEl.innerHTML = '';
+
+        // Dimmed excluded regions outside kept sections
+        let cursor = 0;
+        for (const s of sections) {
+          if (s.start > cursor) {
+            const mask = document.createElement('div');
+            mask.className = 'timeline-excluded-mask';
+            mask.style.left = `${(cursor / dur) * 100}%`;
+            mask.style.width = `${((s.start - cursor) / dur) * 100}%`;
+            this.sectionsLayerEl.appendChild(mask);
+          }
+          cursor = Math.max(cursor, s.end);
+        }
+        if (cursor < this.duration) {
+          const mask = document.createElement('div');
+          mask.className = 'timeline-excluded-mask';
+          mask.style.left = `${(cursor / dur) * 100}%`;
+          mask.style.width = `${((this.duration - cursor) / dur) * 100}%`;
+          this.sectionsLayerEl.appendChild(mask);
+        }
+
+        sections.forEach((s, idx) => {
+          const band = document.createElement('div');
+          band.className = `timeline-section-band${s.id === activeId ? ' active' : ''}`;
+          if (band.dataset) band.dataset.sectionId = s.id;
+          band.style.left = `${(s.start / dur) * 100}%`;
+          band.style.width = `${Math.max(0.5, ((s.end - s.start) / dur) * 100)}%`;
+          band.title = `Section ${idx + 1}: ${this._fmt(s.start)} – ${this._fmt(s.end)}`;
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'timeline-section-delete';
+          delBtn.setAttribute('aria-label', `Remove section ${idx + 1}`);
+          delBtn.textContent = '×';
+          delBtn.addEventListener('mousedown', (ev) => ev.stopPropagation());
+          delBtn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            this._deleteSectionById(s.id);
+          });
+          band.appendChild(delBtn);
+          this.sectionsLayerEl.appendChild(band);
+
+          // Interior handles (first section start & last section end use #trimStartHandle / #trimEndHandle)
+          if (idx > 0) {
+            const hStart = document.createElement('div');
+            hStart.className = 'timeline-handle timeline-section-handle';
+            hStart.setAttribute('tabindex', '0');
+            hStart.setAttribute('role', 'slider');
+            hStart.setAttribute('aria-label', `Section ${idx + 1} start`);
+            if (hStart.dataset) {
+              hStart.dataset.sectionId = s.id;
+              hStart.dataset.sectionEdge = 'start';
+            }
+            hStart.style.left = `${(s.start / dur) * 100}%`;
+            hStart.addEventListener('mousedown', (ev) => {
+              ev.stopPropagation();
+              this.dragMode = 'handle';
+              this.timelineDrag = {
+                mode: 'handle',
+                sectionId: s.id,
+                edge: 'start',
+                startState: Selection.cloneState(this.selectionState),
+                changed: false
+              };
+            });
+            this.sectionsLayerEl.appendChild(hStart);
+          }
+
+          if (idx < sections.length - 1) {
+            const hEnd = document.createElement('div');
+            hEnd.className = 'timeline-handle timeline-section-handle';
+            hEnd.setAttribute('tabindex', '0');
+            hEnd.setAttribute('role', 'slider');
+            hEnd.setAttribute('aria-label', `Section ${idx + 1} end`);
+            if (hEnd.dataset) {
+              hEnd.dataset.sectionId = s.id;
+              hEnd.dataset.sectionEdge = 'end';
+            }
+            hEnd.style.left = `${(s.end / dur) * 100}%`;
+            hEnd.addEventListener('mousedown', (ev) => {
+              ev.stopPropagation();
+              this.dragMode = 'handle';
+              this.timelineDrag = {
+                mode: 'handle',
+                sectionId: s.id,
+                edge: 'end',
+                startState: Selection.cloneState(this.selectionState),
+                changed: false
+              };
+            });
+            this.sectionsLayerEl.appendChild(hEnd);
+          }
+        });
+      }
 
       this.cutsLayerEl.innerHTML = '';
       for (const c of this.cuts) {
@@ -861,6 +1291,45 @@
       }
 
       this._renderPlayhead();
+    }
+
+    _renderSections() {
+      if (!this.sectionsListEl) return;
+      this.sectionsListEl.innerHTML = '';
+      const sections = this.selectionState ? this.selectionState.sections : [];
+      if (sections.length === 0) {
+        this.sectionsListEl.innerHTML = '<div class="helper-text">No sections selected.</div>';
+        return;
+      }
+      const activeId = this.selectionState.activeSectionId;
+      sections.forEach((s, idx) => {
+        const row = document.createElement('div');
+        row.className = `list-item-row section-row${s.id === activeId ? ' active' : ''}`;
+        const label = document.createElement('span');
+        label.className = 'mono-readout';
+        label.textContent = `#${idx + 1}  ${this._fmt(s.start)} – ${this._fmt(s.end)} (${(s.end - s.start).toFixed(1)}s)`;
+        row.appendChild(label);
+
+        const del = document.createElement('button');
+        del.className = 'btn-sm btn-icon btn-quiet';
+        del.setAttribute('aria-label', `Remove section ${idx + 1}`);
+        del.innerHTML = '<svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+        del.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          this._deleteSectionById(s.id);
+        });
+        row.appendChild(del);
+
+        row.addEventListener('click', () => {
+          this._applySelectionState(Selection.selectSection(this.selectionState, s.id), { pushUndo: false, markDirty: false });
+          this.video.currentTime = s.start;
+          this._syncInputs();
+          this._renderSections();
+          this._renderTimeline();
+          this._renderBlurOverlay();
+        });
+        this.sectionsListEl.appendChild(row);
+      });
     }
 
     _renderPlayhead() {
@@ -884,7 +1353,10 @@
         del.setAttribute('aria-label', `Remove ${c.label || `Cut ${idx + 1}`}`);
         del.innerHTML = '<svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
         del.addEventListener('click', () => {
-          this.cuts.splice(idx, 1);
+          const next = Selection.addOrReplaceSection(this.selectionState, c.start, c.end);
+          this._applySelectionState(next, { pushUndo: true });
+          this._syncInputs();
+          this._renderSections();
           this._renderCuts();
           this._renderTimeline();
         });
@@ -1250,6 +1722,7 @@
           trimStart: this.trimStart,
           trimEnd: this.trimEnd,
           cuts: this.cuts,
+          keptIntervals: Selection.getKeptIntervals(this.selectionState),
           blurs: this.blurs,
           chapters: this.chapters,
           crop: this.getExportCrop(),
@@ -1295,6 +1768,7 @@
           trimStart: this.trimStart,
           trimEnd: this.trimEnd,
           cuts: this.cuts,
+          keptIntervals: Selection.getKeptIntervals(this.selectionState),
           blurs: this.blurs,
           crop: this.getExportCrop()
         });

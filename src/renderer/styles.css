@@ -1242,6 +1242,96 @@ body[data-platform="darwin"] .app-header {
   border-bottom: 2px solid var(--color-cool);
 }
 
+.timeline-kept-bar.is-sections-managed {
+  display: none;
+}
+
+.timeline-sections-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.timeline-excluded-mask {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--color-backdrop);
+  opacity: 0.45;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.timeline-section-band {
+  position: absolute;
+  top: 11px;
+  height: 24px;
+  background: var(--color-cool-soft);
+  border-top: 2px solid var(--color-cool);
+  border-bottom: 2px solid var(--color-cool);
+  border-left: var(--rule-hair) solid var(--color-cool);
+  border-right: var(--rule-hair) solid var(--color-cool);
+  box-sizing: border-box;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.timeline-section-band.active {
+  outline: 1px solid var(--color-cool);
+  z-index: 3;
+}
+
+.timeline-section-delete {
+  position: absolute;
+  top: 1px;
+  right: 4px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  padding: 0;
+  background: var(--color-paper-2);
+  border: var(--rule-hair) solid var(--color-rule-2);
+  border-radius: var(--radius-chip);
+  color: var(--color-ink);
+  font-size: var(--text-xs);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.timeline-section-band:hover .timeline-section-delete,
+.timeline-section-band.active .timeline-section-delete {
+  display: inline-flex;
+}
+
+.timeline-draft-band {
+  position: absolute;
+  top: 9px;
+  height: 28px;
+  background: var(--color-accent-soft);
+  border: var(--rule-hair) dashed var(--color-accent);
+  border-radius: var(--radius-chip);
+  pointer-events: none;
+  z-index: 4;
+  box-sizing: border-box;
+}
+
+.timeline-section-handle {
+  pointer-events: auto;
+}
+
+.list-item-row.section-row {
+  cursor: pointer;
+}
+
+.list-item-row.section-row.active {
+  border-color: var(--color-cool);
+  background: var(--color-cool-soft);
+}
+
 .timeline-cut-band {
   position: absolute;
   top: 11px;
