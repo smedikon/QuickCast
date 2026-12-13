@@ -736,6 +736,10 @@
         return;
       }
 
+      if (e.metaKey || e.ctrlKey || e.altKey) {
+        return;
+      }
+
       if (e.code === 'Space' || e.key === ' ') {
         e.preventDefault();
         this.togglePlay();
@@ -1180,6 +1184,18 @@
       this.keptBarEl.style.left = `${leftPct}%`;
       this.keptBarEl.style.width = `${Math.max(0, rightPct - leftPct)}%`;
       if (this.sectionsLayerEl) {
+        const activeEl = document.activeElement;
+        const focusedHandle =
+          activeEl &&
+          activeEl !== this.trimStartHandle &&
+          activeEl !== this.trimEndHandle &&
+          activeEl.dataset &&
+          activeEl.dataset.sectionId &&
+          activeEl.dataset.sectionEdge
+            ? { sectionId: activeEl.dataset.sectionId, edge: activeEl.dataset.sectionEdge }
+            : null;
+        let handleToRefocus = null;
+
         this.keptBarEl.classList.add('is-sections-managed');
         this.sectionsLayerEl.innerHTML = '';
 
@@ -1248,6 +1264,9 @@
               };
             });
             this.sectionsLayerEl.appendChild(hStart);
+            if (focusedHandle && focusedHandle.sectionId === s.id && focusedHandle.edge === 'start') {
+              handleToRefocus = hStart;
+            }
           }
 
           if (idx < sections.length - 1) {
@@ -1273,8 +1292,14 @@
               };
             });
             this.sectionsLayerEl.appendChild(hEnd);
+            if (focusedHandle && focusedHandle.sectionId === s.id && focusedHandle.edge === 'end') {
+              handleToRefocus = hEnd;
+            }
           }
         });
+        if (handleToRefocus && typeof handleToRefocus.focus === 'function') {
+          handleToRefocus.focus();
+        }
       }
 
       this.cutsLayerEl.innerHTML = '';
@@ -1358,7 +1383,12 @@
         del.setAttribute('aria-label', `Remove ${c.label || `Cut ${idx + 1}`}`);
         del.innerHTML = '<svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
         del.addEventListener('click', () => {
-          const next = Selection.addOrReplaceSection(this.selectionState, c.start, c.end);
+          const secs = this.selectionState ? this.selectionState.sections : [];
+          const leftSec = secs.find((s) => Math.abs(s.end - c.start) <= 0.05);
+          const rightSec = secs.find((s) => Math.abs(s.start - c.end) <= 0.05);
+          const bridgeStart = leftSec ? leftSec.start : c.start;
+          const bridgeEnd = rightSec ? rightSec.end : c.end;
+          const next = Selection.addOrReplaceSection(this.selectionState, bridgeStart, bridgeEnd);
           this._applySelectionState(next, { pushUndo: true });
           this._syncInputs();
           this._renderSections();

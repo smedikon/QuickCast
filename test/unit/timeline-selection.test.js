@@ -167,4 +167,13 @@ test('Equivalence: mouse drag selection vs handle resize / in-out / cut produce 
   // Matches ffmpegService.computeKeptIntervals
   const ffmpegKept = ffmpegService.computeKeptIntervals(legacyObj.trimStart, legacyObj.trimEnd, legacyObj.cuts);
   assert.deepEqual(ffmpegKept, Selection.getKeptIntervals(mouseMulti));
+
+  // Exact 0.05s gap is not merged by addOrReplaceSection and must emit a cut in toLegacyTrimAndCuts
+  let exactGap = Selection.createDefaultSelection(20);
+  exactGap = Selection.addOrReplaceSection(exactGap, 2, 5);
+  exactGap = Selection.addOrReplaceSection(exactGap, 5.05, 10);
+  assert.equal(exactGap.sections.length, 2);
+  const exactLegacy = Selection.toLegacyTrimAndCuts(exactGap);
+  assert.equal(exactLegacy.cuts.length, 1);
+  assert.deepEqual({ start: exactLegacy.cuts[0].start, end: exactLegacy.cuts[0].end }, { start: 5, end: 5.05 });
 });

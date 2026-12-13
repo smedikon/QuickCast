@@ -2430,6 +2430,14 @@ test('E3 Interactive Timeline: mouse drag selection, multi-section, handle drag,
   await mouseEq.getEl('edExportSharePointBtn').click();
 
   const legacyEq = bootEditor(20);
+  const origCreateEl = legacyEq.document.createElement.bind(legacyEq.document);
+  legacyEq.document.createElement = (tag) => {
+    const el = origCreateEl(tag);
+    el.focus = () => {
+      legacyEq.document.activeElement = el;
+    };
+    return el;
+  };
   await legacyEq.editor.loadRecording({ id: 'eq2', fileName: 'eq.mp4', filePath: '/tmp/eq.mp4', durationSec: 20 });
   legacyEq.getEl('trimStartInput').value = '4';
   await legacyEq.getEl('trimStartInput').dispatchEvent('change');
@@ -2457,5 +2465,35 @@ test('E3 Interactive Timeline: mouse drag selection, multi-section, handle drag,
 
   // Undo last cut restores [4, 18]
   await legacyEq.getEl('edUndoCutBtn').click();
+  assert.deepEqual(intervals(legacyEq.editor), [[4, 18]]);
+
+  // 3. Modifier shortcuts (Cmd+I / Ctrl+Backspace) do not mutate sections, narrow (< 0.2s) cuts can be removed,
+  //    and nudging an interior section handle preserves focus across consecutive arrows.
+  legacyEq.editor.video.currentTime = 8;
+  await legacyEq.windowObj.dispatchEvent({ type: 'keydown', key: 'i', metaKey: true, target: legacyEq.document.documentElement });
+  await legacyEq.windowObj.dispatchEvent({ type: 'keydown', key: 'Backspace', ctrlKey: true, target: legacyEq.document.documentElement });
+  assert.deepEqual(intervals(legacyEq.editor), [[4, 18]]);
+
+  // Add a 0.3s cut [10.0, 10.3], then nudge the interior handle left twice to create a narrow 0.1s cut [10.0, 10.1]
+  // while verifying focus is preserved across consecutive arrow nudges, then remove the narrow cut via #cutsList.
+  legacyEq.getEl('cutStartInput').value = '10.0';
+  legacyEq.getEl('cutEndInput').value = '10.3';
+  await legacyEq.getEl('edAddCutBtn').click();
+  assert.deepEqual(intervals(legacyEq.editor), [[4, 10], [10.3, 18]]);
+
+  const interiorStartHandle = legacyEq.getEl('timelineSectionsLayer').children.find(
+    (c) => c.dataset && c.dataset.sectionEdge === 'start'
+  );
+  assert.ok(interiorStartHandle, 'Expected interior section start handle');
+  interiorStartHandle.focus();
+  await legacyEq.windowObj.dispatchEvent({ type: 'keydown', key: 'ArrowLeft', target: interiorStartHandle });
+  await legacyEq.windowObj.dispatchEvent({ type: 'keydown', key: 'ArrowLeft', target: legacyEq.document.activeElement });
+  assert.deepEqual(intervals(legacyEq.editor), [[4, 10], [10.1, 18]]);
+  assert.equal(legacyEq.document.activeElement.dataset.sectionEdge, 'start');
+  legacyEq.document.activeElement = null;
+
+  const cutRowDel = legacyEq.getEl('cutsList').children[0].children.find((c) => c.tagName === 'BUTTON');
+  assert.ok(cutRowDel, 'Expected remove button in #cutsList');
+  await cutRowDel.click();
   assert.deepEqual(intervals(legacyEq.editor), [[4, 18]]);
 });

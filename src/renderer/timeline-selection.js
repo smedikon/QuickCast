@@ -270,7 +270,7 @@
     for (let i = 0; i < sorted.length - 1; i += 1) {
       const gapStart = roundTime(sorted[i].end);
       const gapEnd = roundTime(sorted[i + 1].start);
-      if (roundTime(gapEnd - gapStart) > MERGE_GAP_SEC) {
+      if (roundTime(gapEnd - gapStart) >= MERGE_GAP_SEC) {
         cuts.push({
           id: `cut-gap-${i}`,
           start: gapStart,
