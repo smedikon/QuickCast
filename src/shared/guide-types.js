@@ -55,7 +55,7 @@
       cropRect: opts.cropRect || null,
       appName: String(opts.appName || ''),
       windowTitle: String(opts.windowTitle || ''),
-      elementLabel: opts.elementLabel !== undefined && opts.elementLabel !== '' ? String(opts.elementLabel) : null,
+      elementLabel: opts.elementLabel !== null && opts.elementLabel !== undefined && opts.elementLabel !== '' ? String(opts.elementLabel) : null,
       rawTitle: String(opts.rawTitle || ''),
       title: String(opts.title || opts.rawTitle || ''),
       description: String(opts.description || ''),
