@@ -489,3 +489,65 @@ test('11. Store persists lastUsed.regionsByDisplay and lastUsed.region safely ac
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('12. E3 Multi-section export produces one joined MP4/GIF with remapped chapters and falls back to computeKeptIntervals', async () => {
+  const fallback = ffmpegService.resolveKeptIntervals({
+    trimStart: 1,
+    trimEnd: 8,
+    cuts: [{ start: 3, end: 5 }],
+    durationSec: 10
+  });
+  assert.deepEqual(fallback, ffmpegService.computeKeptIntervals(1, 8, [{ start: 3, end: 5 }]));
+
+  const tmpDir = makeTmpDir('qc-multisection-export-');
+  const srcMp4 = path.join(tmpDir, 'source.mp4');
+  const outMp4 = path.join(tmpDir, 'joined.mp4');
+  const outGif = path.join(tmpDir, 'joined.gif');
+  createSampleMp4(srcMp4, { durationSec: 6, withTone: true });
+  const origSize = fs.statSync(srcMp4).size;
+
+  const keptIntervals = [
+    { start: 0.5, end: 2.0 },
+    { start: 3.5, end: 5.0 }
+  ];
+  const chapters = [
+    { timeSec: 1.0, title: 'Sec 1' },
+    { timeSec: 2.5, title: 'Cut Out' },
+    { timeSec: 4.0, title: 'Sec 2' }
+  ];
+
+  try {
+    const mp4Res = await ffmpegService.exportEditedVideo({
+      inputPath: srcMp4,
+      outputPath: outMp4,
+      keptIntervals,
+      chapters,
+      encoderMode: 'cpu'
+    });
+    assert.equal(fs.existsSync(outMp4), true);
+    assert.equal(mp4Res.usedStreamCopy, false);
+    assert.equal(Math.abs(mp4Res.durationSec - 3.0) < 0.05, true);
+
+    const probed = await ffmpegService.probeMedia(outMp4);
+    assert.ok(Math.abs(probed.durationSec - 3.0) <= 0.5, `Expected ~3.0s joined MP4, got ${probed.durationSec}s`);
+    assert.equal(probed.hasAudio, true);
+    assert.equal(probed.chapters.length, 2);
+    assert.equal(probed.chapters[0].title, 'Sec 1');
+    assert.ok(Math.abs(probed.chapters[0].timeSec - 0.5) <= 0.6, `Unexpected ch0 timeSec: ${probed.chapters[0].timeSec}`);
+    assert.equal(probed.chapters[1].title, 'Sec 2');
+    assert.ok(Math.abs(probed.chapters[1].timeSec - 2.0) <= 0.6, `Unexpected ch1 timeSec: ${probed.chapters[1].timeSec}`);
+    assert.equal(fs.statSync(srcMp4).size, origSize);
+
+    const gifRes = await ffmpegService.exportGif({
+      inputPath: srcMp4,
+      outputPath: outGif,
+      keptIntervals
+    });
+    assert.equal(fs.existsSync(outGif), true);
+    assert.ok(gifRes.sizeBytes > 0);
+    assert.equal(Math.abs(gifRes.durationSec - 3.0) < 0.05, true);
+    assert.equal(fs.readFileSync(outGif).toString('ascii', 0, 3), 'GIF');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

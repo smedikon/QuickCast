@@ -525,6 +525,30 @@ function computeKeptIntervals(trimStart, trimEnd, cuts = []) {
   return kept;
 }
 
+function resolveKeptIntervals({ keptIntervals = null, trimStart = 0, trimEnd, cuts = [], durationSec = 0 } = {}) {
+  if (Array.isArray(keptIntervals) && keptIntervals.length > 0) {
+    const maxEnd = Number.isFinite(Number(durationSec)) && Number(durationSec) > 0 ? Number(durationSec) : Infinity;
+    const normalized = keptIntervals
+      .map((s) => ({
+        start: Math.max(0, Math.min(maxEnd, Number(s && s.start))),
+        end: Math.max(0, Math.min(maxEnd, Number(s && s.end)))
+      }))
+      .filter((s) => Number.isFinite(s.start) && Number.isFinite(s.end) && s.end - s.start > 0.05)
+      .sort((a, b) => a.start - b.start || a.end - b.end);
+
+    const merged = [];
+    for (const seg of normalized) {
+      if (merged.length === 0 || seg.start > merged[merged.length - 1].end) {
+        merged.push({ ...seg });
+      } else {
+        merged[merged.length - 1].end = Math.max(merged[merged.length - 1].end, seg.end);
+      }
+    }
+    return merged;
+  }
+  return computeKeptIntervals(trimStart, trimEnd, cuts);
+}
+
 function mapTimeToEditedTimeline(origSec, keptIntervals) {
   let offset = 0;
   for (const seg of keptIntervals) {
@@ -627,6 +651,7 @@ async function exportEditedVideo({
   trimStart = 0,
   trimEnd,
   cuts = [],
+  keptIntervals = null,
   blurs = [],
   crop = null,
   chapters = [],
@@ -644,7 +669,13 @@ async function exportEditedVideo({
   }
   const probe = await probeMedia(inputPath);
   const effectiveEnd = trimEnd !== undefined && trimEnd !== null ? Math.min(probe.durationSec, trimEnd) : probe.durationSec;
-  const kept = computeKeptIntervals(trimStart, effectiveEnd, cuts);
+  const kept = resolveKeptIntervals({
+    keptIntervals,
+    trimStart,
+    trimEnd: effectiveEnd,
+    cuts,
+    durationSec: probe.durationSec
+  });
   if (kept.length === 0) {
     throw new Error('No video duration left after trim and cuts.');
   }
@@ -835,7 +866,7 @@ async function exportEditedVideo({
   }
 }
 
-async function exportGif({ inputPath, outputPath, trimStart = 0, trimEnd, cuts = [], blurs = [], crop = null, onProgress = null, signal = null }) {
+async function exportGif({ inputPath, outputPath, trimStart = 0, trimEnd, cuts = [], keptIntervals = null, blurs = [], crop = null, onProgress = null, signal = null }) {
   if (signal && signal.aborted) {
     if (outputPath && fs.existsSync(outputPath)) {
       try { fs.unlinkSync(outputPath); } catch {}
@@ -844,7 +875,13 @@ async function exportGif({ inputPath, outputPath, trimStart = 0, trimEnd, cuts =
   }
   const probe = await probeMedia(inputPath);
   const effectiveEnd = trimEnd !== undefined && trimEnd !== null ? Math.min(probe.durationSec, trimEnd) : probe.durationSec;
-  const kept = computeKeptIntervals(trimStart, effectiveEnd, cuts);
+  const kept = resolveKeptIntervals({
+    keptIntervals,
+    trimStart,
+    trimEnd: effectiveEnd,
+    cuts,
+    durationSec: probe.durationSec
+  });
   if (kept.length === 0) {
     throw new Error('No duration selected for GIF export.');
   }
@@ -914,6 +951,8 @@ module.exports = {
   getWaveform,
   detectSilences,
   computeKeptIntervals,
+  resolveKeptIntervals,
+  remapChaptersForExport,
   exportEditedVideo,
   exportGif
 };
