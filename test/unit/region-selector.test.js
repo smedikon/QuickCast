@@ -427,6 +427,10 @@ test('E1 coordinated multi-monitor: negative origin, seam suppression, anchor-on
   assert.equal(left.sentPointerEvents[1].x, -120);
   assert.equal(left.sentPointerEvents[1].y, 220);
 
+  // Releasing mouseup on the OTHER display overlay still dispatches { type: 'up' } in virtual DIPs
+  await right.dispatchWin('mouseup', { clientX: 150, clientY: 240 });
+  assert.deepEqual({ ...right.sentPointerEvents.at(-1) }, { type: 'up', x: 150, y: 240 });
+
   // Enter confirms canonical globalDraftRect
   await right.dispatchWin('keydown', { key: 'Enter' });
   assert.deepEqual(right.getConfirmed(), { x: -300, y: 120, width: 800, height: 500 });

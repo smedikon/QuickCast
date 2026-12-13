@@ -369,6 +369,9 @@
     if (!sync) return;
     mode = sync.mode || 'draw';
     globalDraftRect = sync.draftRect || null;
+    if (mode === 'adjust' || (mode === 'draw' && !globalDraftRect)) {
+      activeCoordinatedDrag = false;
+    }
     if (sync.activeAspectLabel !== undefined) {
       activeAspectRatio = parseAspectValue(sync.activeAspectLabel);
     }
@@ -550,7 +553,6 @@
 
   window.addEventListener('mouseup', (e) => {
     if (initData.coordinated) {
-      if (!activeCoordinatedDrag) return;
       activeCoordinatedDrag = false;
       const pt = toVirtualPoint(e.clientX, e.clientY);
       window.regionSelectorApi?.sendPointerEvent?.({ type: 'up', x: pt.x, y: pt.y });

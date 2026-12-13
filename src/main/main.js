@@ -1036,6 +1036,8 @@ function openRegionSelector(optsOrDisplayId) {
 
     const handlePointerMove = (vx, vy) => {
       if (!interaction) return;
+      interaction.lastX = vx;
+      interaction.lastY = vy;
       if (interaction.type === 'draw') {
         const left = Math.min(interaction.startX, vx);
         const top = Math.min(interaction.startY, vy);
@@ -1107,12 +1109,26 @@ function openRegionSelector(optsOrDisplayId) {
       } else if (ev.type === 'up') {
         stopCursorPoll();
         if (!interaction) return;
+        let ux = ev.x;
+        let uy = ev.y;
+        try {
+          const pt = screen.getCursorScreenPoint();
+          if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
+            ux = Math.round(pt.x);
+            uy = Math.round(pt.y);
+          }
+        } catch {
+          if (Number.isFinite(interaction.lastX) && Number.isFinite(interaction.lastY)) {
+            ux = interaction.lastX;
+            uy = interaction.lastY;
+          }
+        }
         const type = interaction.type;
         if (type === 'draw') {
-          const left = Math.min(interaction.startX, ev.x);
-          const top = Math.min(interaction.startY, ev.y);
-          const width = Math.abs(ev.x - interaction.startX);
-          const height = Math.abs(ev.y - interaction.startY);
+          const left = Math.min(interaction.startX, ux);
+          const top = Math.min(interaction.startY, uy);
+          const width = Math.abs(ux - interaction.startX);
+          const height = Math.abs(uy - interaction.startY);
           interaction = null;
           if (width >= 16 && height >= 16) {
             draftRect = regionGeometry.normalizeRegion({ x: left, y: top, width, height }, displays);
