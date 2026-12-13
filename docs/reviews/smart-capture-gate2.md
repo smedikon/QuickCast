@@ -78,3 +78,11 @@ Hard Rules compliance (additive only, no embedded API keys, `rawSteps` + `smartS
 6. **`limits()` seam defined but only `canUseGuideMode()` is enforced** (`entitlements.js`) — **Log** (no limits exist in v2.0.0; `limits()` is the future seam).
 7. **Windows click coordinate DIP roundtrip 1px rounding** (`capture-source.js`, `win32.js`) — **Log** (acceptable 1px tolerance).
 8. **Library rows omit `updatedAt` and All Clicks cards omit `timestampMs`** (`guide-editor.js`) — **Log** (covered in Phase 4 Impeccable pass if helpful).
+
+---
+
+## Round 2 Verification (after `70e4083`)
+
+- **Reviewers:** `egm-codebase-details` (`c7cdbdd2`), `egm-design` (`a07c09bd`)
+- **Result:** **0 Blockers, 0 Majors** (All Round 1 Blockers and Majors verified resolved; non-blocking Minors logged).
+
