@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QuickCast v2.0.0 Guide Mode (Smart Capture) — Documentation</title>
+  <meta name="description" content="QuickCast v2.0.0 Guide Mode: local-first click capture, cropped marked screenshots, privacy auto-redaction, Route A/B/C smart step distillation, and SharePoint HTML, PDF, Markdown, and SKILL.md exports.">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./site.css">
+</head>
+<body id="top">
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="header-actions">
+        <button id="sidebarToggle" class="btn btn-compact" type="button" aria-expanded="true" aria-controls="docSidebar">Sidebar</button>
+        <a class="brand" href="./index.html" aria-label="QuickCast home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+              <circle cx="9" cy="9" r="6.25" stroke="var(--color-accent)" stroke-width="1.6"/>
+              <circle cx="9" cy="9" r="2.75" fill="var(--color-live)"/>
+            </svg>
+          </span>
+          <span class="brand-name">QuickCast</span>
+        </a>
+      </div>
+
+      <nav class="header-nav" aria-label="Guide Mode sections">
+        <a class="nav-link" href="./index.html">Home</a>
+        <a class="nav-link" href="#sec-capture">Capture</a>
+        <a class="nav-link" href="#sec-routes">Routes A/B/C</a>
+        <a class="nav-link" href="#sec-keys">API Keys</a>
+        <a class="nav-link" href="#sec-exports">Exports</a>
+        <a class="nav-link" href="#sec-arch">Architecture</a>
+      </nav>
+
+      <div class="header-actions">
+        <a class="btn btn-primary btn-compact" href="https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-2.0.0-universal.dmg">Download v2.0.0</a>
+        <a class="btn btn-compact" href="https://github.com/smedikon/QuickCast">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <div id="pageShell" class="page-shell">
+    <aside id="docSidebar" class="doc-sidebar" aria-label="Guide Mode contents">
+      <div>
+        <div class="sidebar-head">
+          <h2 class="sidebar-group-title" style="margin:0;padding:0;">Guide Mode TOC</h2>
+        </div>
+
+        <details class="nav-group" open>
+          <summary class="nav-group-summary">
+            <span>Guide Mode v2.0.0</span>
+            <span class="nav-group-meta"><span class="nav-group-count">5</span></span>
+          </summary>
+          <div class="nav-group-links">
+            <a class="sidebar-link active" href="#sec-overview">1. Overview &amp; UI</a>
+            <a class="sidebar-link" href="#sec-capture">2. Capture &amp; Privacy</a>
+            <a class="sidebar-link" href="#sec-permissions">3. Permissions</a>
+            <a class="sidebar-link" href="#sec-data">4. Data Model</a>
+            <a class="sidebar-link" href="#sec-routes">5. Processing Routes</a>
+          </div>
+        </details>
+
+        <details class="nav-group" open>
+          <summary class="nav-group-summary">
+            <span>Reference &amp; Internals</span>
+            <span class="nav-group-meta"><span class="nav-group-count">4</span></span>
+          </summary>
+          <div class="nav-group-links">
+            <a class="sidebar-link" href="#sec-keys">6. Getting an API Key</a>
+            <a class="sidebar-link" href="#sec-exports">7. Step Editor &amp; Exports</a>
+            <a class="sidebar-link" href="#sec-seam">8. Entitlements Seam</a>
+            <a class="sidebar-link" href="#sec-arch">9. Architecture &amp; Graph</a>
+          </div>
+        </details>
+
+        <details class="nav-group" open>
+          <summary class="nav-group-summary">
+            <span>Cross-Links</span>
+            <span class="nav-group-meta"><span class="nav-group-count">4</span></span>
+          </summary>
+          <div class="nav-group-links">
+            <a class="sidebar-link" href="./index.html">QuickCast Main Docs</a>
+            <a class="sidebar-link" href="./graphify-out/graph.html">Interactive Code Graph</a>
+            <a class="sidebar-link" href="https://github.com/smedikon/QuickCast/blob/main/docs/designs/smart-capture.md">Design Spec</a>
+            <a class="sidebar-link" href="https://github.com/smedikon/QuickCast/blob/main/graphify-out/GRAPH_REPORT.md">Graphify Report</a>
+          </div>
+        </details>
+      </div>
+    </aside>
+
+    <main class="main-col">
+      <div class="content-wrap">
+        <section id="sec-overview" class="doc-band">
+          <div class="hero-copy" style="max-width:none;">
+            <span class="hero-badge">QuickCast v2.0.0 · Guide Mode (Smart Capture)</span>
+            <h1 class="hero-title" style="font-size:clamp(2rem,3.6vw,3rem);">Turn real clicks into clean, shareable guides.</h1>
+            <p class="hero-sub">Guide Mode runs alongside QuickCast video recording without changing it. Perform any workflow on screen while QuickCast captures cropped click screenshots, preserves raw click history forever, distills steps locally or with your own AI tool, and exports to SharePoint-ready HTML, PDF, Markdown, or <code>SKILL.md</code>.</p>
+          </div>
+          <div class="screenshot-grid" style="margin-top:var(--space-5);display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:var(--space-4);">
+            <figure class="shot-card">
+              <img src="./screenshots/mac/guide-library.png" alt="QuickCast Guide Mode Library view" style="width:100%;border-radius:8px;border:1px solid var(--color-rule);">
+              <figcaption class="helper-text">Guides Library — searchable local guides with Voice narration toggle and Case ID prefix.</figcaption>
+            </figure>
+            <figure class="shot-card">
+              <img src="./screenshots/mac/guide-editor.png" alt="QuickCast Guide Mode Step Editor view" style="width:100%;border-radius:8px;border:1px solid var(--color-rule);">
+              <figcaption class="helper-text">Step Editor — Smart Steps / All Clicks toggle, interactive blur preview, Route A/B/C, and 4 exports.</figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <section id="sec-capture" class="doc-band">
+          <h2 class="section-heading">How Capture &amp; Privacy Work</h2>
+          <p class="section-lead">Global click listening is isolated behind <code>CaptureSource</code> using QuickCast's native macOS Swift helper and Windows Win32 + UI Automation helper — zero extra runtime npm dependencies.</p>
+          <div style="margin:var(--space-4) 0;">
+            <img src="./screenshots/mac/guide-pill.png" alt="QuickCast Guide Mode floating control pill" style="max-width:380px;border-radius:999px;border:1px solid var(--color-rule);">
+          </div>
+          <ul class="bullet-list">
+            <li><strong>Cropped marked screenshots:</strong> Each click captures the active display via Electron <code>desktopCapturer</code>, crops a <code>960×640</code> logical region clamped to display bounds, and draws a crisp click ring centered on <code>(clickX, clickY)</code>.</li>
+            <li><strong>Self-click exclusion:</strong> Clicks on QuickCast windows, PID, or the floating pill are never captured.</li>
+            <li><strong>Password &amp; secure-field protection:</strong> OS secure-field / UIA attributes and password cues set <code>redacted: true</code>, redact <code>elementLabel</code> on disk, and automatically blur the field region on both full and cropped images.</li>
+          </ul>
+        </section>
+
+        <section id="sec-permissions" class="doc-band">
+          <h2 class="section-heading">Permissions &amp; Why</h2>
+          <p class="section-lead">macOS requires Screen Recording (to capture click frames) and Accessibility (to listen for global clicks and read window titles / element labels outside QuickCast). Windows requires no extra elevation.</p>
+          <img src="./screenshots/mac/permissions-modal.png" alt="QuickCast macOS Permissions Modal showing Accessibility" style="width:100%;max-width:760px;border-radius:10px;border:1px solid var(--color-rule);margin-top:var(--space-3);">
+        </section>
+
+        <section id="sec-data" class="doc-band">
+          <h2 class="section-heading">Data Model &amp; Local Storage</h2>
+          <p class="section-lead">Everything is stored locally under <code>&lt;userData&gt;/guides/&lt;guideId&gt;/</code> with <code>guide.json</code> and <code>assets/</code>. No accounts, no cloud sync, and no telemetry.</p>
+          <table class="spec-table">
+            <thead>
+              <tr><th>Field / Artifact</th><th>Behavior</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>rawSteps[]</code></td><td>Immutable click history (<code>All Clicks</code>). Never deleted when Smart Steps are edited or removed.</td></tr>
+              <tr><td><code>smartSteps[]</code></td><td>Distilled tutorial steps linked via <code>sourceStepId</code>. Editable, reorderable, supports manual steps and non-destructive blur regions.</td></tr>
+              <tr><td><code>smartSource</code></td><td>Records <code>local</code>, <code>prompt</code>, or <code>api</code> (with provider/model and timestamp) so processing state is always transparent.</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section id="sec-routes" class="doc-band">
+          <h2 class="section-heading">Smart Step Processing (Routes A, B &amp; C)</h2>
+          <p class="section-lead">All three routes implement <code>SmartStepsProvider</code> and pass through the same strict JSON schema validator. With no API key configured, QuickCast makes zero network calls.</p>
+          <table class="spec-table">
+            <thead>
+              <tr><th>Route</th><th>Key / Network</th><th>What It Does</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Route A — Local Heuristics</strong></td><td>None (Default)</td><td>Drops QuickCast UI clicks, collapses double-clicks, merges rapid clicks (&le; 600 ms &amp; &le; 12 px), drops near-duplicate screenshots, generates contextual titles, and flags password fields.</td></tr>
+              <tr><td><strong>Route B — AI Prompt Bundle</strong></td><td>None</td><td>Exports <code>prompt.md</code>, <code>steps.json</code>, <code>schema.json</code>, and <code>images/</code> for any external AI tool (including Claude Code). Importing validates JSON, shows a diff preview, and applies only on confirmation.</td></tr>
+              <tr><td><strong>Route C — User API Key</strong></td><td>User's own key</td><td>Calls Gemini, Anthropic, OpenAI, OpenRouter, Perplexity, or any OpenAI-compatible endpoint directly. Key is encrypted in OS Keychain via Electron <code>safeStorage</code>. Failures preserve Route A steps and explain why.</td></tr>
+            </tbody>
+          </table>
+          <img src="./screenshots/mac/guide-settings.png" alt="QuickCast Settings showing Guide Mode AI configuration" style="width:100%;max-width:760px;border-radius:10px;border:1px solid var(--color-rule);margin-top:var(--space-4);">
+        </section>
+
+        <section id="sec-keys" class="doc-band">
+          <h2 class="section-heading">Getting an API Key</h2>
+          <p class="section-lead">QuickCast ships with zero developer API keys. Route C is optional, and all usage is billed directly to your own provider account.</p>
+          <ul class="bullet-list">
+            <li><strong>Gemini (Google AI Studio):</strong> <a href="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a> — Sign in, click <em>Create API key</em>, and paste into Settings.</li>
+            <li><strong>Anthropic (Claude):</strong> <a href="https://platform.claude.com/keys/api-keys">platform.claude.com/keys/api-keys</a> — Create an API key on Claude Platform. <em>(Claude Code subscriptions do not provide a pasteable key; use Claude Code via Route B Prompt Bundle.)</em></li>
+            <li><strong>OpenAI:</strong> <a href="https://platform.openai.com/api-keys">platform.openai.com/api-keys</a> — Create a secret key with Base URL <code>https://api.openai.com/v1</code>.</li>
+            <li><strong>OpenRouter:</strong> <a href="https://openrouter.ai/keys">openrouter.ai/keys</a> — Create a key with Base URL <code>https://openrouter.ai/api/v1</code>.</li>
+            <li><strong>Perplexity:</strong> <a href="https://console.perplexity.ai/">console.perplexity.ai</a> — Generate an API key with Base URL <code>https://api.perplexity.ai</code>.</li>
+          </ul>
+        </section>
+
+        <section id="sec-exports" class="doc-band">
+          <h2 class="section-heading">Step Editor &amp; Exports</h2>
+          <p class="section-lead">Edit titles, descriptions, order, manual steps, and blur regions, then export from the current edited state (prefixed with Case ID when set).</p>
+          <ul class="bullet-list">
+            <li><strong>HTML (SharePoint-ready):</strong> Single self-contained <code>.html</code> file with base64 PNGs, inline neutral CSS, zero scripts, and zero external requests.</li>
+            <li><strong>PDF:</strong> Rendered from the same HTML via Electron <code>printToPDF</code> with A4 margins and page-break-safe steps.</li>
+            <li><strong>Markdown (<code>.zip</code>):</strong> Contains <code>guide.md</code> plus <code>assets/step-01.png</code>… with relative links.</li>
+            <li><strong><code>SKILL.md</code>:</strong> Editable YAML frontmatter (<code>name</code>, <code>description</code>, <code>triggers</code>, <code>preconditions</code>, <code>postconditions</code>), numbered steps, and Verification section.</li>
+          </ul>
+        </section>
+
+        <section id="sec-seam" class="doc-band">
+          <h2 class="section-heading">Entitlements Seam</h2>
+          <p class="section-lead"><code>src/main/guide/entitlements.js</code> exposes <code>canUseGuideMode()</code> (returns <code>true</code>) and <code>limits()</code> (returns unlimited) at every Guide Mode entry point, with zero paywall, account, or upgrade copy in the UI.</p>
+        </section>
+
+        <section id="sec-arch" class="doc-band">
+          <h2 class="section-heading">Architecture &amp; Code Graph</h2>
+          <p class="section-lead">End-to-end Guide Mode pipeline and the Graphify AST module subgraph (new Guide Mode modules in amber, direct 1-hop QuickCast neighbors in blue).</p>
+          <div style="display:flex;flex-direction:column;gap:var(--space-4);margin-top:var(--space-3);">
+            <img src="./diagrams/guide-mode-workflow.svg" alt="QuickCast v2.0.0 Guide Mode workflow diagram" style="width:100%;border-radius:10px;border:1px solid var(--color-rule);">
+            <img src="./images/guide-mode-graph.png" alt="QuickCast Guide Mode Graphify module subgraph" style="width:100%;border-radius:10px;border:1px solid var(--color-rule);">
+          </div>
+          <p class="helper-text" style="margin-top:var(--space-3);">
+            Explore the full codebase graph: <a href="https://smedikon.github.io/QuickCast/graphify-out/graph.html">Live Interactive Graph</a> · <a href="https://github.com/smedikon/QuickCast/blob/main/graphify-out/GRAPH_REPORT.md">GRAPH_REPORT.md</a> · <a href="https://github.com/smedikon/QuickCast/blob/main/docs/designs/smart-capture.md">Design Spec</a>
+          </p>
+        </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

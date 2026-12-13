@@ -2143,7 +2143,7 @@ test('v1.2.4 Editor Crop Frame: mutual exclusivity with Blur, aspect presets, ex
   assert.equal(loadCalled, true);
 });
 
-test('v1.2.5 Permissions modal gating & Reset & Re-request flow across darwin and win32', async () => {
+test('v2.0.0 Permissions modal gating & Reset & Re-request flow across darwin and win32', async () => {
   async function bootPermissionsScenario({ platform, firstRunCompleted, permissions }) {
     const { windowObj, document, getEl } = createDomSandbox();
     document.body = { dataset: {} };
@@ -2158,7 +2158,7 @@ test('v1.2.5 Permissions modal gating & Reset & Re-request flow across darwin an
     const api = {
       getBootstrap: async () => ({
         platform,
-        version: '1.2.5',
+        version: '2.0.0',
         capabilities: {
           needsPermissionsFlow: !isWin,
           hasMenuBarToggle: !isWin,
@@ -2949,7 +2949,7 @@ test('E4 Advanced Settings UI: Organize recordings into date folders toggle, fil
   const api = {
     getBootstrap: async () => ({
       platform: 'darwin',
-      version: '1.2.5',
+      version: '2.0.0',
       capabilities: {
         needsPermissionsFlow: true,
         hasMenuBarToggle: true,

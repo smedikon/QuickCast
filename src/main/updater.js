@@ -679,7 +679,7 @@ function launchWindowsUpdateAndRelaunch({
 
 async function downloadAndInstallUpdate({
   updateInfo,
-  currentVersion = '1.2.5',
+  currentVersion = '2.0.0',
   repo = 'smedikon/QuickCast',
   requireChecksum = true,
   platform = process.platform,

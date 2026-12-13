@@ -1,7 +1,7 @@
 # QuickCast Guide Mode (Smart Capture) Specification
 
-**Status:** Draft (Phase 0 — awaiting Gate 1 review)  
-**Target Version:** `2.0.0` (bump from `1.2.5` executed in Phase 5)  
+**Status:** Implemented (`v2.0.0`, `2026-12-12`, merge commit `b941d76`)  
+**Version:** `2.0.0` (bumped from `1.2.5` in Phase 5)  
 **Target Repository:** QuickCast (Electron `35.7.5`, Node `>=20.0.0`, macOS 13+ & Windows 10/11)  
 **Cross-Links:** [Guide Mode User Guide (`GUIDE_MODE.md`)](../../GUIDE_MODE.md) · [Graphify Report](../../graphify-out/GRAPH_REPORT.md) · [Live Interactive Graph](https://smedikon.github.io/QuickCast/graphify-out/graph.html)
 
@@ -280,10 +280,10 @@ Implemented in `src/main/guide/ai-providers.js`, `src/main/guide/secret-store.js
 - **In-app key help**:
   - Each provider carries a **"How to get a key"** link (`guide:openProviderKeyPage` validated against `isTrustedProviderKeyUrl` allowlist), a hover tooltip with short steps, and a plain billing notice (*"Usage is billed directly to your own account with this provider."*):
     - Gemini: `https://aistudio.google.com/apikey`
-    - Anthropic: `https://console.anthropic.com/settings/keys`
+    - Anthropic: `https://platform.claude.com/keys/api-keys` (redirects from `console.anthropic.com/settings/keys`)
     - OpenAI: `https://platform.openai.com/api-keys`
     - OpenRouter: `https://openrouter.ai/keys`
-    - Perplexity: `https://www.perplexity.ai/settings/api`
+    - Perplexity: `https://console.perplexity.ai/` (redirects from `perplexity.ai/settings/api`)
 
 ---
 

@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 340" width="1000" height="340" role="img" aria-labelledby="qc-guide-flow-title">
+  <title id="qc-guide-flow-title">QuickCast v2.0.0 Guide Mode Workflow</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#F2B233"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#68B5FA"/>
+    </marker>
+  </defs>
+
+  <rect width="1000" height="340" rx="12" fill="#0F1115"/>
+  <rect x="1" y="1" width="998" height="338" rx="11" fill="none" stroke="#2D3139" stroke-width="1"/>
+
+  <text x="28" y="34" fill="#969CA8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" letter-spacing="1.2">QUICKCAST v2.0.0 · GUIDE MODE (SMART CAPTURE) PIPELINE</text>
+
+  <!-- Stage 1 -->
+  <rect x="28" y="58" width="172" height="176" rx="8" fill="#171A20" stroke="#2D3139" stroke-width="1.2"/>
+  <text x="44" y="84" fill="#F2B233" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="600">01 CAPTURE</text>
+  <text x="44" y="106" fill="#EFF1F5" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600">Global Clicks</text>
+  <text x="44" y="130" fill="#969CA8" font-family="system-ui, -apple-system, sans-serif" font-size="11.5">macOS Swift AX +</text>
+  <text x="44" y="146" fill="#969CA8" font-family="system-ui, -apple-system, sans-serif" font-size="11.5">Win32 / UIA Hook</text>
+  <text x="44" y="172" fill="#68B5FA" font-family="ui-monospace, Menlo, monospace" font-size="10.5">desktopCapturer</text>
+  <text x="44" y="190" fill="#68B5FA" font-family="ui-monospace, Menlo, monospace" font-size="10.5">app + title + label</text>
+  <text x="44" y="216" fill="#57C885" font-family="ui-monospace, Menlo, monospace" font-size="10">Self-clicks excluded</text>
+
+  <line x1="202" y1="146" x2="224" y2="146" stroke="#F2B233" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <!-- Stage 2 -->
+  <rect x="228" y="58" width="172" height="176" rx="8" fill="#171A20" stroke="#2D3139" stroke-width="1.2"/>
+  <text x="244" y="84" fill="#F2B233" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="600">02 REDACT &amp; CROP</text>
+  <text x="244" y="106" fill="#EFF1F5" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600">Image Ops</text>
+  <text x="244" y="130" fill="#969CA8" font-family="system-ui, -apple-system, sans-serif" font-size="11.5">960×640 clamped</text>
+  <text x="244" y="146" fill="#969CA8" font-family="system-ui, -apple-system, sans-serif" font-size="11.5">crop + amber ring</text>
+  <text x="244" y="172" fill="#68B5FA" font-family="ui-monospace, Menlo, monospace" font-size="10.5">full + crop PNGs</text>
+  <text x="244" y="190" fill="#68B5FA" font-family="ui-monospace, Menlo, monospace" font-size="10.5">guide.json (raw)</text>
+  <text x="244" y="216" fill="#F2B233" font-family="ui-monospace, Menlo, monospace" font-size="10">Password auto-blur</text>
+
+  <line x1="402" y1="146" x2="424" y2="146" stroke="#F2B233" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <!-- Stage 3 -->
+  <rect x="428" y="58" width="184" height="176" rx="8" fill="#171A20" stroke="#F2B233" stroke-width="1.4"/>
+  <text x="444" y="84" fill="#F2B233" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="600">03 SMART STEPS</text>
+  <text x="444" y="106" fill="#EFF1F5" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600">Three Routes</text>
+  <text x="444" y="132" fill="#EFF1F5" font-family="system-ui, -apple-system, sans-serif" font-size="11.5">A · Local Heuristics</text>
+  <text x="444" y="150" fill="#969CA8" font-family="system-ui, -apple-system, sans-serif" font-size="11.5">B · AI Prompt Bundle</text>
+  <text x="444" y="168" fill="#969CA8" font-family="system-ui, -apple-system, sans-serif" font-size="11.5">C · User Key (BYOK)</text>
+  <text x="444" y="196" fill="#68B5FA" font-family="ui-monospace, Menlo, monospace" font-size="10.5">smart-schema.js</text>
+  <text x="444" y="216" fill="#57C885" font-family="ui-monospace, Menlo, monospace" font-size="10">Strict JSON validator</text>
+
+  <line x1="614" y1="146" x2="636" y2="146" stroke="#F2B233" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <!-- Stage 4 -->
+  <rect x="640" y="58" width="164" height="176" rx="8" fill="#171A20" stroke="#2D3139" stroke-width="1.2"/>
+  <text x="656" y="84" fill="#F2B233" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="600">04 STEP EDITOR</text>
+  <text x="656" y="106" fill="#EFF1F5" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600">Dual Lists</text>
+  <text x="656" y="132" fill="#EFF1F5" font-family="system-ui, -apple-system, sans-serif" font-size="11.5">Smart Steps (edit)</text>
+  <text x="656" y="150" fill="#969CA8" font-family="system-ui, -apple-system, sans-serif" font-size="11.5">All Clicks (frozen)</text>
+  <text x="656" y="176" fill="#68B5FA" font-family="ui-monospace, Menlo, monospace" font-size="10.5">Reorder + Manual</text>
+  <text x="656" y="194" fill="#68B5FA" font-family="ui-monospace, Menlo, monospace" font-size="10.5">Interactive Blur</text>
+  <text x="656" y="216" fill="#969CA8" font-family="ui-monospace, Menlo, monospace" font-size="10">Raw never deleted</text>
+
+  <line x1="806" y1="146" x2="828" y2="146" stroke="#F2B233" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <!-- Stage 5 -->
+  <rect x="832" y="58" width="140" height="176" rx="8" fill="#171A20" stroke="#2D3139" stroke-width="1.2"/>
+  <text x="848" y="84" fill="#F2B233" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="600">05 EXPORTS</text>
+  <text x="848" y="106" fill="#EFF1F5" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600">4 Formats</text>
+  <text x="848" y="134" fill="#EFF1F5" font-family="ui-monospace, Menlo, monospace" font-size="11">guide.html</text>
+  <text x="848" y="154" fill="#EFF1F5" font-family="ui-monospace, Menlo, monospace" font-size="11">guide.pdf</text>
+  <text x="848" y="174" fill="#EFF1F5" font-family="ui-monospace, Menlo, monospace" font-size="11">guide.zip (MD)</text>
+  <text x="848" y="194" fill="#F2B233" font-family="ui-monospace, Menlo, monospace" font-size="11">SKILL.md</text>
+  <text x="848" y="216" fill="#57C885" font-family="ui-monospace, Menlo, monospace" font-size="10">SharePoint-ready</text>
+
+  <!-- Bottom Storage & Security Bar -->
+  <rect x="28" y="256" width="944" height="56" rx="8" fill="#14171D" stroke="#2D3139" stroke-width="1"/>
+  <text x="48" y="280" fill="#EFF1F5" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600">Local-First Storage &amp; Zero-Network Default</text>
+  <text x="48" y="298" fill="#969CA8" font-family="ui-monospace, Menlo, monospace" font-size="11">userData/guides/&lt;guideId&gt;/{guide.json, assets/}  ·  OS Keychain (safeStorage)  ·  entitlements.js seam</text>
+  <text x="795" y="289" fill="#57C885" font-family="ui-monospace, Menlo, monospace" font-size="11">connect-src 'none'</text>
+</svg>
