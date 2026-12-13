@@ -196,7 +196,7 @@ function createDomSandbox() {
 test('Req 1 & 10: Strict CSP (connect-src none), zero emoji icons, vendor-neutral copy, accessible handles', () => {
   const indexHtml = readRenderer('index.html');
   const controlbarHtml = readRenderer('controlbar.html');
-  const allFiles = ['index.html', 'controlbar.html', 'app.js', 'editor.js', 'recorder-engine.js', 'controlbar.js'];
+  const allFiles = ['index.html', 'controlbar.html', 'app.js', 'timeline-selection.js', 'editor.js', 'recorder-engine.js', 'controlbar.js'];
 
   assert.match(indexHtml, /Content-Security-Policy[^>]*connect-src\s+'none'/i);
   assert.match(controlbarHtml, /Content-Security-Policy[^>]*connect-src\s+'none'/i);
@@ -251,12 +251,14 @@ test('Req 2: Safe Rename & Delete releases <video> handle before IPC and restore
     onProgress: () => () => {}
   };
 
-  vm.runInNewContext(readRenderer('editor.js'), {
+  const edSandbox = {
     window: windowObj,
     document,
     getComputedStyle: windowObj.getComputedStyle,
     console
-  });
+  };
+  vm.runInNewContext(readRenderer('timeline-selection.js'), edSandbox);
+  vm.runInNewContext(readRenderer('editor.js'), edSandbox);
 
   const editor = new windowObj.QuickCastEditor(api, () => {}, () => {});
   await editor.loadRecording({
@@ -584,12 +586,14 @@ test('Req 7: Editor keyboard controls (Space, Left/Right, Shift+Arrows, Trim han
     onProgress: () => () => {}
   };
 
-  vm.runInNewContext(readRenderer('editor.js'), {
+  const edSandbox = {
     window: windowObj,
     document,
     getComputedStyle: windowObj.getComputedStyle,
     console
-  });
+  };
+  vm.runInNewContext(readRenderer('timeline-selection.js'), edSandbox);
+  vm.runInNewContext(readRenderer('editor.js'), edSandbox);
 
   const editor = new windowObj.QuickCastEditor(api, () => {}, () => {});
   await editor.loadRecording({
@@ -1051,6 +1055,7 @@ test('v1.1.0 Feature 6: Editor waveform, hover tooltip, unsaved guard, interacti
     getComputedStyle: () => ({ getPropertyValue: () => '#68B5FA' }),
     requestAnimationFrame: () => 1
   };
+  vm.runInNewContext(readRenderer('timeline-selection.js'), edCtx);
   vm.runInNewContext(editorJs, edCtx);
   const editor = new edCtx.window.QuickCastEditor({
     getWaveform: async () => {
@@ -1104,6 +1109,7 @@ test('v1.1.0 Feature 6: Editor waveform, hover tooltip, unsaved guard, interacti
 test('v1.2.0 toFileUrl handles POSIX and Windows paths with spaces, #, and ?', () => {
   const ctx = { window: {}, globalThis: {} };
   ctx.window = ctx;
+  vm.runInNewContext(readRenderer('timeline-selection.js'), ctx);
   vm.runInNewContext(readRenderer('editor.js'), ctx);
 
   assert.equal(ctx.toFileUrl(''), '');
@@ -2088,6 +2094,7 @@ test('v1.2.4 Editor Crop Frame: mutual exclusivity with Blur, aspect presets, ex
     Boolean
   };
   ctx.window.document = ctx.document;
+  vm.runInNewContext(readRenderer('timeline-selection.js'), ctx);
   vm.runInNewContext(editorCode, ctx);
 
   const editor = new ctx.window.QuickCastEditor(api, () => {}, () => {});
@@ -2279,4 +2286,176 @@ test('v1.2.5 Permissions modal gating & Reset & Re-request flow across darwin an
   assert.equal(macScreenMissing.getResetCalls(), 1);
   assert.equal(macScreenMissing.getOpenSettingsCalls(), 1);
   assert.equal(macScreenMissing.getEl('permScreenHelpBanner').classList.contains('hidden'), false);
+});
+
+test('E3 Interactive Timeline: mouse drag selection, multi-section, handle drag, delete, shortcuts, and workflow equivalence', async () => {
+  const indexHtml = readRenderer('index.html');
+  assert.match(indexHtml, /<script src="timeline-selection\.js"><\/script>\s*<script src="editor\.js"><\/script>/);
+  for (const id of ['timelineSectionsLayer', 'timelineDraftBand', 'sectionsList', 'timelineHelpHint']) {
+    assert.match(indexHtml, new RegExp(`id="${id}"`), `index.html must contain #${id}`);
+  }
+
+  const plain = (v) => JSON.parse(JSON.stringify(v));
+  const intervals = (ed) => plain(ed.sections.map((s) => [s.start, s.end]));
+
+  function bootEditor(durationSec = 20) {
+    const { document, windowObj, getEl } = createDomSandbox();
+    const toasts = [];
+    let exportedPayload = null;
+    const api = {
+      probeVideo: async () => ({ durationSec, width: 1280, height: 720, chapters: [] }),
+      getWaveform: async () => ({ peaks: [] }),
+      onProgress: () => () => {},
+      exportEdited: async (payload) => {
+        exportedPayload = payload;
+        return {
+          entry: { filePath: '/tmp/joined.mp4', fileName: 'joined.mp4', sizeBytes: 2048, durationSec: 10 }
+        };
+      }
+    };
+    const ctx = {
+      window: windowObj,
+      document,
+      getComputedStyle: windowObj.getComputedStyle,
+      Math,
+      Date,
+      Number,
+      Array,
+      Boolean,
+      Map,
+      console
+    };
+    vm.runInNewContext(readRenderer('timeline-selection.js'), ctx);
+    vm.runInNewContext(readRenderer('editor.js'), ctx);
+
+    const editor = new windowObj.QuickCastEditor(api, (msg) => toasts.push(msg), () => {});
+    getEl('editorView').classList.remove('hidden');
+    return { editor, document, windowObj, getEl, toasts, getExported: () => exportedPayload };
+  }
+
+  // 1. Mouse drag-select on pristine clip -> multi-section -> scrub inside -> handle drag -> delete
+  const m = bootEditor(20);
+  await m.editor.loadRecording({
+    id: 'rec-e3-mouse',
+    fileName: 'clip.mp4',
+    filePath: '/tmp/clip.mp4',
+    durationSec: 20,
+    sizeBytes: 1024,
+    width: 1280,
+    height: 720
+  });
+  assert.equal(m.editor.sections.length, 1);
+  assert.equal(m.editor.selectionState.isPristineFullClip, true);
+
+  const track = m.getEl('timelineTrack');
+  // Track width is 800px -> 40px per second on a 20s clip
+  // Drag [4s, 10s] -> clientX 160 -> 400
+  await track.dispatchEvent({ type: 'mousedown', clientX: 160 });
+  await m.windowObj.dispatchEvent({ type: 'mousemove', clientX: 400 });
+  assert.equal(m.getEl('timelineDraftBand').classList.contains('hidden'), false);
+  await m.windowObj.dispatchEvent({ type: 'mouseup', clientX: 400 });
+  assert.deepEqual(intervals(m.editor), [[4, 10]]);
+  assert.equal(m.editor.hasUnsavedEdits(), true);
+
+  // Drag on unselected region [14s, 18s] -> clientX 560 -> 720 adds second section
+  await track.dispatchEvent({ type: 'mousedown', clientX: 560 });
+  await m.windowObj.dispatchEvent({ type: 'mousemove', clientX: 720 });
+  await m.windowObj.dispatchEvent({ type: 'mouseup', clientX: 720 });
+  assert.deepEqual(intervals(m.editor), [[4, 10], [14, 18]]);
+  assert.equal(m.getEl('edKeptDisplay').textContent, 'Kept: 10.0s');
+
+  // Click without drag (< 4px) inside first section [4, 10] seeks & selects it
+  await track.dispatchEvent({ type: 'mousedown', clientX: 240 }); // 6s
+  await m.windowObj.dispatchEvent({ type: 'mouseup', clientX: 241 });
+  assert.equal(m.editor.video.currentTime, 6);
+  assert.equal(m.editor.activeSectionId, m.editor.sections[0].id);
+
+  // Drag inside existing section without Shift scrubs playhead rather than creating a new section
+  await track.dispatchEvent({ type: 'mousedown', clientX: 240 });
+  await m.windowObj.dispatchEvent({ type: 'mousemove', clientX: 320 }); // 8s
+  await m.windowObj.dispatchEvent({ type: 'mouseup', clientX: 320 });
+  assert.equal(m.editor.video.currentTime, 8);
+  assert.equal(m.editor.sections.length, 2);
+
+  // Shift+drag starting inside an existing section [4, 10] starts a selection drag and merges/extends it
+  await track.dispatchEvent({ type: 'mousedown', clientX: 360, shiftKey: true }); // 9s
+  await m.windowObj.dispatchEvent({ type: 'mousemove', clientX: 480 }); // 12s
+  await m.windowObj.dispatchEvent({ type: 'mouseup', clientX: 480 });
+  assert.deepEqual(intervals(m.editor), [[4, 12], [14, 18]]);
+  // Undo Shift+drag to restore [[4, 10], [14, 18]]
+  await m.getEl('edUndoCutBtn').click();
+  assert.deepEqual(intervals(m.editor), [[4, 10], [14, 18]]);
+
+  // Drag #trimStartHandle to 2s (clientX 80)
+  await m.getEl('trimStartHandle').dispatchEvent({ type: 'mousedown', clientX: 160 });
+  await m.windowObj.dispatchEvent({ type: 'mousemove', clientX: 80 });
+  await m.windowObj.dispatchEvent({ type: 'mouseup', clientX: 80 });
+  assert.deepEqual(intervals(m.editor), [[2, 10], [14, 18]]);
+
+  // Playback timeupdate skips gap [10, 14] and pauses at 18
+  m.editor.video.paused = false;
+  m.editor.video.currentTime = 10.5;
+  await m.editor.video.dispatchEvent('timeupdate');
+  assert.equal(m.editor.video.currentTime, 14);
+  m.editor.video.currentTime = 18.0;
+  await m.editor.video.dispatchEvent('timeupdate');
+  assert.equal(m.editor.video.paused, true);
+  assert.equal(m.editor.video.currentTime, 2);
+
+  // Keyboard shortcuts: ] switches to second section, I sets start, O sets end, Delete removes it, Delete last restores full clip
+  await m.windowObj.dispatchEvent({ type: 'keydown', key: ']', target: m.document.documentElement });
+  assert.equal(m.editor.activeSectionId, m.editor.sections[1].id);
+  assert.equal(m.editor.video.currentTime, 14);
+
+  m.editor.video.currentTime = 15;
+  await m.windowObj.dispatchEvent({ type: 'keydown', key: 'i', target: m.document.documentElement });
+  assert.deepEqual(intervals(m.editor), [[2, 10], [15, 18]]);
+
+  await m.windowObj.dispatchEvent({ type: 'keydown', key: 'Delete', target: m.document.documentElement });
+  assert.deepEqual(intervals(m.editor), [[2, 10]]);
+
+  await m.windowObj.dispatchEvent({ type: 'keydown', key: 'Delete', target: m.document.documentElement });
+  assert.deepEqual(intervals(m.editor), [[0, 20]]);
+  assert.ok(m.toasts.some((t) => /full clip restored/i.test(t)));
+
+  // 2. Workflow Equivalence: mouse drags [4, 10] + [14, 18] vs Trim inputs [4, 18] + Set In/Out + Cut selection [10, 14]
+  const mouseEq = bootEditor(20);
+  await mouseEq.editor.loadRecording({ id: 'eq1', fileName: 'eq.mp4', filePath: '/tmp/eq.mp4', durationSec: 20 });
+  await mouseEq.getEl('timelineTrack').dispatchEvent({ type: 'mousedown', clientX: 160 });
+  await mouseEq.windowObj.dispatchEvent({ type: 'mousemove', clientX: 400 });
+  await mouseEq.windowObj.dispatchEvent({ type: 'mouseup', clientX: 400 });
+  await mouseEq.getEl('timelineTrack').dispatchEvent({ type: 'mousedown', clientX: 560 });
+  await mouseEq.windowObj.dispatchEvent({ type: 'mousemove', clientX: 720 });
+  await mouseEq.windowObj.dispatchEvent({ type: 'mouseup', clientX: 720 });
+  await mouseEq.getEl('edExportSharePointBtn').click();
+
+  const legacyEq = bootEditor(20);
+  await legacyEq.editor.loadRecording({ id: 'eq2', fileName: 'eq.mp4', filePath: '/tmp/eq.mp4', durationSec: 20 });
+  legacyEq.getEl('trimStartInput').value = '4';
+  await legacyEq.getEl('trimStartInput').dispatchEvent('change');
+  legacyEq.getEl('trimEndInput').value = '18';
+  await legacyEq.getEl('trimEndInput').dispatchEvent('change');
+  legacyEq.editor.video.currentTime = 10;
+  await legacyEq.getEl('setCutStartBtn').click();
+  legacyEq.editor.video.currentTime = 14;
+  await legacyEq.getEl('setCutEndBtn').click();
+  await legacyEq.getEl('edAddCutBtn').click();
+  await legacyEq.getEl('edExportSharePointBtn').click();
+
+  assert.deepEqual(
+    plain(mouseEq.editor.sections.map((s) => ({ start: s.start, end: s.end }))),
+    plain(legacyEq.editor.sections.map((s) => ({ start: s.start, end: s.end })))
+  );
+  assert.equal(mouseEq.editor.trimStart, legacyEq.editor.trimStart);
+  assert.equal(mouseEq.editor.trimEnd, legacyEq.editor.trimEnd);
+  assert.deepEqual(plain(mouseEq.editor.cuts), plain(legacyEq.editor.cuts));
+  assert.deepEqual(plain(mouseEq.getExported().keptIntervals), [
+    { start: 4, end: 10 },
+    { start: 14, end: 18 }
+  ]);
+  assert.deepEqual(plain(mouseEq.getExported().keptIntervals), plain(legacyEq.getExported().keptIntervals));
+
+  // Undo last cut restores [4, 18]
+  await legacyEq.getEl('edUndoCutBtn').click();
+  assert.deepEqual(intervals(legacyEq.editor), [[4, 18]]);
 });
