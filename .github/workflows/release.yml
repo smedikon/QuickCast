@@ -244,7 +244,16 @@ jobs:
           VERSION: ${{ github.ref_name }}
         run: |
           if [ -z "${HOMEBREW_TAP_TOKEN:-}" ]; then
+            echo "::warning title=Homebrew Tap Update Skipped::HOMEBREW_TAP_TOKEN secret not configured; Casks/quickcast.rb in ${GITHUB_REPOSITORY_OWNER}/homebrew-tap was NOT updated to ${VERSION}."
             echo "HOMEBREW_TAP_TOKEN secret not configured; skipping automatic Homebrew tap update."
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                printf '> [!WARNING]\n'
+                printf '> **Homebrew Tap Update Skipped** — `HOMEBREW_TAP_TOKEN` secret is not configured, so `Casks/quickcast.rb` in `%s/homebrew-tap` was **not** updated to `%s` and is now stale.\n' "${GITHUB_REPOSITORY_OWNER}" "${VERSION}"
+                printf '>\n'
+                printf '> Configure `HOMEBREW_TAP_TOKEN` under **Settings -> Secrets and variables -> Actions -> New repository secret** with write access to `%s/homebrew-tap`, and update `Casks/quickcast.rb` manually for `%s`.\n\n' "${GITHUB_REPOSITORY_OWNER}" "${VERSION}"
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
             exit 0
           fi
           CLEAN_VERSION="${VERSION#v}"

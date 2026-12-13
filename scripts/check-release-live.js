@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 const DEFAULT_ROOT_DIR = path.resolve(__dirname, '..');
+const DEFAULT_HOMEBREW_CASK_PATH = 'Casks/quickcast.rb';
 const DOC_FILES = [
   'README.md',
   'docs/DOCUMENTATION.md',
@@ -71,6 +72,7 @@ async function runSingleCheck({
   errorLog
 }) {
   let failures = 0;
+  let latestTag = '';
   const expectedAssets = [
     `QuickCast-${version}-universal.dmg`,
     `QuickCast-${version}-universal.zip`,
@@ -96,6 +98,7 @@ async function runSingleCheck({
       failures += 1;
     } else {
       const latestData = await resp.json();
+      latestTag = latestData.tag_name || '';
       if (latestData.tag_name !== expectedTag) {
         errorLog(`[FAIL] releases/latest tag_name is "${latestData.tag_name}", expected "${expectedTag}"`);
         failures += 1;
@@ -151,7 +154,113 @@ async function runSingleCheck({
     }
   }
 
-  return failures;
+  return { failures, latestTag };
+}
+
+function getHomebrewCaskUrl(repo, tapRepo = process.env.QUICKCAST_HOMEBREW_TAP_REPO || '') {
+  const owner = String(repo || 'smedikon/QuickCast').trim().split('/')[0] || 'smedikon';
+  const cleanedTapRepo = String(tapRepo || '').trim().replace(/^\/+|\/+$/g, '');
+  const resolvedTapRepo = cleanedTapRepo || `${owner}/homebrew-tap`;
+  return `https://raw.githubusercontent.com/${resolvedTapRepo}/main/${DEFAULT_HOMEBREW_CASK_PATH}`;
+}
+
+function parseHomebrewCaskVersion(caskContent) {
+  if (typeof caskContent !== 'string') return null;
+  const match = caskContent.match(/^\s*version\s+(["'])([^"'\r\n]+)\1/m);
+  if (!match) return null;
+  const trimmed = match[2].trim();
+  return trimmed || null;
+}
+
+async function checkHomebrewCask({
+  latestReleaseVersion,
+  repo = process.env.QUICKCAST_REPO || 'smedikon/QuickCast',
+  tapRepo = process.env.QUICKCAST_HOMEBREW_TAP_REPO || '',
+  version = '',
+  fetchImpl = globalThis.fetch,
+  log = console.log,
+  errorLog = console.error
+}) {
+  const caskUrl = getHomebrewCaskUrl(repo, tapRepo);
+  const normalizedReleaseVersion = latestReleaseVersion
+    ? String(latestReleaseVersion).replace(/^v/i, '').trim()
+    : '';
+
+  if (!normalizedReleaseVersion) {
+    errorLog(`[WARN] HOMEBREW CASK CHECK SKIPPED: latest GitHub Release version unavailable (${caskUrl})`);
+    return {
+      status: 'skipped',
+      stale: false,
+      caskVersion: null,
+      releaseVersion: null,
+      url: caskUrl
+    };
+  }
+
+  try {
+    const resp = await fetchImpl(caskUrl, {
+      headers: { 'User-Agent': `QuickCast-Release-Check/${version || normalizedReleaseVersion}` }
+    });
+    if (resp.status !== 200) {
+      errorLog(`[WARN] HOMEBREW CASK CHECK FAILED: HTTP ${resp.status} (${caskUrl})`);
+      return {
+        status: 'error',
+        stale: false,
+        caskVersion: null,
+        releaseVersion: normalizedReleaseVersion,
+        url: caskUrl,
+        error: `HTTP ${resp.status}`
+      };
+    }
+
+    const caskText = typeof resp.text === 'function' ? await resp.text() : '';
+    const caskVersion = parseHomebrewCaskVersion(caskText);
+    if (!caskVersion) {
+      errorLog(`[WARN] HOMEBREW CASK CHECK FAILED: could not parse version from ${caskUrl}`);
+      return {
+        status: 'error',
+        stale: false,
+        caskVersion: null,
+        releaseVersion: normalizedReleaseVersion,
+        url: caskUrl,
+        error: 'Could not parse cask version'
+      };
+    }
+
+    if (caskVersion !== normalizedReleaseVersion) {
+      errorLog(
+        `[WARN] HOMEBREW CASK STALE: cask is ${caskVersion}, latest GitHub Release is ${normalizedReleaseVersion} (${caskUrl})`
+      );
+      return {
+        status: 'stale',
+        stale: true,
+        caskVersion,
+        releaseVersion: normalizedReleaseVersion,
+        url: caskUrl
+      };
+    }
+
+    log(
+      `[PASS] Homebrew cask is current: ${caskVersion} == latest GitHub Release ${normalizedReleaseVersion} (${caskUrl})`
+    );
+    return {
+      status: 'current',
+      stale: false,
+      caskVersion,
+      releaseVersion: normalizedReleaseVersion,
+      url: caskUrl
+    };
+  } catch (err) {
+    errorLog(`[WARN] HOMEBREW CASK CHECK FAILED: ${err.message} (${caskUrl})`);
+    return {
+      status: 'error',
+      stale: false,
+      caskVersion: null,
+      releaseVersion: normalizedReleaseVersion,
+      url: caskUrl,
+      error: err.message
+    };
+  }
 }
 
 async function runLiveReleaseCheck({
@@ -163,6 +272,7 @@ async function runLiveReleaseCheck({
   log = console.log,
   errorLog = console.error,
   repo = process.env.QUICKCAST_REPO || 'smedikon/QuickCast',
+  tapRepo = process.env.QUICKCAST_HOMEBREW_TAP_REPO || '',
   ghToken = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '',
   rootDir = DEFAULT_ROOT_DIR
 } = {}) {
@@ -185,11 +295,12 @@ async function runLiveReleaseCheck({
   const deadline = Date.now() + retryMs;
   let attempts = 0;
   let lastFailures = 0;
+  let lastLatestTag = '';
 
   while (true) {
     attempts += 1;
     log(`=== QuickCast Live Release Check (expected ${resolvedTag}, attempt ${attempts}) ===`);
-    lastFailures = await runSingleCheck({
+    const single = await runSingleCheck({
       version,
       expectedTag: resolvedTag,
       repo,
@@ -199,18 +310,49 @@ async function runLiveReleaseCheck({
       log,
       errorLog
     });
+    lastFailures = single.failures;
+    lastLatestTag = single.latestTag;
 
     if (lastFailures === 0) {
-      log(`=== Live release check PASSED for ${resolvedTag} ===`);
-      return { ok: true, attempts, failures: 0, version };
+      const homebrewCask = await checkHomebrewCask({
+        latestReleaseVersion: lastLatestTag,
+        repo,
+        tapRepo,
+        version,
+        fetchImpl,
+        log,
+        errorLog
+      });
+      if (homebrewCask.stale) {
+        log(
+          `=== Live release check PASSED for ${resolvedTag} (HOMEBREW CASK STALE: ${homebrewCask.caskVersion} != ${homebrewCask.releaseVersion}; no rollback triggered) ===`
+        );
+      } else if (homebrewCask.status === 'error' || homebrewCask.status === 'skipped') {
+        const detail = homebrewCask.error || homebrewCask.status;
+        log(
+          `=== Live release check PASSED for ${resolvedTag} (HOMEBREW CASK CHECK WARNING: ${detail}; no rollback triggered) ===`
+        );
+      } else {
+        log(`=== Live release check PASSED for ${resolvedTag} ===`);
+      }
+      return { ok: true, attempts, failures: 0, version, homebrewCask };
     }
 
     if (Date.now() >= deadline) {
+      const homebrewCask = await checkHomebrewCask({
+        latestReleaseVersion: lastLatestTag,
+        repo,
+        tapRepo,
+        version,
+        fetchImpl,
+        log,
+        errorLog
+      });
       errorLog(`=== Live release check FAILED (${lastFailures} failure(s)) ===`);
       errorLog(
         `Rollback command: gh release delete ${resolvedTag} --yes && git push --delete origin ${resolvedTag}`
       );
-      return { ok: false, attempts, failures: lastFailures, version };
+      return { ok: false, attempts, failures: lastFailures, version, homebrewCask };
     }
 
     log(`Retrying in ${Math.round(intervalMs / 1000)}s for GitHub API propagation...`);
@@ -251,6 +393,9 @@ if (require.main === module) {
 module.exports = {
   collectInstallerLinks,
   checkUrlStatus,
+  getHomebrewCaskUrl,
+  parseHomebrewCaskVersion,
+  checkHomebrewCask,
   runLiveReleaseCheck,
   parseArgs
 };
