@@ -2,7 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { selectUpdateAsset } = require('./updater');
+const { selectUpdateAsset, isTrustedRepoPageUrl } = require('./updater');
 
 const PERMISSION_SETTINGS_URLS = {
   screen: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
@@ -302,6 +302,8 @@ function isNewerVersion(latest, current) {
   return false;
 }
 
+const VALID_RELEASE_TAG_RE = /^v?\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z.-]+)?$/i;
+
 async function checkForUpdates({
   currentVersion,
   platform = process.platform,
@@ -312,29 +314,64 @@ async function checkForUpdates({
   timeoutMs = 8000
 } = {}) {
   const apiUrl = `https://api.github.com/repos/${repo}/releases/latest`;
+  const releasesUrl = `https://github.com/${repo}/releases`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const resp = await fetchImpl(apiUrl, {
       headers: {
         Accept: 'application/vnd.github+json',
-        'User-Agent': `QuickCast/${currentVersion || '2.0.1'}`
+        'User-Agent': `QuickCast/${currentVersion || '2.0.2'}`
       },
       signal: controller.signal
     });
     if (!resp.ok) {
+      const rateRemaining =
+        resp.headers && typeof resp.headers.get === 'function' ? resp.headers.get('x-ratelimit-remaining') : null;
+      let error;
+      if (resp.status === 429 || (resp.status === 403 && rateRemaining === '0')) {
+        error = `GitHub API rate limit reached (HTTP ${resp.status}). Try again later or open Releases.`;
+      } else if (resp.status === 403) {
+        error = 'GitHub API returned HTTP 403 (rate limit or access error).';
+      } else if (resp.status === 404) {
+        error = 'No published release was found on GitHub (HTTP 404).';
+      } else {
+        error = `GitHub API returned HTTP ${resp.status}.`;
+      }
       return {
         ok: false,
         updateAvailable: false,
         currentVersion,
-        error: `GitHub API returned ${resp.status}`
+        releasesUrl,
+        error
       };
     }
     const data = await resp.json();
-    const latestVersion = String(data.tag_name || '').replace(/^v/i, '');
-    const releaseUrl = typeof data.html_url === 'string' && data.html_url.startsWith('https://') ? data.html_url : '';
-    const updateAvailable = Boolean(latestVersion) && isNewerVersion(latestVersion, currentVersion);
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return {
+        ok: false,
+        updateAvailable: false,
+        currentVersion,
+        releasesUrl,
+        error: 'GitHub returned an unexpected update payload.'
+      };
+    }
+    const rawTag = typeof data.tag_name === 'string' ? data.tag_name.trim() : '';
+    if (!rawTag || !VALID_RELEASE_TAG_RE.test(rawTag)) {
+      return {
+        ok: false,
+        updateAvailable: false,
+        currentVersion,
+        releasesUrl,
+        error: 'GitHub release payload is missing a valid version tag.'
+      };
+    }
+    const latestVersion = rawTag.replace(/^v/i, '');
+    const releaseUrl = typeof data.html_url === 'string' && isTrustedRepoPageUrl(data.html_url, repo) ? data.html_url : '';
+    const updateAvailable = isNewerVersion(latestVersion, currentVersion);
     const asset = selectUpdateAsset(data.assets, { platform, isPortable, repo });
+    const canDirectInstall = Boolean(updateAvailable && asset && asset.downloadUrl);
+    const missingPlatformAsset = Boolean(updateAvailable && !canDirectInstall);
     if (updateAvailable && releaseUrl && typeof openExternal === 'function') {
       await openExternal(releaseUrl);
     }
@@ -343,17 +380,29 @@ async function checkForUpdates({
       updateAvailable,
       currentVersion,
       latestVersion,
-      releaseName: data.name || '',
+      releaseName: typeof data.name === 'string' ? data.name : '',
       releaseUrl,
+      releasesUrl,
       asset,
-      canDirectInstall: Boolean(updateAvailable && asset && asset.downloadUrl)
+      canDirectInstall,
+      missingPlatformAsset
     };
   } catch (err) {
+    let error = 'Network error.';
+    if (err && err.name === 'AbortError') {
+      error = 'Update check timed out.';
+    } else if (err && err.message === 'fetch failed') {
+      const code = err.cause && err.cause.code ? `: ${err.cause.code}` : '';
+      error = `Could not reach GitHub Releases (network error${code}).`;
+    } else if (err && err.message) {
+      error = err.message;
+    }
     return {
       ok: false,
       updateAvailable: false,
       currentVersion,
-      error: err && err.name === 'AbortError' ? 'Update check timed out.' : err.message || 'Network error.'
+      releasesUrl,
+      error
     };
   } finally {
     clearTimeout(timer);

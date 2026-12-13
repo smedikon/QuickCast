@@ -1518,11 +1518,8 @@ function setupIPC() {
       platform: process.platform,
       isPortable: Boolean(process.env.PORTABLE_EXECUTABLE_FILE)
     });
-    if (res && res.ok && res.updateAvailable && res.asset && res.asset.downloadUrl) {
-      lastCheckedUpdate = res;
-    } else if (res && res.ok && !res.updateAvailable) {
-      lastCheckedUpdate = null;
-    }
+    lastCheckedUpdate =
+      res && res.ok && res.updateAvailable && res.asset && res.asset.downloadUrl ? res : null;
     return res;
   });
 

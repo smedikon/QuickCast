@@ -19,7 +19,7 @@ test('v1.2.3 Parity 1: store & backend hotkeys include toggleDraw and settings d
 
     if (fs.existsSync(backendHelpersPath)) {
       const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-      assert.equal(pkg.version, '2.0.1');
+      assert.equal(pkg.version, '2.0.2');
       assert.equal(store.DEFAULT_HOTKEYS.toggleDraw, 'CommandOrControl+Shift+D');
       assert.equal(def.hotkeys.toggleDraw, 'CommandOrControl+Shift+D');
       assert.equal(def.silenceThresholdSec, 1.5);
@@ -81,13 +81,14 @@ test('v1.2.1 Parity 3: Home welcome banner, live filename preview, Editor Set In
     'menuBarFieldGroup',
     'updateBanner',
     'setInstallUpdateBtn',
+    'setRetryUpdateCheckBtn',
     'setCancelUpdateBtn',
     'setOpenReleasePageBtn'
   ];
   for (const id of requiredIds) {
     assert.match(indexHtml, new RegExp(`id="${id}"`), `index.html must contain #${id}`);
   }
-  assert.match(indexHtml, /QuickCast v2\.0\.1/);
+  assert.match(indexHtml, /QuickCast v2\.0\.2/);
   assert.match(indexHtml, /connect-src 'none'/);
   assert.match(indexHtml, /data-hotkey-display="pauseResume"/);
   assert.match(indexHtml, /data-hotkey-display="chapterMarker"/);

@@ -3,7 +3,7 @@
 
   let state = {
     platform: 'darwin',
-    version: '2.0.1',
+    version: '2.0.2',
     capabilities: {
       needsPermissionsFlow: true,
       hasMenuBarToggle: true,
@@ -1950,8 +1950,11 @@
       document.getElementById('permissionsModal').classList.remove('hidden');
       resetModalScroll('permissionsModal');
     });
+    const DEFAULT_RELEASES_URL = 'https://github.com/smedikon/QuickCast/releases';
     let pendingUpdate = null;
     let updateInstalling = false;
+    let updateChecking = false;
+    let bannerReleaseUrl = DEFAULT_RELEASES_URL;
 
     function formatBytesMb(bytes) {
       const n = Number(bytes) || 0;
@@ -1959,40 +1962,100 @@
       return `${(n / (1024 * 1024)).toFixed(1)} MB`;
     }
 
+    function setUpdateStatusState(text, kind = '') {
+      const status = document.getElementById('setUpdateStatus');
+      if (!status) return;
+      status.textContent = text;
+      status.classList.toggle('is-ok', kind === 'ok');
+      status.classList.toggle('is-error', kind === 'error');
+      status.classList.toggle('is-warning', kind === 'warning');
+    }
+
     function renderUpdateBanner(info) {
       const banner = document.getElementById('updateBanner');
       const titleEl = document.getElementById('updateBannerTitle');
       const detailEl = document.getElementById('updateBannerDetail');
       const installBtn = document.getElementById('setInstallUpdateBtn');
+      const retryBtn = document.getElementById('setRetryUpdateCheckBtn');
       const cancelBtn = document.getElementById('setCancelUpdateBtn');
       const releaseBtn = document.getElementById('setOpenReleasePageBtn');
       const progressWrap = document.getElementById('updateProgressWrap');
       if (!banner) return;
 
-      if (!info || !info.updateAvailable) {
+      if (!info) {
         banner.classList.add('hidden');
+        banner.classList.remove('is-error', 'is-warning');
+        banner.setAttribute('role', 'status');
         if (progressWrap) progressWrap.classList.add('hidden');
+        if (retryBtn) retryBtn.classList.add('hidden');
         return;
       }
 
+      if (info.kind === 'error') {
+        banner.classList.remove('is-warning');
+        banner.classList.add('is-error');
+        banner.setAttribute('role', 'alert');
+        if (titleEl) {
+          titleEl.textContent = 'Could not check for updates';
+        }
+        if (detailEl) {
+          detailEl.textContent =
+            info.error || 'Could not reach GitHub Releases. Check your connection or open the Releases page.';
+        }
+        if (installBtn) installBtn.classList.add('hidden');
+        if (cancelBtn) cancelBtn.classList.add('hidden');
+        if (progressWrap) progressWrap.classList.add('hidden');
+        if (retryBtn) {
+          retryBtn.classList.remove('hidden');
+          retryBtn.disabled = updateChecking;
+        }
+        bannerReleaseUrl = info.releasesUrl || DEFAULT_RELEASES_URL;
+        if (releaseBtn) {
+          releaseBtn.textContent = 'Open Releases';
+          releaseBtn.classList.toggle('hidden', typeof api.openExternalUrl !== 'function');
+        }
+        banner.classList.remove('hidden');
+        if (typeof banner.scrollIntoView === 'function') {
+          banner.scrollIntoView({ block: 'nearest' });
+        }
+        return;
+      }
+
+      if (!info.updateAvailable) {
+        banner.classList.add('hidden');
+        banner.classList.remove('is-error', 'is-warning');
+        banner.setAttribute('role', 'status');
+        if (progressWrap) progressWrap.classList.add('hidden');
+        if (retryBtn) retryBtn.classList.add('hidden');
+        return;
+      }
+
+      banner.classList.remove('is-error');
+      banner.setAttribute('role', 'status');
+      if (retryBtn) retryBtn.classList.add('hidden');
+
+      const canInstall =
+        Boolean(info.asset && info.asset.downloadUrl) &&
+        info.canDirectInstall !== false &&
+        typeof api.downloadAndInstallUpdate === 'function';
+      banner.classList.toggle('is-warning', !canInstall);
+
       if (titleEl) {
-        titleEl.textContent = `QuickCast v${info.latestVersion} is available`;
+        titleEl.textContent = canInstall
+          ? `QuickCast v${info.latestVersion} is available`
+          : `QuickCast v${info.latestVersion} is available (manual download)`;
       }
       if (detailEl) {
         const asset = info.asset;
-        if (asset && asset.name) {
+        if (canInstall && asset && asset.name) {
           const sizeTxt = formatBytesMb(asset.size);
           detailEl.textContent = sizeTxt
             ? `${asset.name} (${sizeTxt}) — verified with SHA-256 before install.`
             : `${asset.name} — verified with SHA-256 before install.`;
         } else {
-          detailEl.textContent = 'Open the GitHub release page to download the latest installer.';
+          detailEl.textContent = `No direct installer for this platform was found on v${info.latestVersion}. Open GitHub Releases to check available downloads.`;
         }
       }
-      const canInstall =
-        Boolean(info.asset && info.asset.downloadUrl) &&
-        info.canDirectInstall !== false &&
-        typeof api.downloadAndInstallUpdate === 'function';
       if (installBtn) {
         installBtn.classList.toggle('hidden', !canInstall);
         installBtn.disabled = updateInstalling;
@@ -2002,8 +2065,10 @@
         cancelBtn.classList.toggle('hidden', !updateInstalling);
         cancelBtn.disabled = false;
       }
+      bannerReleaseUrl = info.releaseUrl || info.releasesUrl || DEFAULT_RELEASES_URL;
       if (releaseBtn) {
-        releaseBtn.classList.toggle('hidden', !info.releaseUrl || typeof api.openExternalUrl !== 'function');
+        releaseBtn.textContent = canInstall ? 'Release notes' : 'Open Releases';
+        releaseBtn.classList.toggle('hidden', !bannerReleaseUrl || typeof api.openExternalUrl !== 'function');
       }
       banner.classList.remove('hidden');
       if (typeof banner.scrollIntoView === 'function') {
@@ -2011,39 +2076,71 @@
       }
     }
 
-    document.getElementById('setCheckUpdatesBtn').addEventListener('click', async () => {
-      if (updateInstalling) return;
+    async function runUpdateCheck() {
+      if (updateInstalling || updateChecking) return;
       const btn = document.getElementById('setCheckUpdatesBtn');
-      const status = document.getElementById('setUpdateStatus');
-      btn.disabled = true;
-      status.textContent = 'Checking for updates...';
+      const retryBtn = document.getElementById('setRetryUpdateCheckBtn');
+      updateChecking = true;
+      if (btn) btn.disabled = true;
+      if (retryBtn) retryBtn.disabled = true;
+      setUpdateStatusState('Checking for updates...', '');
       try {
         const res = await api.checkForUpdates();
-        if (res && res.updateAvailable) {
+        if (!res || typeof res !== 'object' || res.ok === false || Boolean(res.error)) {
+          pendingUpdate = null;
+          const errMsg =
+            (res && res.error) || 'Could not check for updates. Check your connection or open Releases.';
+          const releasesUrl = (res && res.releasesUrl) || DEFAULT_RELEASES_URL;
+          renderUpdateBanner({ kind: 'error', error: errMsg, releasesUrl });
+          setUpdateStatusState('Update check failed', 'error');
+          showToast(`Update check failed: ${errMsg}`);
+        } else if (res.updateAvailable) {
           pendingUpdate = res;
-          status.textContent = `Update available: v${res.latestVersion}`;
+          const canInstall =
+            Boolean(res.asset && res.asset.downloadUrl) &&
+            res.canDirectInstall !== false &&
+            typeof api.downloadAndInstallUpdate === 'function';
+          setUpdateStatusState(
+            canInstall
+              ? `Update available: v${res.latestVersion}`
+              : `Update v${res.latestVersion} available (manual download)`,
+            canInstall ? '' : 'warning'
+          );
           renderUpdateBanner(res);
           showToast(`QuickCast v${res.latestVersion} is available.`);
-        } else if (res && res.error) {
+        } else if (res.ok === true || res.upToDate === true) {
           pendingUpdate = null;
           renderUpdateBanner(null);
-          status.textContent = res.error;
-          showToast(res.error);
+          setUpdateStatusState(
+            `Up to date (v${res.currentVersion || state.version || '2.0.2'})`,
+            'ok'
+          );
+          showToast('You are running the latest version.');
         } else {
           pendingUpdate = null;
-          renderUpdateBanner(null);
-          status.textContent = `Up to date (v${(res && res.currentVersion) || state.version || '2.0.1'})`;
-          showToast('You are running the latest version.');
+          const errMsg = 'Received an unexpected update check response.';
+          renderUpdateBanner({ kind: 'error', error: errMsg, releasesUrl: DEFAULT_RELEASES_URL });
+          setUpdateStatusState('Update check failed', 'error');
+          showToast(`Update check failed: ${errMsg}`);
         }
       } catch (err) {
         pendingUpdate = null;
-        renderUpdateBanner(null);
-        status.textContent = `Update check failed: ${err.message}`;
-        showToast(status.textContent);
+        const errMsg = (err && err.message) || 'Network error.';
+        renderUpdateBanner({ kind: 'error', error: errMsg, releasesUrl: DEFAULT_RELEASES_URL });
+        setUpdateStatusState('Update check failed', 'error');
+        showToast(`Update check failed: ${errMsg}`);
       } finally {
-        btn.disabled = false;
+        updateChecking = false;
+        if (btn) btn.disabled = false;
+        if (retryBtn) retryBtn.disabled = false;
       }
-    });
+    }
+
+    document.getElementById('setCheckUpdatesBtn').addEventListener('click', runUpdateCheck);
+    const setRetryUpdateCheckBtn = document.getElementById('setRetryUpdateCheckBtn');
+    if (setRetryUpdateCheckBtn) {
+      setRetryUpdateCheckBtn.addEventListener('click', runUpdateCheck);
+    }
 
     const setInstallUpdateBtn = document.getElementById('setInstallUpdateBtn');
     if (setInstallUpdateBtn) {
@@ -2134,8 +2231,12 @@
     const setOpenReleasePageBtn = document.getElementById('setOpenReleasePageBtn');
     if (setOpenReleasePageBtn) {
       setOpenReleasePageBtn.addEventListener('click', async () => {
-        if (pendingUpdate && pendingUpdate.releaseUrl && typeof api.openExternalUrl === 'function') {
-          await api.openExternalUrl(pendingUpdate.releaseUrl);
+        const targetUrl =
+          (pendingUpdate && (pendingUpdate.releaseUrl || pendingUpdate.releasesUrl)) ||
+          bannerReleaseUrl ||
+          DEFAULT_RELEASES_URL;
+        if (targetUrl && typeof api.openExternalUrl === 'function') {
+          await api.openExternalUrl(targetUrl);
         }
       });
     }
@@ -2207,7 +2308,7 @@
   async function init() {
     const boot = await api.getBootstrap();
     state.platform = boot.platform || 'darwin';
-    state.version = boot.version || '2.0.1';
+    state.version = boot.version || '2.0.2';
     state.capabilities = Object.assign(
       {
         needsPermissionsFlow: state.platform === 'darwin',

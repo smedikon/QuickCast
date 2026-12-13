@@ -3172,3 +3172,187 @@ test('E4 Advanced Settings UI: Organize recordings into date folders toggle, fil
   await engine.stop();
   assert.equal(finalizePayload.startedAt, expectedStartedAt);
 });
+
+test('v2.0.2 Updater UI: failed checks show error banner with Retry & Open Releases (never Up to date), missing asset shows warning, and success clears error', async () => {
+  const { windowObj, document, getEl } = createDomSandbox();
+  document.body = { dataset: {} };
+  getEl('updateBanner').classList.add('hidden');
+  getEl('updateProgressWrap').classList.add('hidden');
+  getEl('setCancelUpdateBtn').classList.add('hidden');
+  getEl('setRetryUpdateCheckBtn').classList.add('hidden');
+
+  let checkMode = 'http403';
+  let checkCalls = 0;
+  const externalUrls = [];
+
+  const api = {
+    getBootstrap: async () => ({
+      platform: 'darwin',
+      version: '2.0.1',
+      capabilities: { needsPermissionsFlow: true, hasMenuBarToggle: true, fileManagerLabel: 'Reveal in Finder', hardwareEncoderLabel: 'Auto (VideoToolbox)', systemAudioHint: '' },
+      settings: {
+        saveFolder: '/tmp/QC',
+        defaultQuality: '1080p',
+        fps: 30,
+        encoderMode: 'auto',
+        silenceThresholdSec: 1.5,
+        bubbleSize: 'M',
+        bubbleCorner: 'bottom-right',
+        menuBarIcon: false,
+        countdown: false,
+        computerAudioDefault: false,
+        firstRunCompleted: true,
+        hotkeys: {
+          startStop: 'CommandOrControl+Shift+R',
+          pauseResume: 'CommandOrControl+Shift+P',
+          chapterMarker: 'CommandOrControl+Shift+M',
+          toggleDraw: 'CommandOrControl+Shift+D'
+        },
+        lastUsed: { captureMode: 'screen', sourceId: 'screen:1', quality: '1080p' }
+      },
+      presets: [],
+      library: [],
+      permissions: { screen: { granted: true, needsRelaunch: false }, camera: { granted: true }, microphone: { granted: true } }
+    }),
+    getPermissionsStatus: async () => ({ screen: { granted: true, needsRelaunch: false }, camera: { granted: true }, microphone: { granted: true } }),
+    checkSystemAudioSupport: async () => ({ nativeLoopbackSupported: true, mode: 'sck' }),
+    getDisplays: async () => [],
+    getDesktopSources: async () => [],
+    listLibrary: async () => [],
+    checkRecoverableRecordings: async () => [],
+    setRecordingState: async () => {},
+    checkForUpdates: async () => {
+      checkCalls += 1;
+      if (checkMode === 'http403') {
+        return {
+          ok: false,
+          updateAvailable: false,
+          currentVersion: '2.0.1',
+          error: 'GitHub API returned HTTP 403 (rate limit or access error).',
+          releasesUrl: 'https://github.com/smedikon/QuickCast/releases'
+        };
+      }
+      if (checkMode === 'silentFail') {
+        return { ok: false };
+      }
+      if (checkMode === 'emptyObj') {
+        return {};
+      }
+      if (checkMode === 'reject') {
+        throw new Error('ECONNREFUSED');
+      }
+      if (checkMode === 'missingAsset') {
+        return {
+          ok: true,
+          updateAvailable: true,
+          latestVersion: '2.0.9',
+          canDirectInstall: false,
+          missingPlatformAsset: true,
+          asset: null,
+          releaseUrl: 'https://github.com/smedikon/QuickCast/releases/tag/v2.0.9',
+          releasesUrl: 'https://github.com/smedikon/QuickCast/releases'
+        };
+      }
+      return {
+        ok: true,
+        updateAvailable: false,
+        currentVersion: '2.0.1',
+        latestVersion: '2.0.1',
+        releasesUrl: 'https://github.com/smedikon/QuickCast/releases'
+      };
+    },
+    openExternalUrl: async (url) => {
+      externalUrls.push(url);
+      return { ok: true };
+    },
+    onProgress: () => () => {},
+    onControlCommand: () => () => {},
+    onOpenSettings: () => () => {},
+    onOpenPermissions: () => () => {}
+  };
+
+  class StubRecorderEngine {
+    constructor() { this.state = 'idle'; this.onStateChange = () => {}; this.onElapsed = () => {}; this.onNotice = () => {}; this.onAudioWarning = () => {}; }
+  }
+  class StubEditor {
+    pause() {}
+    hasUnsavedEdits() { return false; }
+  }
+
+  const ctx = {
+    window: windowObj,
+    document,
+    navigator: { mediaDevices: { enumerateDevices: async () => [] } },
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    Date,
+    Math,
+    URL,
+    Blob,
+    console
+  };
+  windowObj.quickcast = api;
+  ctx.RecorderEngine = StubRecorderEngine;
+  ctx.QuickCastEditor = StubEditor;
+  windowObj.RecorderEngine = StubRecorderEngine;
+  windowObj.QuickCastEditor = StubEditor;
+
+  vm.runInNewContext(readRenderer('app.js'), ctx);
+  await windowObj.dispatchEvent('DOMContentLoaded');
+
+  // 1. Explicit ok:false error -> shows error banner + Retry + Open Releases, never "Up to date"
+  await getEl('setCheckUpdatesBtn').dispatchEvent('click');
+  assert.equal(getEl('updateBanner').classList.contains('hidden'), false);
+  assert.equal(getEl('updateBanner').classList.contains('is-error'), true);
+  assert.equal(getEl('updateBanner').getAttribute('role'), 'alert');
+  assert.equal(getEl('updateBannerTitle').textContent, 'Could not check for updates');
+  assert.match(getEl('updateBannerDetail').textContent, /403/);
+  assert.equal(getEl('setRetryUpdateCheckBtn').classList.contains('hidden'), false);
+  assert.equal(getEl('setOpenReleasePageBtn').classList.contains('hidden'), false);
+  assert.equal(getEl('setOpenReleasePageBtn').textContent, 'Open Releases');
+  assert.equal(getEl('setInstallUpdateBtn').classList.contains('hidden'), true);
+  assert.equal(getEl('setUpdateStatus').classList.contains('is-error'), true);
+  assert.equal(getEl('setUpdateStatus').textContent, 'Update check failed');
+  assert.doesNotMatch(getEl('setUpdateStatus').textContent, /up to date/i);
+
+  // Clicking Open Releases in error state opens the releases fallback URL
+  await getEl('setOpenReleasePageBtn').dispatchEvent('click');
+  assert.deepEqual(externalUrls, ['https://github.com/smedikon/QuickCast/releases']);
+
+  // 2. ok:false without .error, empty {}, and thrown rejection must also show error (never "Up to date")
+  for (const mode of ['silentFail', 'emptyObj', 'reject']) {
+    checkMode = mode;
+    await getEl('setRetryUpdateCheckBtn').dispatchEvent('click');
+    assert.equal(getEl('updateBanner').classList.contains('hidden'), false, `mode=${mode} must show error banner`);
+    assert.equal(getEl('updateBanner').classList.contains('is-error'), true, `mode=${mode} must have is-error`);
+    assert.equal(getEl('setUpdateStatus').classList.contains('is-error'), true, `mode=${mode} status must have is-error`);
+    assert.doesNotMatch(getEl('setUpdateStatus').textContent, /up to date/i);
+  }
+  assert.equal(checkCalls, 4);
+
+  // 3. Release missing platform asset -> warning banner + Open Releases, Install hidden, NOT "Up to date"
+  checkMode = 'missingAsset';
+  await getEl('setRetryUpdateCheckBtn').dispatchEvent('click');
+  assert.equal(getEl('updateBanner').classList.contains('hidden'), false);
+  assert.equal(getEl('updateBanner').classList.contains('is-warning'), true);
+  assert.equal(getEl('updateBanner').classList.contains('is-error'), false);
+  assert.equal(getEl('setInstallUpdateBtn').classList.contains('hidden'), true);
+  assert.equal(getEl('setOpenReleasePageBtn').classList.contains('hidden'), false);
+  assert.match(getEl('updateBannerDetail').textContent, /no direct installer/i);
+  assert.equal(getEl('setUpdateStatus').classList.contains('is-warning'), true);
+  assert.doesNotMatch(getEl('setUpdateStatus').textContent, /up to date/i);
+  await getEl('setOpenReleasePageBtn').dispatchEvent('click');
+  assert.equal(externalUrls[1], 'https://github.com/smedikon/QuickCast/releases/tag/v2.0.9');
+
+  // 4. Successful up-to-date check clears error/warning and shows green "Up to date (v2.0.1)"
+  checkMode = 'upToDate';
+  await getEl('setCheckUpdatesBtn').dispatchEvent('click');
+  assert.equal(getEl('updateBanner').classList.contains('hidden'), true);
+  assert.equal(getEl('updateBanner').classList.contains('is-error'), false);
+  assert.equal(getEl('updateBanner').classList.contains('is-warning'), false);
+  assert.equal(getEl('setUpdateStatus').classList.contains('is-ok'), true);
+  assert.equal(getEl('setUpdateStatus').classList.contains('is-error'), false);
+  assert.equal(getEl('setUpdateStatus').textContent, 'Up to date (v2.0.1)');
+});

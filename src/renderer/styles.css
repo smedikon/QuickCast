@@ -1,4 +1,4 @@
-/* Hallmark · console:graphite · surface:operate · genre:modern-minimal · v2.0.1 */
+/* Hallmark · console:graphite · surface:operate · genre:modern-minimal · v2.0.2 */
 /* critique: stepped graphite workbench with 1px seams, Host Grotesk hierarchy, Atkinson Hyperlegible Mono telemetry, amber operator fill & vermilion live stop */
 /* waive: 28b (video without poster — editor/self-test <video> binds local capture Blob or recorded MP4 stream dynamically) */
 /* waive: 64 (monospace tabular numerals on .spec-tag / .lib-duration-badge / .kept-chip because Console reserves Atkinson Hyperlegible Mono for measured values & timestamps) */
@@ -1749,6 +1749,53 @@ body[data-platform="darwin"] .app-header {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+}
+
+.update-banner.is-error {
+  background: var(--color-bad-soft);
+  border-color: var(--color-bad);
+}
+
+.update-banner.is-error #updateBannerTitle {
+  color: var(--color-ink);
+}
+
+.update-banner.is-error #updateBannerDetail {
+  color: var(--color-ink-2);
+}
+
+.update-banner.is-warning {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+}
+
+.update-banner.is-warning #updateBannerTitle {
+  color: var(--color-ink);
+}
+
+.update-banner.is-warning #updateBannerDetail {
+  color: var(--color-ink-2);
+}
+
+.update-banner-copy {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.update-banner-copy .helper-text {
+  overflow-wrap: anywhere;
+}
+
+.update-status.is-ok {
+  color: var(--color-ok);
+}
+
+.update-status.is-error {
+  color: var(--color-bad);
+}
+
+.update-status.is-warning {
+  color: var(--color-accent);
 }
 
 .update-banner-head {

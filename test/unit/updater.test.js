@@ -167,6 +167,204 @@ test('updater: checkForUpdates returns platform asset metadata and canDirectInst
   assert.equal(res.asset.kind, 'mac-zip');
 });
 
+test('updater: checkForUpdates covers newer release, same version, newer installed, API errors, malformed payloads, and missing platform assets', async () => {
+  const allAssets = [
+    {
+      name: 'QuickCast-2.0.2-universal.dmg',
+      browser_download_url: 'https://github.com/smedikon/QuickCast/releases/download/v2.0.2/QuickCast-2.0.2-universal.dmg',
+      size: 220_000_000
+    },
+    {
+      name: 'QuickCast-2.0.2-universal.zip',
+      browser_download_url: 'https://github.com/smedikon/QuickCast/releases/download/v2.0.2/QuickCast-2.0.2-universal.zip',
+      size: 215_000_000
+    },
+    {
+      name: 'QuickCast-Setup-2.0.2.exe',
+      browser_download_url: 'https://github.com/smedikon/QuickCast/releases/download/v2.0.2/QuickCast-Setup-2.0.2.exe',
+      size: 105_000_000
+    },
+    {
+      name: 'QuickCast-Portable-2.0.2.exe',
+      browser_download_url: 'https://github.com/smedikon/QuickCast/releases/download/v2.0.2/QuickCast-Portable-2.0.2.exe',
+      size: 98_000_000
+    },
+    {
+      name: 'SHA256SUMS.txt',
+      browser_download_url: 'https://github.com/smedikon/QuickCast/releases/download/v2.0.2/SHA256SUMS.txt',
+      size: 400
+    }
+  ];
+
+  const makeReleaseFetch = (tagName, assets = allAssets) => async () => ({
+    ok: true,
+    json: async () => ({
+      tag_name: tagName,
+      html_url: `https://github.com/smedikon/QuickCast/releases/tag/${tagName}`,
+      name: `QuickCast ${tagName}`,
+      assets
+    })
+  });
+
+  // (a) Newer release with correct platform asset
+  const macNew = await backendHelpers.checkForUpdates({
+    currentVersion: '2.0.1',
+    platform: 'darwin',
+    fetchImpl: makeReleaseFetch('v2.0.2')
+  });
+  assert.equal(macNew.ok, true);
+  assert.equal(macNew.updateAvailable, true);
+  assert.equal(macNew.latestVersion, '2.0.2');
+  assert.equal(macNew.canDirectInstall, true);
+  assert.equal(macNew.missingPlatformAsset, false);
+  assert.equal(macNew.asset.kind, 'mac-zip');
+
+  const winNsisNew = await backendHelpers.checkForUpdates({
+    currentVersion: '2.0.1',
+    platform: 'win32',
+    isPortable: false,
+    fetchImpl: makeReleaseFetch('v2.0.2')
+  });
+  assert.equal(winNsisNew.ok, true);
+  assert.equal(winNsisNew.updateAvailable, true);
+  assert.equal(winNsisNew.canDirectInstall, true);
+  assert.equal(winNsisNew.asset.kind, 'win-nsis');
+
+  const winPortNew = await backendHelpers.checkForUpdates({
+    currentVersion: '2.0.1',
+    platform: 'win32',
+    isPortable: true,
+    fetchImpl: makeReleaseFetch('v2.0.2')
+  });
+  assert.equal(winPortNew.ok, true);
+  assert.equal(winPortNew.updateAvailable, true);
+  assert.equal(winPortNew.canDirectInstall, true);
+  assert.equal(winPortNew.asset.kind, 'win-portable');
+
+  // (b) Same version -> no update
+  const sameVer = await backendHelpers.checkForUpdates({
+    currentVersion: '2.0.1',
+    platform: 'darwin',
+    fetchImpl: makeReleaseFetch('v2.0.1')
+  });
+  assert.equal(sameVer.ok, true);
+  assert.equal(sameVer.updateAvailable, false);
+  assert.equal(sameVer.canDirectInstall, false);
+  assert.equal(sameVer.missingPlatformAsset, false);
+
+  // (c) Installed newer than latest -> no update
+  const newerInstalled = await backendHelpers.checkForUpdates({
+    currentVersion: '2.1.0',
+    platform: 'darwin',
+    fetchImpl: makeReleaseFetch('v2.0.1')
+  });
+  assert.equal(newerInstalled.ok, true);
+  assert.equal(newerInstalled.updateAvailable, false);
+  assert.equal(newerInstalled.canDirectInstall, false);
+
+  // (d) API 403 / 500 / network / timeout -> ok: false, NOT up to date
+  const rateLimited = await backendHelpers.checkForUpdates({
+    currentVersion: '2.0.1',
+    platform: 'darwin',
+    fetchImpl: async () => ({
+      ok: false,
+      status: 403,
+      headers: new Map([['x-ratelimit-remaining', '0']])
+    })
+  });
+  assert.equal(rateLimited.ok, false);
+  assert.equal(rateLimited.updateAvailable, false);
+  assert.match(rateLimited.error, /rate limit/i);
+  assert.match(rateLimited.error, /403/);
+  assert.equal(rateLimited.releasesUrl, 'https://github.com/smedikon/QuickCast/releases');
+
+  const forbidden = await backendHelpers.checkForUpdates({
+    currentVersion: '2.0.1',
+    platform: 'darwin',
+    fetchImpl: async () => ({ ok: false, status: 403 })
+  });
+  assert.equal(forbidden.ok, false);
+  assert.equal(forbidden.updateAvailable, false);
+  assert.match(forbidden.error, /403/);
+  assert.equal(forbidden.releasesUrl, 'https://github.com/smedikon/QuickCast/releases');
+
+  const serverErr = await backendHelpers.checkForUpdates({
+    currentVersion: '2.0.1',
+    platform: 'darwin',
+    fetchImpl: async () => ({ ok: false, status: 500 })
+  });
+  assert.equal(serverErr.ok, false);
+  assert.equal(serverErr.updateAvailable, false);
+  assert.match(serverErr.error, /500/);
+  assert.equal(serverErr.releasesUrl, 'https://github.com/smedikon/QuickCast/releases');
+
+  const timedOut = await backendHelpers.checkForUpdates({
+    currentVersion: '2.0.1',
+    platform: 'darwin',
+    fetchImpl: async () => {
+      const err = new Error('aborted');
+      err.name = 'AbortError';
+      throw err;
+    }
+  });
+  assert.equal(timedOut.ok, false);
+  assert.equal(timedOut.updateAvailable, false);
+  assert.match(timedOut.error, /timed out/i);
+  assert.equal(timedOut.releasesUrl, 'https://github.com/smedikon/QuickCast/releases');
+
+  // (e) Malformed / missing tag_name & malformed JSON -> handled, no crash, no false update
+  const badPayloads = [
+    {},
+    { tag_name: '' },
+    { tag_name: 'latest' },
+    { tag_name: 'not-a-semver' },
+    { tag_name: null },
+    null
+  ];
+  for (const payload of badPayloads) {
+    const res = await backendHelpers.checkForUpdates({
+      currentVersion: '2.0.1',
+      platform: 'darwin',
+      fetchImpl: async () => ({ ok: true, json: async () => payload })
+    });
+    assert.equal(res.ok, false);
+    assert.equal(res.updateAvailable, false);
+    assert.ok(typeof res.error === 'string' && res.error.length > 0);
+    assert.equal(res.releasesUrl, 'https://github.com/smedikon/QuickCast/releases');
+  }
+
+  const badJson = await backendHelpers.checkForUpdates({
+    currentVersion: '2.0.1',
+    platform: 'darwin',
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => {
+        throw new SyntaxError('Unexpected token < in JSON');
+      }
+    })
+  });
+  assert.equal(badJson.ok, false);
+  assert.equal(badJson.updateAvailable, false);
+  assert.match(badJson.error, /Unexpected token/i);
+  assert.equal(badJson.releasesUrl, 'https://github.com/smedikon/QuickCast/releases');
+
+  // (f) Release missing the platform asset -> reported honestly as not directly installable, never "up to date"
+  const winOnlyAssets = allAssets.filter((a) => a.name.endsWith('.exe'));
+  for (const missingAssets of [winOnlyAssets, []]) {
+    const missingRes = await backendHelpers.checkForUpdates({
+      currentVersion: '2.0.1',
+      platform: 'darwin',
+      fetchImpl: makeReleaseFetch('v2.0.2', missingAssets)
+    });
+    assert.equal(missingRes.ok, true);
+    assert.equal(missingRes.updateAvailable, true);
+    assert.equal(missingRes.latestVersion, '2.0.2');
+    assert.equal(missingRes.asset, null);
+    assert.equal(missingRes.canDirectInstall, false);
+    assert.equal(missingRes.missingPlatformAsset, true);
+  }
+});
+
 test('updater: downloadFileWithProgress streams chunks, rejects untrusted redirects, and cleans up on cancel', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qc-upd-dl-'));
   try {
