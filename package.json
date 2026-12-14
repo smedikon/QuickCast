@@ -1,7 +1,7 @@
 {
   "name": "quickcast",
   "productName": "QuickCast",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "description": "Free, 100% local macOS & Windows screen, window, and camera recorder with built-in non-destructive MP4 and GIF editor",
   "main": "src/main/main.js",
   "author": "QuickCast Contributors",
@@ -33,6 +33,8 @@
     "dist:mac": "node scripts/prepare-binaries.js && electron-builder --mac --universal --config electron-builder.config.js --publish never",
     "dist:win": "node scripts/prepare-binaries.js && electron-builder --win nsis portable --x64 --config electron-builder.config.js --publish never",
     "test": "node --test \"test/unit/*.test.js\" \"test/platform/*.test.js\"",
+    "test:integration": "electron scripts/test-native-helper-integration.js",
+    "test:e2e-recording": "electron scripts/test-e2e-recording-smoke.js",
     "lint": "node scripts/lint-syntax.js",
     "test:acceptance": "node scripts/verify-acceptance.js",
     "verify:docs": "node scripts/verify-docs-version.js"

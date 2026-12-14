@@ -46,6 +46,7 @@
       this.region = null;
       this.cropRect = null;
       this.regionSliceEntries = [];
+      this.displays = [];
       this.displayBounds = { x: 0, y: 0, width: 1920, height: 1080 };
       this.quality = '1080p';
       this.fps = 30;
@@ -214,9 +215,31 @@
       this.cgWindowId = null;
       this.windowBounds = null;
       const displays = await this.api.getDisplays();
+      this.displays = Array.isArray(displays) ? displays : [];
       const geom = typeof global !== 'undefined' ? global.QuickCastRegionGeometry : null;
       let plannedSlices = [];
       let anchorDisplayId = opts.displayId;
+
+      if (this.captureMode === 'window' && this.sourceId.startsWith('window:')) {
+        const parts = this.sourceId.split(':');
+        const wid = Number(parts[1]);
+        this.cgWindowId = Number.isFinite(wid) && wid > 0 ? wid : this.sourceId;
+        const info = await this.api.getWindowInfo(this.cgWindowId);
+        if (info && info.exists) {
+          this.windowBounds = info;
+          if (info.ownerName || info.title) {
+            const o = String(info.ownerName || '').trim();
+            const t = String(info.title || '').trim();
+            this.sourceName = o && t && o.toLowerCase() !== t.toLowerCase() ? `${o} — ${t}` : (o || t);
+          }
+          if (geom && typeof geom.resolveDisplayForRect === 'function' && Number.isFinite(info.width) && info.width > 0) {
+            const winDisp = geom.resolveDisplayForRect(info, this.displays);
+            if (winDisp && winDisp.id != null) {
+              anchorDisplayId = winDisp.id;
+            }
+          }
+        }
+      }
 
       if (this.captureMode === 'region' && this.region && geom) {
         this.region = geom.normalizeRegion(this.region, displays);
@@ -257,25 +280,14 @@
           ? matchedDisp.scaleFactor
           : 1;
 
-      if (this.captureMode === 'window' && this.sourceId.startsWith('window:')) {
-        const parts = this.sourceId.split(':');
-        const wid = Number(parts[1]);
-        this.cgWindowId = Number.isFinite(wid) && wid > 0 ? wid : this.sourceId;
-        const info = await this.api.getWindowInfo(this.cgWindowId);
-        if (info && info.exists) {
-          this.windowBounds = info;
-          if (info.ownerName || info.title) {
-            this.sourceName = [info.ownerName, info.title].filter(Boolean).join(' — ');
-          }
-        }
-      }
-
       this._setState('countdown');
       await this.api.prepareRecordingUI({
         sourceId: this.sourceId,
         sourceType: this.captureMode,
         displayId: anchorDisplayId || opts.displayId || '',
         region: this.region,
+        windowBounds: this.windowBounds,
+        hwnd: this.cgWindowId,
         fps: this.fps,
         status: 'countdown',
         micMuted: this.micMuted,
@@ -373,6 +385,15 @@
       await this._beginMediaCapture();
     }
 
+    async _waitForVideoDimensions(video, timeoutMs = 1500) {
+      if (!video || (video.videoWidth > 0 && video.videoHeight > 0)) return;
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        if (video.videoWidth > 0 && video.videoHeight > 0) return;
+        await new Promise((r) => setTimeout(r, 25));
+      }
+    }
+
     async _beginMediaCapture() {
       const geom = typeof global !== 'undefined' ? global.QuickCastRegionGeometry : null;
       let targetW = 1280;
@@ -387,6 +408,7 @@
           vid.playsInline = true;
           vid.srcObject = entry.stream;
           await vid.play();
+          await this._waitForVideoDimensions(vid);
           entry.video = vid;
           const rawW = vid.videoWidth || Math.round(entry.slice.displayBounds.width * entry.slice.scaleFactor);
           const rawH = vid.videoHeight || Math.round(entry.slice.displayBounds.height * entry.slice.scaleFactor);
@@ -414,42 +436,72 @@
         this.screenVideo.playsInline = true;
         this.screenVideo.srcObject = this.screenStream;
         await this.screenVideo.play();
+        await this._waitForVideoDimensions(this.screenVideo);
 
         const rawW = this.screenVideo.videoWidth || 1280;
         const rawH = this.screenVideo.videoHeight || 720;
         targetW = rawW;
         targetH = rawH;
 
-        if (this.captureMode === 'region' && this.region && this.region.width > 0 && this.region.height > 0) {
+        if (this.captureMode === 'window' && this.windowBounds && geom && typeof geom.computeWindowCaptureCrop === 'function') {
+          const winCrop = geom.computeWindowCaptureCrop({
+            windowBounds: this.windowBounds,
+            displays: this.displays,
+            streamWidth: rawW,
+            streamHeight: rawH
+          });
+          if (winCrop.cropped) {
+            this.cropRect = { sx: winCrop.sx, sy: winCrop.sy, sw: winCrop.sw, sh: winCrop.sh };
+          } else {
+            this.cropRect = null;
+          }
+          targetW = winCrop.sw;
+          targetH = winCrop.sh;
+        } else if (this.captureMode === 'region' && this.region && this.region.width > 0 && this.region.height > 0) {
           const fallbackScale =
             (Number.isFinite(this.region.scaleFactor) && this.region.scaleFactor > 0)
               ? this.region.scaleFactor
               : (this.displayScaleFactor || 1);
           const db = this.displayBounds || { x: 0, y: 0, width: rawW / fallbackScale, height: rawH / fallbackScale };
-          const scaleX = db.width > 0 ? rawW / db.width : fallbackScale;
-          const scaleY = db.height > 0 ? rawH / db.height : fallbackScale;
-          const relX = Math.max(0, this.region.x - db.x);
-          const relY = Math.max(0, this.region.y - db.y);
-          const sx = Math.max(0, Math.min(rawW - 16, Math.round(relX * scaleX)));
-          const sy = Math.max(0, Math.min(rawH - 16, Math.round(relY * scaleY)));
-          const maxSw = Math.max(16, (rawW - sx) & ~1);
-          const maxSh = Math.max(16, (rawH - sy) & ~1);
-          const sw = Math.max(16, Math.min(maxSw, Math.round(this.region.width * scaleX) & ~1));
-          const sh = Math.max(16, Math.min(maxSh, Math.round(this.region.height * scaleY) & ~1));
-          this.cropRect = { sx, sy, sw, sh };
-          targetW = sw;
-          targetH = sh;
+          const singleSlice = {
+            displayBounds: db,
+            scaleFactor: fallbackScale,
+            displayLocalDip: {
+              x: Math.max(0, this.region.x - db.x),
+              y: Math.max(0, this.region.y - db.y),
+              width: this.region.width,
+              height: this.region.height
+            }
+          };
+          const cropped = geom && typeof geom.computeStreamCropForSlice === 'function'
+            ? geom.computeStreamCropForSlice(singleSlice, rawW, rawH)
+            : {
+                sx: Math.max(0, Math.min(rawW - 16, Math.round(singleSlice.displayLocalDip.x * (db.width > 0 ? rawW / db.width : fallbackScale)))),
+                sy: Math.max(0, Math.min(rawH - 16, Math.round(singleSlice.displayLocalDip.y * (db.height > 0 ? rawH / db.height : fallbackScale)))),
+                sw: Math.max(16, Math.min((rawW) & ~1, Math.round(this.region.width * (db.width > 0 ? rawW / db.width : fallbackScale)) & ~1)),
+                sh: Math.max(16, Math.min((rawH) & ~1, Math.round(this.region.height * (db.height > 0 ? rawH / db.height : fallbackScale)) & ~1))
+              };
+          this.cropRect = { sx: cropped.sx, sy: cropped.sy, sw: cropped.sw, sh: cropped.sh };
+          targetW = cropped.sw;
+          targetH = cropped.sh;
         } else {
           this.cropRect = null;
         }
 
-        const maxH = this.quality === '720p' ? 720 : 1080;
-        const maxW = this.quality === '720p' ? 1280 : 1920;
-        const scale = Math.min(1, maxW / targetW, maxH / targetH);
-        const minW = this.cropRect ? 64 : 320;
-        const minH = this.cropRect ? 64 : 240;
-        canvasW = Math.max(minW, Math.round(targetW * scale) & ~1);
-        canvasH = Math.max(minH, Math.round(targetH * scale) & ~1);
+        if (geom && typeof geom.computeCanvasSizeForFrame === 'function') {
+          const minDim = this.cropRect || this.captureMode === 'window' ? 64 : 320;
+          const sz = geom.computeCanvasSizeForFrame(targetW, targetH, this.quality, minDim);
+          canvasW = sz.canvasW;
+          canvasH = sz.canvasH;
+        } else {
+          const maxH = this.quality === '720p' ? 720 : 1080;
+          const maxW = this.quality === '720p' ? 1280 : 1920;
+          const scale = Math.min(1, maxW / targetW, maxH / targetH);
+          const minW = this.cropRect ? 64 : 320;
+          const minH = this.cropRect ? 64 : 240;
+          canvasW = Math.max(minW, Math.round(targetW * scale) & ~1);
+          canvasH = Math.max(minH, Math.round(targetH * scale) & ~1);
+        }
       }
 
       this.canvas = document.createElement('canvas');
@@ -582,7 +634,27 @@
             consecutiveMisses = 0;
             this.windowBounds = info;
             if (info.ownerName || info.title) {
-              this.sourceName = [info.ownerName, info.title].filter(Boolean).join(' — ');
+              const o = String(info.ownerName || '').trim();
+              const t = String(info.title || '').trim();
+              this.sourceName = o && t && o.toLowerCase() !== t.toLowerCase() ? `${o} — ${t}` : (o || t);
+            }
+            if (
+              this.captureMode === 'window' &&
+              geom &&
+              typeof geom.computeWindowCaptureCrop === 'function' &&
+              this.screenVideo &&
+              this.screenVideo.videoWidth > 0 &&
+              this.screenVideo.videoHeight > 0
+            ) {
+              const updatedCrop = geom.computeWindowCaptureCrop({
+                windowBounds: info,
+                displays: this.displays,
+                streamWidth: this.screenVideo.videoWidth,
+                streamHeight: this.screenVideo.videoHeight
+              });
+              this.cropRect = updatedCrop.cropped
+                ? { sx: updatedCrop.sx, sy: updatedCrop.sy, sw: updatedCrop.sw, sh: updatedCrop.sh }
+                : null;
             }
           } catch {
             // Treat transient IPC errors as uncertain rather than ending the recording
@@ -650,11 +722,20 @@
       } else {
         const vw = this.cropRect ? this.cropRect.sw : (this.screenVideo.videoWidth || W);
         const vh = this.cropRect ? this.cropRect.sh : (this.screenVideo.videoHeight || H);
-        const fit = Math.min(W / vw, H / vh);
-        drawW = vw * fit;
-        drawH = vh * fit;
-        drawX = (W - drawW) / 2;
-        drawY = (H - drawH) / 2;
+        const aspectDiff = Math.abs(vw / Math.max(1, vh) - W / Math.max(1, H));
+        const evenRoundingTol = 2 / Math.max(2, Math.min(W, H));
+        if (aspectDiff <= evenRoundingTol) {
+          drawW = W;
+          drawH = H;
+          drawX = 0;
+          drawY = 0;
+        } else {
+          const fit = Math.min(W / vw, H / vh);
+          drawW = vw * fit;
+          drawH = vh * fit;
+          drawX = (W - drawW) / 2;
+          drawY = (H - drawH) / 2;
+        }
 
         if (this.screenVideo.readyState >= 2) {
           if (this.cropRect) {

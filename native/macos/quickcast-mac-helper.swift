@@ -125,7 +125,10 @@ case "window-info":
     let w = (bounds["Width"] as? NSNumber)?.doubleValue ?? 0
     let h = (bounds["Height"] as? NSNumber)?.doubleValue ?? 0
     let onScreen = (info[kCGWindowIsOnscreen as String] as? NSNumber)?.boolValue ?? false
-    let ownerName = info[kCGWindowOwnerName as String] as? String ?? ""
+    let ownerPid = (info[kCGWindowOwnerPID as String] as? NSNumber)?.intValue ?? 0
+    let runningApp = ownerPid > 0 ? NSRunningApplication(processIdentifier: pid_t(ownerPid)) : nil
+    let ownerName = (info[kCGWindowOwnerName as String] as? String) ?? runningApp?.localizedName ?? ""
+    let bundleId = runningApp?.bundleIdentifier ?? ""
     let title = info[kCGWindowName as String] as? String ?? ""
     emit([
         "exists": w > 1 && h > 1,
@@ -135,8 +138,106 @@ case "window-info":
         "width": w,
         "height": h,
         "ownerName": ownerName,
+        "ownerPid": ownerPid,
+        "bundleId": bundleId,
         "title": title
     ])
+    exit(0)
+
+case "list-windows":
+    let myPid = Int(ProcessInfo.processInfo.processIdentifier)
+    var iconCache: [Int: String] = [:]
+    var appCache: [Int: NSRunningApplication?] = [:]
+
+    func runningAppFor(_ pid: Int) -> NSRunningApplication? {
+        if let cached = appCache[pid] { return cached }
+        let found = pid > 0 ? NSRunningApplication(processIdentifier: pid_t(pid)) : nil
+        appCache[pid] = found
+        return found
+    }
+
+    func iconDataUrlFor(_ pid: Int) -> String {
+        if let cached = iconCache[pid] { return cached }
+        guard let app = runningAppFor(pid) else {
+            iconCache[pid] = ""
+            return ""
+        }
+        var img: NSImage? = app.icon
+        if img == nil, let url = app.bundleURL {
+            img = NSWorkspace.shared.icon(forFile: url.path)
+        }
+        guard let icon = img,
+              let rep = NSBitmapImageRep(
+                  bitmapDataPlanes: nil,
+                  pixelsWide: 32,
+                  pixelsHigh: 32,
+                  bitsPerSample: 8,
+                  samplesPerPixel: 4,
+                  hasAlpha: true,
+                  isPlanar: false,
+                  colorSpaceName: .deviceRGB,
+                  bytesPerRow: 0,
+                  bitsPerPixel: 0
+              ) else {
+            iconCache[pid] = ""
+            return ""
+        }
+        let targetSize = NSSize(width: 32, height: 32)
+        rep.size = targetSize
+        NSGraphicsContext.saveGraphicsState()
+        if let ctx = NSGraphicsContext(bitmapImageRep: rep) {
+            NSGraphicsContext.current = ctx
+            ctx.imageInterpolation = .high
+            icon.draw(in: NSRect(origin: .zero, size: targetSize), from: .zero, operation: .copy, fraction: 1.0)
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        guard let pngData = rep.representation(using: .png, properties: [:]) else {
+            iconCache[pid] = ""
+            return ""
+        }
+        let dataUrl = "data:image/png;base64," + pngData.base64EncodedString()
+        iconCache[pid] = dataUrl
+        return dataUrl
+    }
+
+    var windows: [[String: Any]] = []
+    if let list = CGWindowListCopyWindowInfo([.excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] {
+        for info in list {
+            let pid = (info[kCGWindowOwnerPID as String] as? NSNumber)?.intValue ?? 0
+            let layer = (info[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0
+            let alpha = (info[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1.0
+            // Include normal (0), floating/always-on-top (3), and modal panel (8) windows;
+            // exclude desktop elements (<0), Dock (20), MenuBar (24), Status (25), and overlays.
+            if pid == myPid || layer < 0 || layer > 8 || alpha <= 0.01 { continue }
+            guard let wid = (info[kCGWindowNumber as String] as? NSNumber)?.uint32Value, wid > 0 else { continue }
+            let bounds = info[kCGWindowBounds as String] as? [String: Any] ?? [:]
+            let x = (bounds["X"] as? NSNumber)?.doubleValue ?? 0
+            let y = (bounds["Y"] as? NSNumber)?.doubleValue ?? 0
+            let w = (bounds["Width"] as? NSNumber)?.doubleValue ?? 0
+            let h = (bounds["Height"] as? NSNumber)?.doubleValue ?? 0
+            if w < 2 || h < 2 { continue }
+            let onScreen = (info[kCGWindowIsOnscreen as String] as? NSNumber)?.boolValue ?? false
+            let runningApp = runningAppFor(pid)
+            let ownerName = (info[kCGWindowOwnerName as String] as? String) ?? runningApp?.localizedName ?? ""
+            let bundleId = runningApp?.bundleIdentifier ?? ""
+            let title = info[kCGWindowName as String] as? String ?? ""
+            let iconUrl = iconDataUrlFor(pid)
+            windows.append([
+                "windowId": String(wid),
+                "ownerName": ownerName,
+                "ownerPid": pid,
+                "bundleId": bundleId,
+                "title": title,
+                "isOnScreen": onScreen,
+                "x": x,
+                "y": y,
+                "width": w,
+                "height": h,
+                "appIconDataUrl": iconUrl
+            ])
+        }
+    }
+    emit(["windows": windows])
     exit(0)
 
 case "monitor-input":

@@ -1,4 +1,4 @@
-# QuickCast — User & Architecture Guide (`v2.0.2`)
+# QuickCast — User & Architecture Guide (`v2.0.3`)
 
 > **100% Local, Zero-Network Screen & Camera Recorder for macOS 13+ & Windows 10/11**  
 > Universal macOS (`Apple silicon` + `Intel`) & Windows `x64` · 30 fps & 60 fps · Hardware Encoding (`VideoToolbox` / `NVENC·QSV·AMF`) · Non-destructive MP4 & GIF Editor  
@@ -12,7 +12,7 @@
 1. [Visual Interface Tour](#1-visual-interface-tour)
 2. [Local Capture & Editing Pipeline](#2-local-capture--editing-pipeline)
 3. [Installation & Platform Setup](#3-installation--platform-setup)
-4. [v2.0.2 Feature Reference](#4-v202-feature-reference)
+4. [v2.0.3 Feature Reference](#4-v203-feature-reference)
 5. [5 Practical Workflows](#5-5-practical-workflows)
 6. [Quick Reference & Output Specs](#6-quick-reference--output-specs)
 7. [Keyboard Shortcuts & Troubleshooting](#7-keyboard-shortcuts--troubleshooting)
@@ -25,7 +25,7 @@ QuickCast uses a dark graphite console interface designed for clarity during rec
 
 ### Home Workbench (Idle State)
 
-Three functional bays sit side-by-side in one instrument deck: **Transport & Tally Aperture** (left), **Full Display / App Window / Region Source Picker** (center, with multi-monitor region selection and live target outline preview), and **Microphone, Camera Bubble & Capture Aids** (right), followed by **Recording Presets** and **Recent Recordings** (which automatically syncs with your Save Folder, including `YYYY-MM-DD` subfolders, and supports **Import MP4** and drag-and-drop).
+Three functional bays sit side-by-side in one instrument deck: **Transport & Tally Aperture** (left), **Full Display / App Window / Region Source Picker** (center, with native app names and icons, multi-monitor region selection, hover preview, and an explicit **Preview** outline toggle), and **Microphone, Camera Bubble & Capture Aids** (right), followed by **Recording Presets** and **Recent Recordings** (which automatically syncs with your Save Folder, including `YYYY-MM-DD` subfolders, and supports **Import MP4** and drag-and-drop).
 
 **macOS Workbench**
 
@@ -37,7 +37,7 @@ Three functional bays sit side-by-side in one instrument deck: **Transport & Tal
 
 ### Live Recording State, Camera Preview & Floating Control Bar
 
-Turning **Camera** ON opens the draggable circular webcam bubble immediately on the home screen so you can frame and position it before pressing Record. When QuickCast is focused on the Home view, a click-through dashed amber **Capture Target Outline** previews the exact screen, region, or app window that will be recorded. Pressing **Start recording** keeps that bubble position, shifts the Tally Aperture and target outline to live solid vermilion `Recording` state (switching back to dashed amber when paused), and opens the always-on-top **Floating Control Bar** across full-screen apps—including **Draw** for live on-screen annotations.
+Turning **Camera** ON opens the draggable circular webcam bubble immediately on the home screen so you can frame and position it before pressing Record. At idle, no capture outline clutters your screen — hover any source thumbnail or click **Preview** in the **Capture source** panel to preview the exact target border in dashed amber (it clears automatically when you move off the card, toggle **Preview** off, change selection, or start recording). Pressing **Start recording** keeps your camera bubble position, displays the dashed amber border during the countdown, shifts the Tally Aperture and target outline to live solid vermilion `Recording` state (switching to dashed amber when paused and hiding on stop), and opens the always-on-top **Floating Control Bar** across full-screen apps—including **Draw** for live on-screen annotations.
 
 ![QuickCast Active Recording State](screenshots/mac/main-window-recording.png)
 
@@ -76,12 +76,12 @@ Everything runs locally on your machine—no external cloud servers, no telemetr
 
 ## 3. Installation & Platform Setup
 
-### 1-Click Direct Downloads (`v2.0.2`)
+### 1-Click Direct Downloads (`v2.0.3`)
 
-- **macOS Universal `.dmg`**: [`QuickCast-2.0.2-universal.dmg`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-2.0.2-universal.dmg)
-- **macOS Universal `.zip`**: [`QuickCast-2.0.2-universal.zip`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-2.0.2-universal.zip)
-- **Windows Setup `.exe` (NSIS per-user)**: [`QuickCast-Setup-2.0.2.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-2.0.2.exe)
-- **Windows Portable `.exe`**: [`QuickCast-Portable-2.0.2.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-2.0.2.exe)
+- **macOS Universal `.dmg`**: [`QuickCast-2.0.3-universal.dmg`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-2.0.3-universal.dmg)
+- **macOS Universal `.zip`**: [`QuickCast-2.0.3-universal.zip`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-2.0.3-universal.zip)
+- **Windows Setup `.exe` (NSIS per-user)**: [`QuickCast-Setup-2.0.3.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-2.0.3.exe)
+- **Windows Portable `.exe`**: [`QuickCast-Portable-2.0.3.exe`](https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Portable-2.0.3.exe)
 
 ### macOS: Homebrew, Shell Script & Permissions
 
@@ -107,7 +107,7 @@ curl -fsSL https://raw.githubusercontent.com/smedikon/QuickCast/main/install.sh 
 ### Windows: PowerShell, SmartScreen & WASAPI Audio
 
 ```powershell
-curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-2.0.2.exe; .\QuickCast-Setup-2.0.2.exe
+curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/QuickCast-Setup-2.0.3.exe; .\QuickCast-Setup-2.0.3.exe
 ```
 
 - **SmartScreen**: Unsigned open-source builds may trigger Windows SmartScreen on first launch; click **More info → Run anyway** or verify checksums against `SHA256SUMS.txt`.
@@ -123,14 +123,16 @@ curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/Quic
 
 ---
 
-## 4. v2.0.2 Feature Reference
+## 4. v2.0.3 Feature Reference
 
-- **Clearer Update Check Error Handling**: **Check for updates** now shows a clear error banner explaining what went wrong — with **Retry** and **Open Releases** fallback buttons — whenever a check fails (network error, timeout, rate limit, or bad response) instead of implying you're up to date, and honestly reports when a release does not include a direct installer for your platform.
-- **Release-Process Hardening**: Standing Definition of Done in `CONTRIBUTING.md` (with `AGENTS.md` enforcement), automated post-publish live release verification in GitHub Actions, and stricter version and documentation checks under the hood.
+- **Intentional Capture Target Outline State Machine**: The click-through, capture-excluded border (`NSWindowSharingNone` on macOS, `WDA_EXCLUDEFROMCAPTURE` on Windows) never appears while idle or on window focus. It shows only on picker thumbnail hover, via the explicit **Preview** button (which resets on toggle-off, selection change, or recording start), during countdown, while recording (solid vermilion, tracking window moves and resizes across displays), and while paused (dashed amber) — hiding cleanly while the region selector is open, when a target is minimized, or on stop/finalize, and never outlining QuickCast-owned windows.
+- **Native App Window Picker (macOS & Windows)**: Matches live `desktopCapturer` thumbnails by window ID against native window enumeration (`quickcast-mac-helper list-windows` on macOS; `qc-input-helper.exe --list-windows` on Windows), displaying each window's app icon, primary owning app name, and secondary window title while excluding QuickCast's own windows and falling back safely to Electron-only enumeration if a helper is unavailable.
+- **Unified True-Frame Capture Geometry**: Capture crop, target outline, and region defaults share one tested geometry engine (`src/shared/region-geometry.js`) driven by native shadow-excluded window bounds (`kCGWindowBounds` on macOS; `DWMWA_EXTENDED_FRAME_BOUNDS` + shadow-inset stripping on Windows), aligning full-display overlays at exact display bounds (`enableLargerThanScreen: true` on macOS + post-create `setBounds` on Windows mixed-DPI) so outline rect, capture rect, and true window frame agree within `<= 2 px` across `1×`, `1.25×`, `1.5×`, and `2×` displays.
+- **Permanent Capture-Core Test Matrix**: Automated unit regression suite, live native-helper integration tests (`npm run test:integration`) running on both `macos-latest` and `windows-latest` CI, end-to-end recording dimension & edge smoke tests (`npm run test:e2e-recording`), and the permanent multi-monitor hardware checklist ([`docs/verification/capture-core-checklist.md`](verification/capture-core-checklist.md)).
+- **Clearer Update Check Error Handling**: **Check for updates** shows a clear error banner explaining what went wrong — with **Retry** and **Open Releases** fallback buttons — whenever a check fails (network error, timeout, rate limit, or bad response) instead of implying you're up to date, and honestly reports when a release does not include a direct installer for your platform.
 - **Guide Mode (Smart Capture)**: Click-to-guide tutorial recorder alongside video recording — captures global clicks with `960×640` cropped marked screenshots, auto-blurs password fields, preserves immutable raw click history (`All Clicks`) alongside `Smart Steps`, supports Local Heuristics (Route A), AI Prompt Bundle (Route B), and optional user-key AI (Route C via OS Keychain), and exports SharePoint-ready HTML, PDF, Markdown `.zip`, and `SKILL.md`. See [`GUIDE_MODE.md`](../GUIDE_MODE.md).
 
 - **Multi-Monitor & Cross-Display Region Capture**: Coordinated per-display two-phase **Draw → Adjust Mode** selector across all connected monitors, supporting negative-origin displays, mixed-DPI compositing, regions spanning two or more displays, live display hot-plug connect/disconnect reconciliation, 8 resize handles, drag-to-move, keyboard nudge (`Arrow` 1px / `Shift+Arrow` 10px), floating Region HUD with editable `X, Y, W, H` inputs, aspect presets (`Free`, `16:9`, `4:3`, `1:1`), fixed resolution presets (`1280x720`, `1920x1080`), inline `X, Y, W, H` inputs on the Main Workbench, and per-display region memory.
-- **Visual Capture Target Outline**: High-contrast, click-through, capture-excluded border (`NSWindowSharingNone` on macOS, `WDA_EXCLUDEFROMCAPTURE` on Windows) rendered around the selected **Full Display** (inset), **Region** (outset with internal monitor seams suppressed), or **App Window** (outset, tracking window moves/resizes across displays and hiding automatically when minimized or hidden).
 - **Interactive Multi-Section Timeline Trimming**: Click-drag directly on the Editor timeline to select one or more kept sections (`Shift+drag` to add another, drag handles to resize, click `×` or press `Delete` to remove, plus `I`/`O`/`[`/`]` shortcuts). Coexists seamlessly with **Trim start / end**, **Set In / Set Out**, **Cut selection**, and **Auto-trim pauses**, exporting chronologically as one joined MP4 or GIF.
 - **Optional Date-Based Folder Organization**: **Settings → Advanced settings → Organize recordings into date folders** (off by default) saves new recordings and `.txt` sidecars under `<saveFolder>/YYYY-MM-DD/` using the recording's local start date without moving existing files, while **Sync & Refresh** discovers MP4s in both root and `YYYY-MM-DD` subfolders.
 - **Windows App-Window Recording Stability & Clean Exit**: Normalized HWND matching in `win32.getWindowInfo()`, omitted `150×150` thumbnail rendering during liveness polls, and added 2-miss hysteresis for uncertain/minimized misses so Windows app-window recordings never stop prematurely at ~1.2s. Closing QuickCast also destroys all auxiliary windows, stops input monitors, aborts active exports/updates, kills active FFmpeg child processes, releases `<video>` handles on `beforeunload`, and restores/recreates the main window on relaunch.
@@ -179,7 +181,7 @@ curl.exe -LO https://github.com/smedikon/QuickCast/releases/latest/download/Quic
 
 ## 6. Quick Reference & Output Specs
 
-| Capability | QuickCast v2.0.2 Specification |
+| Capability | QuickCast v2.0.3 Specification |
 | :--- | :--- |
 | **Supported OS** | macOS 13+ (Universal Apple silicon + Intel) · Windows 10 / 11 (x64) |
 | **Output Format** | MP4 (H.264 + AAC 48 kHz, `30 fps` or `60 fps`, fast-start web playback) |

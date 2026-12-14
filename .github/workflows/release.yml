@@ -43,6 +43,12 @@ jobs:
           ELECTRON_SMOKE_TEST: '1'
         run: npx electron .
 
+      - name: Run native helper integration test
+        run: npm run test:integration
+
+      - name: Run E2E recording smoke test
+        run: npm run test:e2e-recording
+
       - name: Run acceptance test suite
         run: npm run test:acceptance
 
@@ -136,6 +142,12 @@ jobs:
         env:
           ELECTRON_SMOKE_TEST: '1'
         run: npx electron .
+
+      - name: Run native helper integration test
+        run: npm run test:integration
+
+      - name: Run E2E recording smoke test
+        run: npm run test:e2e-recording
 
       - name: Run acceptance test suite
         run: npm run test:acceptance

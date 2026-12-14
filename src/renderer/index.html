@@ -189,13 +189,16 @@
           <div class="workbench-bay">
             <div class="bay-head">
               <span class="bay-title">Capture source</span>
-              <button id="refreshSourcesBtn" class="btn-sm">
-                <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                  <path d="M13.2 8a5.2 5.2 0 11-1.3-3.45"/>
-                  <path d="M13.5 2.4v2.8h-2.8"/>
-                </svg>
-                <span>Refresh</span>
-              </button>
+              <div class="row-inline">
+                <button id="previewOutlineBtn" class="btn-sm" type="button" aria-pressed="false" title="Preview capture area outline">Preview</button>
+                <button id="refreshSourcesBtn" class="btn-sm" type="button">
+                  <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                    <path d="M13.2 8a5.2 5.2 0 11-1.3-3.45"/>
+                    <path d="M13.5 2.4v2.8h-2.8"/>
+                  </svg>
+                  <span>Refresh</span>
+                </button>
+              </div>
             </div>
 
             <div class="bay-controls-row">
@@ -967,7 +970,7 @@
           <span id="setUpdateStatus" class="helper-text update-status"></span>
         </div>
         <div class="row-inline modal-footer-end">
-          <span id="settingsVersionLabel" class="helper-text mono-readout">QuickCast v2.0.2</span>
+          <span id="settingsVersionLabel" class="helper-text mono-readout">QuickCast v2.0.3</span>
           <button id="setCloseBtn" class="btn-primary">Done</button>
         </div>
       </div>

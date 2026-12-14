@@ -3,7 +3,7 @@
 
   let state = {
     platform: 'darwin',
-    version: '2.0.2',
+    version: '2.0.3',
     capabilities: {
       needsPermissionsFlow: true,
       hasMenuBarToggle: true,
@@ -20,6 +20,7 @@
     lastSavedEntry: null,
     micMuted: false,
     bubblePreviewActive: false,
+    outlinePreviewToggle: false,
     selectedRegion: null,
     systemAudioInfo: { nativeLoopbackSupported: false, virtualDevices: [] }
   };
@@ -71,45 +72,87 @@
   const editor = new QuickCastEditor(api, showToast, () => refreshLibrary());
   let guideController = null;
 
-  function syncCaptureOutlinePreview() {
-    if (!api || typeof api.setCaptureOutlinePreview !== 'function') return;
-    if (recorder.state !== 'idle' || !state.settings || !state.settings.lastUsed) return;
-    const homeEl = document.getElementById('homeView');
-    const homeVisible = homeEl ? !homeEl.classList.contains('hidden') : true;
-    const focused = typeof document.hasFocus === 'function' ? document.hasFocus() : true;
-    const modalIds = ['settingsModal', 'permissionsModal', 'welcomeModal', 'selfTestModal', 'recoveryModal'];
-    const anyModalOpen = modalIds.some((id) => {
-      const m = document.getElementById(id);
-      return m && !m.classList.contains('hidden');
-    });
-    if (!homeVisible || !focused || anyModalOpen) {
-      api.setCaptureOutlinePreview({ visible: false }).catch(() => {});
-      return;
-    }
+  function buildCurrentOutlineTarget() {
+    if (!state.settings || !state.settings.lastUsed) return null;
     const lu = state.settings.lastUsed;
     const chosen = state.sources.find((s) => s.id === lu.sourceId) || state.sources[0];
-    if (!chosen) {
-      api.setCaptureOutlinePreview({ visible: false }).catch(() => {});
-      return;
-    }
     if (lu.captureMode === 'region') {
-      if (!state.selectedRegion) {
-        api.setCaptureOutlinePreview({ visible: false }).catch(() => {});
-        return;
-      }
-      api.setCaptureOutlinePreview({
-        visible: true,
+      if (!state.selectedRegion) return null;
+      return {
         targetType: 'region',
         region: state.selectedRegion,
-        displayId: state.selectedRegion.displayId || chosen.display_id || ''
-      }).catch(() => {});
-      return;
+        displayId: state.selectedRegion.displayId || (chosen && chosen.display_id) || ''
+      };
     }
-    api.setCaptureOutlinePreview({
-      visible: true,
+    if (!chosen) return null;
+    return {
       targetType: lu.captureMode === 'window' ? 'window' : 'screen',
       sourceId: chosen.id,
-      displayId: chosen.display_id || ''
+      displayId: chosen.display_id || '',
+      ownerPid: chosen.ownerPid != null ? chosen.ownerPid : null,
+      title: chosen.windowTitle || chosen.name || ''
+    };
+  }
+
+  function syncPreviewOutlineButton() {
+    const btn = document.getElementById('previewOutlineBtn');
+    if (!btn) return;
+    const on = Boolean(state.outlinePreviewToggle);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.classList.toggle('active', on);
+    btn.textContent = on ? 'Hide preview' : 'Preview';
+  }
+
+  function setOutlinePreviewToggle(enabled, { notify = true } = {}) {
+    const next = Boolean(enabled);
+    if (!next) {
+      const wasOn = state.outlinePreviewToggle;
+      state.outlinePreviewToggle = false;
+      syncPreviewOutlineButton();
+      if (notify && wasOn && api && typeof api.setCaptureOutlinePreview === 'function') {
+        api.setCaptureOutlinePreview({ visible: false, reason: 'toggle' }).catch(() => {});
+      }
+      return;
+    }
+    if (recorder.state !== 'idle') {
+      state.outlinePreviewToggle = false;
+      syncPreviewOutlineButton();
+      return;
+    }
+    const target = buildCurrentOutlineTarget();
+    if (!target) {
+      state.outlinePreviewToggle = false;
+      syncPreviewOutlineButton();
+      if (state.settings?.lastUsed?.captureMode === 'region') {
+        showToast('Select a region first to preview its outline.');
+      }
+      return;
+    }
+    state.outlinePreviewToggle = true;
+    syncPreviewOutlineButton();
+    if (notify && api && typeof api.setCaptureOutlinePreview === 'function') {
+      api.setCaptureOutlinePreview({ visible: true, reason: 'toggle', ...target }).catch(() => {});
+    }
+  }
+
+  function clearHoverOutlinePreview() {
+    if (api && typeof api.setCaptureOutlinePreview === 'function' && recorder.state === 'idle') {
+      api.setCaptureOutlinePreview({ visible: false, reason: 'hover' }).catch(() => {});
+    }
+  }
+
+  function showHoverOutlinePreview(src) {
+    if (!src || recorder.state !== 'idle' || !api || typeof api.setCaptureOutlinePreview !== 'function') return;
+    const mode = state.settings?.lastUsed?.captureMode || 'screen';
+    const targetType = mode === 'window' || String(src.id || '').startsWith('window:') ? 'window' : 'screen';
+    api.setCaptureOutlinePreview({
+      visible: true,
+      reason: 'hover',
+      targetType,
+      sourceId: src.id,
+      displayId: src.display_id || '',
+      ownerPid: src.ownerPid != null ? src.ownerPid : null,
+      title: src.windowTitle || src.name || ''
     }).catch(() => {});
   }
 
@@ -156,7 +199,9 @@
       if (navGuides) navGuides.classList.remove('active');
       navHome.classList.add('active');
     }
-    syncCaptureOutlinePreview();
+    if (viewName !== 'home') {
+      setOutlinePreviewToggle(false);
+    }
   }
 
   function openInEditor(entry) {
@@ -406,6 +451,9 @@
 
     let selectedId = state.settings.lastUsed.sourceId;
     if (!selectedId || !state.sources.some((s) => s.id === selectedId)) {
+      if (state.outlinePreviewToggle) {
+        setOutlinePreviewToggle(false);
+      }
       selectedId = state.sources[0].id;
       await api.updateSettings({
         lastUsed: {
@@ -420,11 +468,44 @@
     state.sources.forEach((src) => {
       const btn = document.createElement('button');
       btn.className = `source-card ${src.id === selectedId ? 'selected' : ''}`;
-      btn.innerHTML = `
-        <img class="source-thumb" src="${src.thumbnailDataUrl || ''}" alt="">
+      const isWinSource = mode === 'window' || String(src.id || '').startsWith('window:');
+      const hasThumb = Boolean(src.thumbnailDataUrl && src.thumbnailDataUrl.length > 24);
+      const thumbHtml = hasThumb
+        ? `<img class="source-thumb" src="${escapeHtml(src.thumbnailDataUrl)}" alt="">`
+        : `<div class="source-thumb source-thumb-empty" aria-hidden="true">${src.appIconDataUrl ? `<img class="source-thumb-icon" src="${escapeHtml(src.appIconDataUrl)}" alt="">` : '<span>No preview</span>'}</div>`;
+      if (isWinSource) {
+        const primaryLabel = String(src.appName || src.ownerName || src.name || 'Window').trim();
+        const rawTitle = String(src.windowTitle || '').trim();
+        const secondaryLabel =
+          rawTitle && rawTitle.toLowerCase() !== primaryLabel.toLowerCase() ? rawTitle : '';
+        const iconHtml = src.appIconDataUrl
+          ? `<img class="source-app-icon" src="${escapeHtml(src.appIconDataUrl)}" alt="">`
+          : '';
+        btn.innerHTML = `
+        ${thumbHtml}
+        <div class="source-meta">
+          ${iconHtml}
+          <div class="source-labels">
+            <div class="source-app-name" title="${escapeHtml(primaryLabel)}">${escapeHtml(primaryLabel)}</div>
+            ${secondaryLabel ? `<div class="source-window-title" title="${escapeHtml(secondaryLabel)}">${escapeHtml(secondaryLabel)}</div>` : ''}
+          </div>
+        </div>
+      `;
+      } else {
+        btn.innerHTML = `
+        ${thumbHtml}
         <div class="source-name" title="${escapeHtml(src.name)}">${escapeHtml(src.name)}</div>
       `;
+      }
+      btn.addEventListener('mouseenter', () => {
+        showHoverOutlinePreview(src);
+      });
+      btn.addEventListener('mouseleave', () => {
+        clearHoverOutlinePreview();
+      });
       btn.addEventListener('click', async () => {
+        setOutlinePreviewToggle(false);
+        clearHoverOutlinePreview();
         state.settings = await api.updateSettings({
           lastUsed: { sourceId: src.id, sourceName: src.name }
         });
@@ -439,7 +520,6 @@
       syncRegionControls();
     }
     updateSummaryText();
-    syncCaptureOutlinePreview();
   }
 
   function getActiveDisplay(explicitDisplayId) {
@@ -735,7 +815,6 @@
     document.getElementById('emptySaveFolder').textContent = s.saveFolder;
     syncHotkeyLabels();
     updateSummaryText();
-    syncCaptureOutlinePreview();
   }
 
   function renderPresets() {
@@ -769,6 +848,7 @@
       }
 
       const activatePreset = async () => {
+        setOutlinePreviewToggle(false);
         const ps = { ...p.settings };
         // Bug report preset turns computer audio on where available
         if (p.id === 'bug-report' && !state.systemAudioInfo.nativeLoopbackSupported && state.systemAudioInfo.virtualDevices.length === 0) {
@@ -931,6 +1011,7 @@
     try {
       const perms = await refreshPermissions();
       if (!perms.screen.granted) {
+        setOutlinePreviewToggle(false);
         document.getElementById('permissionsModal').classList.remove('hidden');
         showToast('Screen Recording permission is required to capture video.');
         return;
@@ -1057,6 +1138,9 @@
     const recProgressPct = document.getElementById('recordingProgressPct');
 
     const active = st === 'recording' || st === 'paused';
+    if (st && st !== 'idle') {
+      setOutlinePreviewToggle(false, { notify: false });
+    }
     bigBtn.classList.toggle('is-recording', active);
     bigBtn.disabled = st === 'countdown' || st === 'finalizing';
     liveRow.classList.toggle('hidden', !active);
@@ -1255,11 +1339,13 @@
     });
 
     modal.classList.remove('hidden');
-    syncCaptureOutlinePreview();
+    setOutlinePreviewToggle(false);
   }
 
   async function pickCaptureRegion(displayId) {
     if (typeof api.selectRegion !== 'function') return null;
+    setOutlinePreviewToggle(false);
+    clearHoverOutlinePreview();
     const disp = getActiveDisplay(displayId);
     const targetDisplayId = displayId || (disp && disp.id) || null;
     const initialRegion =
@@ -1305,7 +1391,7 @@
     }
     document.getElementById('settingsModal').classList.remove('hidden');
     resetModalScroll('settingsModal');
-    syncCaptureOutlinePreview();
+    setOutlinePreviewToggle(false);
   }
 
   function wireUIEvents() {
@@ -1339,10 +1425,25 @@
 
     document.getElementById('refreshSourcesBtn').addEventListener('click', refreshSources);
 
+    const previewOutlineBtn = document.getElementById('previewOutlineBtn');
+    if (previewOutlineBtn) {
+      previewOutlineBtn.addEventListener('click', () => {
+        setOutlinePreviewToggle(!state.outlinePreviewToggle);
+      });
+    }
+    const sourcesGridEl = document.getElementById('sourcesGrid');
+    if (sourcesGridEl) {
+      sourcesGridEl.addEventListener('mouseleave', () => {
+        clearHoverOutlinePreview();
+      });
+    }
+
     document.getElementById('captureModeSeg').addEventListener('click', async (e) => {
       const btn = e.target.closest('button[data-mode]');
       if (!btn) return;
       const mode = btn.dataset.mode;
+      setOutlinePreviewToggle(false);
+      clearHoverOutlinePreview();
       state.settings = await api.updateSettings({
         lastUsed: { captureMode: mode, sourceId: '' }
       });
@@ -1363,14 +1464,20 @@
     }
 
     const onRegionInputChange = async () => {
+      setOutlinePreviewToggle(false);
       const disp = getActiveDisplay();
+      const geom = typeof window !== 'undefined' ? window.QuickCastRegionGeometry : null;
       const bounds = (disp && disp.bounds) || { x: 0, y: 0, width: 1920, height: 1080 };
-      const base = state.selectedRegion || {
-        x: bounds.x,
-        y: bounds.y,
-        width: Math.min(1280, bounds.width),
-        height: Math.min(720, bounds.height)
-      };
+      const base =
+        state.selectedRegion ||
+        (geom && typeof geom.computeDefaultRegionForDisplay === 'function'
+          ? geom.computeDefaultRegionForDisplay(disp, state.displays)
+          : {
+              x: bounds.x,
+              y: bounds.y,
+              width: Math.min(1280, bounds.width),
+              height: Math.min(720, bounds.height)
+            });
       const rawX = document.getElementById('regionXInput')?.value;
       const rawY = document.getElementById('regionYInput')?.value;
       const rawW = document.getElementById('regionWInput')?.value;
@@ -1634,10 +1741,6 @@
       if (state.capabilities.needsPermissionsFlow && modal && !modal.classList.contains('hidden')) {
         refreshPermissions().catch(() => {});
       }
-      syncCaptureOutlinePreview();
-    });
-    window.addEventListener('blur', () => {
-      syncCaptureOutlinePreview();
     });
     document.getElementById('permCameraRequestBtn').addEventListener('click', async () => {
       renderPermissions(await api.requestPermission('camera'));
@@ -1671,33 +1774,29 @@
         document.getElementById('welcomeSavePath').textContent = state.settings.saveFolder;
         document.getElementById('welcomeModal').classList.remove('hidden');
       }
-      syncCaptureOutlinePreview();
     });
 
     document.getElementById('welcomeDoneBtn').addEventListener('click', async () => {
       state.settings = await api.markFirstRunComplete();
       document.getElementById('welcomeModal').classList.add('hidden');
-      syncCaptureOutlinePreview();
     });
 
     // Self-test modal
     document.getElementById('btnSelfTest').addEventListener('click', () => {
       editor.pause();
       document.getElementById('selfTestModal').classList.remove('hidden');
-      syncCaptureOutlinePreview();
+      setOutlinePreviewToggle(false);
     });
     document.getElementById('selfTestCloseBtn').addEventListener('click', () => {
       const vid = document.getElementById('selfTestVideo');
       vid.pause();
       vid.src = '';
       document.getElementById('selfTestModal').classList.add('hidden');
-      syncCaptureOutlinePreview();
     });
     document.getElementById('selfTestRunBtn').addEventListener('click', runSelfTest);
 
     document.getElementById('recoveryDismissBtn').addEventListener('click', () => {
       document.getElementById('recoveryModal').classList.add('hidden');
-      syncCaptureOutlinePreview();
     });
 
     // Settings modal
@@ -2112,7 +2211,7 @@
           pendingUpdate = null;
           renderUpdateBanner(null);
           setUpdateStatusState(
-            `Up to date (v${res.currentVersion || state.version || '2.0.2'})`,
+            `Up to date (v${res.currentVersion || state.version || '2.0.3'})`,
             'ok'
           );
           showToast('You are running the latest version.');
@@ -2265,7 +2364,6 @@
     document.getElementById('setCloseBtn').addEventListener('click', () => {
       cancelHotkeyCapture();
       document.getElementById('settingsModal').classList.add('hidden');
-      syncCaptureOutlinePreview();
     });
 
     api.onProgress(({ task, pct }) => {
@@ -2299,16 +2397,22 @@
 
     api.onOpenSettings(openSettingsModal);
     api.onOpenPermissions(async () => {
+      setOutlinePreviewToggle(false);
       await refreshPermissions();
       document.getElementById('permissionsModal').classList.remove('hidden');
       resetModalScroll('permissionsModal');
+    });
+
+    // Clear hover-only outline if window loses focus while pointer is over a card (hide-only, never shows on focus)
+    window.addEventListener('blur', () => {
+      clearHoverOutlinePreview();
     });
   }
 
   async function init() {
     const boot = await api.getBootstrap();
     state.platform = boot.platform || 'darwin';
-    state.version = boot.version || '2.0.2';
+    state.version = boot.version || '2.0.3';
     state.capabilities = Object.assign(
       {
         needsPermissionsFlow: state.platform === 'darwin',

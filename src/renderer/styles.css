@@ -1,4 +1,4 @@
-/* Hallmark · console:graphite · surface:operate · genre:modern-minimal · v2.0.2 */
+/* Hallmark · console:graphite · surface:operate · genre:modern-minimal · v2.0.3 */
 /* critique: stepped graphite workbench with 1px seams, Host Grotesk hierarchy, Atkinson Hyperlegible Mono telemetry, amber operator fill & vermilion live stop */
 /* waive: 28b (video without poster — editor/self-test <video> binds local capture Blob or recorded MP4 stream dynamically) */
 /* waive: 64 (monospace tabular numerals on .spec-tag / .lib-duration-badge / .kept-chip because Console reserves Atkinson Hyperlegible Mono for measured values & timestamps) */
@@ -197,6 +197,13 @@ button:disabled {
   min-height: 28px;
   font-size: var(--text-sm);
   white-space: nowrap;
+}
+
+.btn-sm[aria-pressed="true"],
+.btn-sm.active {
+  background: var(--color-cool-soft);
+  border-color: var(--color-cool);
+  color: var(--color-cool);
 }
 
 .btn-icon {
@@ -715,10 +722,69 @@ body[data-platform="darwin"] .app-header {
   display: block;
 }
 
+.source-thumb-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-ink-3);
+  font-size: var(--text-xs);
+}
+
+.source-thumb-icon {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  opacity: 0.7;
+}
+
 .source-name {
   font-size: var(--text-xs);
   font-weight: 500;
   color: var(--color-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.source-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  width: 100%;
+}
+
+.source-app-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border-radius: var(--radius-chip);
+  object-fit: contain;
+  display: block;
+}
+
+.source-labels {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+  gap: 1px;
+}
+
+.source-app-name {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.source-window-title {
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--color-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

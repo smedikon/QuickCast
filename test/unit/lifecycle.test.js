@@ -41,10 +41,12 @@ test('lifecycle: destroyAuxiliaryWindows destroys all 5 auxiliary windows and nu
 test('lifecycle & hygiene: capture outline windows are capture-excluded, click-through, and filtered from getSources', () => {
   assert.match(mainSrc, /ensureOutlineWindowForDisplay[\s\S]*?applyCaptureExclusion\(win,\s*true\)/);
   assert.match(mainSrc, /ensureOutlineWindowForDisplay[\s\S]*?setIgnoreMouseEvents\(true\)/);
-  assert.ok(mainSrc.includes("'quickcast capture outline'"), 'capture:getSources must filter out quickcast capture outline');
-  assert.ok(mainSrc.includes('outlineRefreshSeq'), 'refreshCaptureOutline must guard async calls with outlineRefreshSeq');
+  assert.ok(mainSrc.includes('mergeNativeWindowsWithDesktopSources'), 'capture:getSources must filter own windows via mergeNativeWindowsWithDesktopSources');
+  const geom = require(path.resolve(__dirname, '..', '..', 'src', 'shared', 'region-geometry.js'));
+  assert.ok(geom.QUICKCAST_OWN_WINDOW_TITLES.has('quickcast capture outline'), 'own window title set must include quickcast capture outline');
+  assert.ok(mainSrc.includes('outlineRefreshSeq'), 'syncOutlineFromState must guard async calls with outlineRefreshSeq');
   assert.match(mainSrc, /hideCaptureOutline[\s\S]*?pendingOutlinePayloads\.clear\(\)/);
-  assert.match(mainSrc, /syncOutlineOnDisplayEvent[\s\S]*?isFocused\(\)/);
+  assert.match(mainSrc, /syncOutlineOnDisplayEvent[\s\S]*?syncOutlineFromState\(\)/);
 });
 
 test('lifecycle: mainWindow close prompts Stop & Quit vs Keep Running when recording or exporting', () => {

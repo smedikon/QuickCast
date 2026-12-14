@@ -222,3 +222,54 @@ test('win32: C# helper supports --dpi-aware=1, --click-context, and UIA password
   assert.match(win32.CSHARP_HELPER_SOURCE, /WindowFromPoint\(new POINT \{ X = x, Y = y \}\)/);
   assert.match(win32.CSHARP_HELPER_SOURCE, /GetAncestor\(target, GA_ROOT\)/);
 });
+
+test('Fix 3 regression (A-GEOM-1, A-GEOM-2): win32.convertPhysicalRectToDip routes mixed-DPI layouts through region-geometry and exposes shadowInsets', async () => {
+  const displays = [
+    { id: '1', isPrimary: true, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, scaleFactor: 1 },
+    { id: '2', isPrimary: false, bounds: { x: 1920, y: 0, width: 1920, height: 1080 }, scaleFactor: 1.5 }
+  ];
+  const dip = win32.convertPhysicalRectToDip(
+    { physX: 2070, physY: 150, physWidth: 1200, physHeight: 900 },
+    { displays }
+  );
+  assert.deepEqual(dip, { x: 2020, y: 100, width: 800, height: 600 });
+
+  const info = await win32.getWindowInfo('window:8888:0', {
+    displays,
+    runWindowInfoHelper: async () => ({
+      exists: true,
+      uncertain: false,
+      isMinimized: false,
+      isOnScreen: true,
+      physX: 2070,
+      physY: 150,
+      physWidth: 1200,
+      physHeight: 900,
+      outerPhysX: 2059,
+      outerPhysY: 150,
+      outerPhysWidth: 1222,
+      outerPhysHeight: 911,
+      ownerPid: 4321,
+      ownerName: 'Microsoft Edge',
+      processName: 'msedge',
+      title: 'Docs'
+    })
+  });
+  assert.equal(info.x, 2020);
+  assert.equal(info.y, 100);
+  assert.equal(info.width, 800);
+  assert.equal(info.height, 600);
+  assert.equal(info.ownerName, 'Microsoft Edge');
+  assert.equal(info.ownerPid, 4321);
+  assert.deepEqual(info.shadowInsets, { left: 11, top: 0, right: 11, bottom: 11 });
+  assert.deepEqual(info.physBounds, { x: 2070, y: 150, width: 1200, height: 900 });
+  assert.deepEqual(info.outerPhysBounds, { x: 2059, y: 150, width: 1222, height: 911 });
+});
+
+test('Review regression (B4): Win32 C# helper forces BOM-free UTF-8 stdout encoding for non-ASCII window titles', () => {
+  assert.match(
+    win32.CSHARP_HELPER_SOURCE,
+    /static void Main\(string\[\] args\)\s*\{\s*try\s*\{\s*Console\.OutputEncoding\s*=\s*new UTF8Encoding\(false\);/,
+    'Win32 C# helper Main() must set Console.OutputEncoding = new UTF8Encoding(false)'
+  );
+});

@@ -101,7 +101,7 @@ function runHelper(args, timeoutMs = 4000) {
     if (!bin) {
       return reject(new Error('quickcast-mac-helper binary not found.'));
     }
-    execFile(bin, args, { timeout: timeoutMs }, (err, stdout, stderr) => {
+    execFile(bin, args, { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) {
         return reject(new Error(stderr || err.message));
       }
@@ -295,9 +295,59 @@ async function getWindowInfo(sourceId, ctx = {}) {
   if (!cgWindowId) return { exists: false, uncertain: true };
   const run = typeof ctx.runHelper === 'function' ? ctx.runHelper : runHelper;
   try {
-    return await run(['window-info', String(cgWindowId)], 2500);
+    const info = await run(['window-info', String(cgWindowId)], 2500);
+    if (!info || info.exists === false) return info || { exists: false, uncertain: false };
+    const bounds = Number.isFinite(Number(info.width)) && Number.isFinite(Number(info.height))
+      ? {
+          x: Math.round(Number(info.x) || 0),
+          y: Math.round(Number(info.y) || 0),
+          width: Math.round(Number(info.width) || 0),
+          height: Math.round(Number(info.height) || 0)
+        }
+      : null;
+    return {
+      ...info,
+      windowId: String(cgWindowId),
+      ...(bounds || {}),
+      bounds,
+      ownerPid: Number.isFinite(Number(info.ownerPid)) ? Number(info.ownerPid) : null,
+      bundleId: typeof info.bundleId === 'string' ? info.bundleId : ''
+    };
   } catch {
     return { exists: false, uncertain: true };
+  }
+}
+
+async function listWindows(ctx = {}) {
+  const run = typeof ctx.runHelper === 'function' ? ctx.runHelper : runHelper;
+  try {
+    const res = await run(['list-windows'], 4000);
+    if (!res || !Array.isArray(res.windows)) return null;
+    return res.windows
+      .filter((w) => w && w.windowId != null && Number(w.width) >= 2 && Number(w.height) >= 2)
+      .map((w) => {
+        const bounds = {
+          x: Math.round(Number(w.x) || 0),
+          y: Math.round(Number(w.y) || 0),
+          width: Math.round(Number(w.width) || 0),
+          height: Math.round(Number(w.height) || 0)
+        };
+        return {
+          windowId: String(w.windowId),
+          ownerName: String(w.ownerName || ''),
+          processName: String(w.ownerName || ''),
+          ownerPid: Number.isFinite(Number(w.ownerPid)) ? Number(w.ownerPid) : null,
+          bundleId: String(w.bundleId || ''),
+          title: String(w.title || ''),
+          isOnScreen: w.isOnScreen !== false,
+          isMinimized: false,
+          ...bounds,
+          bounds,
+          appIconDataUrl: typeof w.appIconDataUrl === 'string' ? w.appIconDataUrl : ''
+        };
+      });
+  } catch {
+    return null;
   }
 }
 
@@ -404,6 +454,7 @@ module.exports = {
   resetScreenPermission,
   openPermissionSettings,
   getWindowInfo,
+  listWindows,
   startInputMonitor,
   getClickContext,
   applyCaptureExclusion,

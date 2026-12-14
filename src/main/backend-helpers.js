@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { selectUpdateAsset, isTrustedRepoPageUrl } = require('./updater');
+const { extractCanonicalWindowId, isQuickCastOwnWindow } = require('../shared/region-geometry');
 
 const PERMISSION_SETTINGS_URLS = {
   screen: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
@@ -321,7 +322,7 @@ async function checkForUpdates({
     const resp = await fetchImpl(apiUrl, {
       headers: {
         Accept: 'application/vnd.github+json',
-        'User-Agent': `QuickCast/${currentVersion || '2.0.2'}`
+        'User-Agent': `QuickCast/${currentVersion || '2.0.3'}`
       },
       signal: controller.signal
     });
@@ -671,6 +672,151 @@ async function importMp4Files({ filePaths = [], store, ffmpegService, thumbCache
   return imported;
 }
 
+function formatWindowDisplayName(appName, windowTitle) {
+  const app = String(appName || '').trim();
+  const title = String(windowTitle || '').trim();
+  if (app && title && app.toLowerCase() !== title.toLowerCase()) {
+    return `${app} — ${title}`;
+  }
+  return app || title || 'Window';
+}
+
+/**
+ * Match native window enumeration (macOS CGWindow / Windows Win32 EnumWindows)
+ * against Electron desktopCapturer window sources by canonical window ID (Audit A-PICK-1..4).
+ * Falls back cleanly to Electron-only list whenever native enumeration is unavailable or fails.
+ */
+function mergeNativeWindowsWithDesktopSources({
+  nativeWindows = null,
+  desktopSources = [],
+  ownPid = null,
+  ownWindowIds = null
+} = {}) {
+  const sources = Array.isArray(desktopSources) ? desktopSources : [];
+  if (sources.length === 0) return [];
+
+  const dcById = new Map();
+  for (const s of sources) {
+    if (!s || !s.id) continue;
+    const canon = extractCanonicalWindowId(s.id);
+    if (canon && !dcById.has(canon)) {
+      dcById.set(canon, s);
+    }
+  }
+
+  const results = [];
+  const usedIds = new Set();
+
+  if (Array.isArray(nativeWindows) && nativeWindows.length > 0) {
+    for (const nw of nativeWindows) {
+      if (!nw || typeof nw !== 'object') continue;
+      const winId = extractCanonicalWindowId(nw.windowId != null ? nw.windowId : nw.id);
+      if (!winId || usedIds.has(winId)) continue;
+      const dc = dcById.get(winId);
+      if (!dc) continue;
+
+      const ownerPid = nw.ownerPid != null && Number.isFinite(Number(nw.ownerPid)) ? Number(nw.ownerPid) : null;
+      const title = String(nw.title || dc.name || '').trim();
+      const ownerName = String(nw.ownerName || nw.processName || '').trim();
+
+      if (
+        isQuickCastOwnWindow(
+          {
+            targetType: 'window',
+            sourceId: dc.id,
+            windowId: winId,
+            ownerPid,
+            bundleId: String(nw.bundleId || ''),
+            title: title || dc.name,
+            name: dc.name
+          },
+          ownPid,
+          ownWindowIds
+        )
+      ) {
+        usedIds.add(winId);
+        continue;
+      }
+
+      const appName = ownerName || title || 'Application';
+      const bounds =
+        nw.bounds && Number.isFinite(Number(nw.bounds.width)) && Number.isFinite(Number(nw.bounds.height))
+          ? {
+              x: Math.round(Number(nw.bounds.x) || 0),
+              y: Math.round(Number(nw.bounds.y) || 0),
+              width: Math.round(Number(nw.bounds.width) || 0),
+              height: Math.round(Number(nw.bounds.height) || 0)
+            }
+          : Number.isFinite(Number(nw.width)) && Number.isFinite(Number(nw.height))
+            ? {
+                x: Math.round(Number(nw.x) || 0),
+                y: Math.round(Number(nw.y) || 0),
+                width: Math.round(Number(nw.width) || 0),
+                height: Math.round(Number(nw.height) || 0)
+              }
+            : null;
+
+      usedIds.add(winId);
+      results.push({
+        id: dc.id,
+        windowId: winId,
+        appName,
+        windowTitle: title,
+        name: formatWindowDisplayName(appName, title),
+        ownerName,
+        ownerPid,
+        bundleId: String(nw.bundleId || ''),
+        processName: String(nw.processName || ''),
+        bounds,
+        physBounds: nw.physBounds || null,
+        outerPhysBounds: nw.outerPhysBounds || null,
+        shadowInsets: nw.shadowInsets || null,
+        display_id: dc.display_id || '',
+        thumbnailDataUrl: dc.thumbnailDataUrl || '',
+        appIconDataUrl: nw.appIconDataUrl || dc.appIconDataUrl || ''
+      });
+    }
+  }
+
+  // Fallback / safety pass: include any non-QuickCast desktopCapturer window not already matched
+  for (const dc of sources) {
+    if (!dc || !dc.id) continue;
+    const winId = extractCanonicalWindowId(dc.id);
+    if (winId && usedIds.has(winId)) continue;
+    if (
+      isQuickCastOwnWindow(
+        { targetType: 'window', sourceId: dc.id, windowId: winId, name: dc.name, title: dc.name },
+        ownPid,
+        ownWindowIds
+      )
+    ) {
+      continue;
+    }
+    if (winId) usedIds.add(winId);
+    const title = String(dc.name || 'Window').trim() || 'Window';
+    results.push({
+      id: dc.id,
+      windowId: winId,
+      appName: title,
+      windowTitle: '',
+      name: title,
+      ownerName: '',
+      ownerPid: null,
+      bundleId: '',
+      processName: '',
+      bounds: null,
+      physBounds: null,
+      outerPhysBounds: null,
+      shadowInsets: null,
+      display_id: dc.display_id || '',
+      thumbnailDataUrl: dc.thumbnailDataUrl || '',
+      appIconDataUrl: dc.appIconDataUrl || ''
+    });
+  }
+
+  return results;
+}
+
 module.exports = {
   PERMISSION_SETTINGS_URLS,
   RecordingLifecycleGuard,
@@ -688,5 +834,7 @@ module.exports = {
   importMp4Files,
   isNewerVersion,
   checkForUpdates,
-  buildPermissionsReport
+  buildPermissionsReport,
+  formatWindowDisplayName,
+  mergeNativeWindowsWithDesktopSources
 };

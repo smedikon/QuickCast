@@ -38,7 +38,8 @@ const {
   registerHotkeysWithRegistry,
   syncLibraryFolder,
   importMp4Files,
-  checkForUpdates
+  checkForUpdates,
+  mergeNativeWindowsWithDesktopSources
 } = require('./backend-helpers');
 const { downloadAndInstallUpdate, isTrustedRepoPageUrl } = require('./updater');
 const guideEntitlements = require('./guide/entitlements');
@@ -98,6 +99,12 @@ let outlineTrackTimer = null;
 let outlineTrackInFlight = false;
 let lastOutlineSpec = null;
 let lastOutlineWindowBounds = null;
+const outlineState = {
+  hoverTarget: null,
+  previewToggleOn: false,
+  selectedTarget: null,
+  recordingTarget: null
+};
 let annotatorWindow = null;
 let tray = null;
 
@@ -147,6 +154,11 @@ if (gotSingleInstanceLock) {
 function destroyAuxiliaryWindows() {
   stopOutlineWindowTracking();
   outlineRefreshSeq += 1;
+  outlineState.hoverTarget = null;
+  outlineState.previewToggleOn = false;
+  outlineState.recordingTarget = null;
+  lastOutlineSpec = null;
+  lastOutlineWindowBounds = null;
   pendingOutlinePayloads.clear();
   for (const win of captureOutlineWindows.values()) {
     if (win && !win.isDestroyed()) {
@@ -452,30 +464,6 @@ function createMainWindow() {
     }
   });
 
-  mainWindow.on('blur', () => {
-    if (recordingState.status === 'idle') {
-      hideCaptureOutline();
-    }
-  });
-
-  mainWindow.on('hide', () => {
-    if (recordingState.status === 'idle') {
-      hideCaptureOutline();
-    }
-  });
-
-  mainWindow.on('minimize', () => {
-    if (recordingState.status === 'idle') {
-      hideCaptureOutline();
-    }
-  });
-
-  mainWindow.on('focus', () => {
-    if (recordingState.status === 'idle' && lastOutlineSpec && lastOutlineSpec.phase === 'preview' && regionSelectorWindows.size === 0) {
-      refreshCaptureOutline(lastOutlineSpec).catch(() => {});
-    }
-  });
-
   mainWindow.on('closed', () => {
     mainWindow = null;
     destroyAuxiliaryWindows();
@@ -706,6 +694,7 @@ function createOrShowAnnotatorWindow({ sourceType = 'screen', region = null, dis
       movable: false,
       skipTaskbar: true,
       alwaysOnTop: true,
+      enableLargerThanScreen: true,
       backgroundColor: '#00000000',
       webPreferences: {
         preload: path.join(__dirname, '..', 'preload', 'annotator-preload.js'),
@@ -718,6 +707,7 @@ function createOrShowAnnotatorWindow({ sourceType = 'screen', region = null, dis
     platform.applyCaptureExclusion(annotatorWindow, false);
     annotatorWindow.setAlwaysOnTop(true, 'floating');
     try { annotatorWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch {}
+    try { annotatorWindow.setBounds(bounds); } catch {}
     annotatorWindow.setIgnoreMouseEvents(true, { forward: true });
     annotatorWindow.loadFile(path.join(__dirname, '..', 'renderer', 'annotator.html'));
     annotatorWindow.once('ready-to-show', () => {
@@ -747,14 +737,52 @@ function hideAnnotatorWindow() {
 
 function getMappedDisplays() {
   const primaryId = screen.getPrimaryDisplay().id;
-  return screen.getAllDisplays().map((d, idx) => ({
-    id: String(d.id),
-    isPrimary: d.id === primaryId,
-    label: d.label || `Display ${idx + 1}`,
-    bounds: d.bounds,
-    workArea: d.workArea || d.bounds,
-    scaleFactor: d.scaleFactor || 1
-  }));
+  const raw = screen.getAllDisplays().map((d, idx) => {
+    let physBounds = null;
+    if (process.platform === 'win32' && typeof screen.dipToScreenRect === 'function') {
+      try {
+        const pb = screen.dipToScreenRect(null, d.bounds);
+        if (pb && Number.isFinite(pb.width) && Number.isFinite(pb.height) && pb.width > 0 && pb.height > 0) {
+          physBounds = {
+            x: Math.round(pb.x),
+            y: Math.round(pb.y),
+            width: Math.round(pb.width),
+            height: Math.round(pb.height)
+          };
+        }
+      } catch {
+        // derived below
+      }
+    }
+    return {
+      id: String(d.id),
+      isPrimary: d.id === primaryId,
+      label: d.label || `Display ${idx + 1}`,
+      bounds: d.bounds,
+      workArea: d.workArea || d.bounds,
+      scaleFactor: d.scaleFactor || 1,
+      ...(physBounds ? { physBounds } : {})
+    };
+  });
+  return regionGeometry.deriveDisplayPhysicalBounds(raw);
+}
+
+function getOwnWindowIdSet() {
+  const ids = new Set();
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win || win.isDestroyed()) continue;
+    try {
+      const mediaId = win.getMediaSourceId();
+      if (mediaId) {
+        ids.add(String(mediaId));
+        const canon = regionGeometry.extractCanonicalWindowId(mediaId);
+        if (canon) ids.add(canon);
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return ids;
 }
 
 function stopOutlineWindowTracking() {
@@ -766,13 +794,11 @@ function stopOutlineWindowTracking() {
   lastOutlineWindowBounds = null;
 }
 
-function hideCaptureOutline({ preserveSpec = true } = {}) {
+function hideCaptureOutline() {
   stopOutlineWindowTracking();
   outlineRefreshSeq += 1;
   pendingOutlinePayloads.clear();
-  if (!preserveSpec) {
-    lastOutlineSpec = null;
-  }
+  lastOutlineSpec = null;
   for (const win of captureOutlineWindows.values()) {
     if (win && !win.isDestroyed()) {
       win.webContents.send('outline:update', { visible: false });
@@ -798,6 +824,7 @@ function ensureOutlineWindowForDisplay(disp) {
     focusable: false,
     skipTaskbar: true,
     alwaysOnTop: true,
+    enableLargerThanScreen: true,
     backgroundColor: '#00000000',
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload', 'capture-outline-preload.js'),
@@ -808,6 +835,7 @@ function ensureOutlineWindowForDisplay(disp) {
   platform.applyCaptureExclusion(win, true);
   win.setAlwaysOnTop(true, 'screen-saver');
   try { win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch {}
+  try { win.setBounds(disp.bounds); } catch {}
   win.setIgnoreMouseEvents(true);
   win.loadFile(path.join(__dirname, '..', 'renderer', 'capture-outline.html'));
   win.webContents.on('did-finish-load', () => {
@@ -875,17 +903,41 @@ function startOutlineWindowTracking(spec) {
   outlineTrackTimer = setInterval(async () => {
     if (outlineTrackInFlight || !lastOutlineSpec || lastOutlineSpec.targetType !== 'window') return;
     if (regionSelectorWindows.size > 0) return;
+    const seq = outlineRefreshSeq;
+    const trackedSourceId = lastOutlineSpec.sourceId;
     outlineTrackInFlight = true;
     try {
-      const info = await platform.getWindowInfo(lastOutlineSpec.sourceId, {
+      const info = await platform.getWindowInfo(trackedSourceId, {
         desktopCapturer,
         screen,
+        displays: getMappedDisplays(),
         userDataDir: app.getPath('userData')
       });
-      if (!lastOutlineSpec || lastOutlineSpec.targetType !== 'window') return;
+      if (
+        seq !== outlineRefreshSeq ||
+        !lastOutlineSpec ||
+        lastOutlineSpec.targetType !== 'window' ||
+        lastOutlineSpec.sourceId !== trackedSourceId ||
+        regionSelectorWindows.size > 0
+      ) {
+        return;
+      }
       if (info && info.uncertain) return;
+      if (regionGeometry.isQuickCastOwnWindow({ ...lastOutlineSpec, windowBounds: info }, process.pid, getOwnWindowIdSet())) {
+        hideCaptureOutline();
+        return;
+      }
       if (!regionGeometry.hasBoundsChanged(lastOutlineWindowBounds, info, 1)) return;
       lastOutlineWindowBounds = info ? { ...info } : null;
+      if (outlineState.recordingTarget && outlineState.recordingTarget.sourceId === trackedSourceId) {
+        outlineState.recordingTarget.windowBounds = info ? { ...info } : null;
+      }
+      if (outlineState.selectedTarget && outlineState.selectedTarget.sourceId === trackedSourceId) {
+        outlineState.selectedTarget.windowBounds = info ? { ...info } : null;
+      }
+      if (outlineState.hoverTarget && outlineState.hoverTarget.sourceId === trackedSourceId) {
+        outlineState.hoverTarget.windowBounds = info ? { ...info } : null;
+      }
       const displays = getMappedDisplays();
       const layout = regionGeometry.computeOutlineLayout({
         targetType: 'window',
@@ -902,23 +954,31 @@ function startOutlineWindowTracking(spec) {
   }, 125);
 }
 
-async function refreshCaptureOutline(spec) {
+async function syncOutlineFromState() {
+  const decision = regionGeometry.decideOutlineVisibility({
+    recordingStatus: recordingState.status,
+    regionSelectorOpen: regionSelectorWindows.size > 0,
+    hoverTarget: outlineState.hoverTarget,
+    previewToggleOn: outlineState.previewToggleOn,
+    selectedTarget: outlineState.selectedTarget,
+    recordingTarget: outlineState.recordingTarget,
+    ownPid: process.pid,
+    ownWindowIds: getOwnWindowIdSet()
+  });
+
+  if (!decision.visible || !decision.target) {
+    hideCaptureOutline();
+    return false;
+  }
+
   const seq = ++outlineRefreshSeq;
-  lastOutlineSpec = spec ? { ...spec } : null;
-  if (!spec || !spec.visible) {
-    hideCaptureOutline({ preserveSpec: false });
-    return;
-  }
-  if (
-    spec.phase === 'preview' &&
-    recordingState.status === 'idle' &&
-    mainWindow &&
-    !mainWindow.isDestroyed() &&
-    !mainWindow.isFocused()
-  ) {
-    hideCaptureOutline({ preserveSpec: true });
-    return;
-  }
+  const spec = {
+    ...decision.target,
+    visible: true,
+    phase: decision.phase
+  };
+  lastOutlineSpec = spec;
+
   const displays = getMappedDisplays();
   let targetDisp = null;
   if (spec.targetType === 'screen') {
@@ -934,10 +994,21 @@ async function refreshCaptureOutline(spec) {
     windowBounds = await platform.getWindowInfo(spec.sourceId, {
       desktopCapturer,
       screen,
+      displays,
       userDataDir: app.getPath('userData')
     });
-    if (seq !== outlineRefreshSeq || regionSelectorWindows.size > 0) return;
+    if (seq !== outlineRefreshSeq || regionSelectorWindows.size > 0) return false;
   }
+
+  // Re-verify own-window guard after native lookup supplies authoritative ownerPid (Audit A-OUT-5)
+  if (
+    spec.targetType === 'window' &&
+    regionGeometry.isQuickCastOwnWindow({ ...spec, windowBounds }, process.pid, getOwnWindowIdSet())
+  ) {
+    hideCaptureOutline();
+    return false;
+  }
+
   if (spec.targetType === 'window') {
     lastOutlineWindowBounds = windowBounds ? { ...windowBounds } : null;
   }
@@ -948,17 +1019,18 @@ async function refreshCaptureOutline(spec) {
     display: targetDisp,
     windowBounds,
     displays,
-    phase: spec.phase || 'preview'
+    phase: decision.phase
   });
   renderOutlineLayout(layout);
 
-  if (spec.targetType === 'window' && layout) {
+  if (decision.trackWindow && layout) {
     if (!outlineTrackTimer) {
       startOutlineWindowTracking(spec);
     }
   } else {
     stopOutlineWindowTracking();
   }
+  return Boolean(layout && layout.visible);
 }
 
 function openRegionSelector(optsOrDisplayId) {
@@ -967,7 +1039,9 @@ function openRegionSelector(optsOrDisplayId) {
       ? optsOrDisplayId
       : { displayId: optsOrDisplayId };
   const initialRegion = opts.initialRegion || null;
-  hideCaptureOutline({ preserveSpec: true });
+  outlineState.hoverTarget = null;
+  outlineState.previewToggleOn = false;
+  hideCaptureOutline();
 
   for (const win of regionSelectorWindows.values()) {
     if (win && !win.isDestroyed()) {
@@ -980,19 +1054,7 @@ function openRegionSelector(optsOrDisplayId) {
   }
   regionSelectorWindow = null;
 
-  const getDisplayList = () => {
-    const primaryId = screen.getPrimaryDisplay().id;
-    return screen.getAllDisplays().map((d, idx) => ({
-      id: String(d.id),
-      isPrimary: d.id === primaryId,
-      label: d.label || `Display ${idx + 1}`,
-      bounds: d.bounds,
-      workArea: d.workArea || d.bounds,
-      scaleFactor: d.scaleFactor || 1
-    }));
-  };
-
-  let displays = getDisplayList();
+  let displays = getMappedDisplays();
   let mode = 'draw';
   let draftRect = null;
   let hintText = 'Drag to select capture area · Esc to cancel';
@@ -1056,6 +1118,7 @@ function openRegionSelector(optsOrDisplayId) {
         movable: false,
         skipTaskbar: true,
         alwaysOnTop: true,
+        enableLargerThanScreen: true,
         backgroundColor: '#00000000',
         webPreferences: {
           preload: path.join(__dirname, '..', 'preload', 'region-selector-preload.js'),
@@ -1066,6 +1129,7 @@ function openRegionSelector(optsOrDisplayId) {
       platform.applyCaptureExclusion(win, true);
       win.setAlwaysOnTop(true, 'screen-saver');
       try { win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch {}
+      try { win.setBounds(disp.bounds); } catch {}
       win.loadFile(path.join(__dirname, '..', 'renderer', 'region-selector.html'));
       win.once('ready-to-show', () => {
         if (!settled && !win.isDestroyed()) {
@@ -1252,7 +1316,7 @@ function openRegionSelector(optsOrDisplayId) {
 
     const onDisplayTopologyChanged = () => {
       if (settled) return;
-      displays = getDisplayList();
+      displays = getMappedDisplays();
       const nextIds = new Set(displays.map((d) => d.id));
 
       for (const [id, win] of Array.from(regionSelectorWindows.entries())) {
@@ -1322,9 +1386,10 @@ function openRegionSelector(optsOrDisplayId) {
       }
       regionSelectorWindows.clear();
       regionSelectorWindow = null;
-      if (lastOutlineSpec && recordingState.status === 'idle' && mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused()) {
-        refreshCaptureOutline(lastOutlineSpec).catch(() => {});
-      }
+      // Confirmed or cancelled region never leaves a persistent outline back home (Audit A-OUT-3)
+      outlineState.hoverTarget = null;
+      outlineState.previewToggleOn = false;
+      syncOutlineFromState().catch(() => {});
       resolve(rect || null);
     };
 
@@ -1663,45 +1728,48 @@ function setupIPC() {
 
   ipcMain.handle('capture:getSources', async (_, opts = {}) => {
     const types = Array.isArray(opts) ? opts : (opts && opts.types) || ['screen', 'window'];
-    const sources = await desktopCapturer.getSources({
-      types,
-      thumbnailSize: { width: 320, height: 180 },
-      fetchWindowIcons: true
-    });
-    return sources
-      .filter((s) => {
-        if (s.id.startsWith('window:')) {
-          const lower = (s.name || '').toLowerCase();
-          if (
-            lower === 'quickcast camera' ||
-            lower === 'quickcast controls' ||
-            lower === 'quickcast countdown' ||
-            lower === 'quickcast capture outline'
-          ) {
-            return false;
-          }
-        }
-        return true;
-      })
-      .map((s) => ({
-        id: s.id,
-        name: s.name,
-        display_id: s.display_id,
-        thumbnailDataUrl: s.thumbnail ? s.thumbnail.toDataURL() : '',
-        appIconDataUrl: s.appIcon ? s.appIcon.toDataURL() : ''
-      }));
+    const wantsWindow = types.includes('window');
+    const [rawSources, nativeWindows] = await Promise.all([
+      desktopCapturer.getSources({
+        types,
+        thumbnailSize: { width: 320, height: 180 },
+        fetchWindowIcons: true
+      }),
+      wantsWindow
+        ? platform
+            .listWindows({
+              screen,
+              displays: getMappedDisplays(),
+              userDataDir: app.getPath('userData')
+            })
+            .catch(() => null)
+        : Promise.resolve(null)
+    ]);
+
+    const mapped = rawSources.map((s) => ({
+      id: s.id,
+      name: s.name,
+      display_id: s.display_id,
+      thumbnailDataUrl: s.thumbnail && !s.thumbnail.isEmpty() ? s.thumbnail.toDataURL() : '',
+      appIconDataUrl: s.appIcon && !s.appIcon.isEmpty() ? s.appIcon.toDataURL() : ''
+    }));
+
+    const screenSources = mapped.filter((s) => !s.id.startsWith('window:'));
+    const windowDesktopSources = mapped.filter((s) => s.id.startsWith('window:'));
+    const mergedWindows = wantsWindow
+      ? mergeNativeWindowsWithDesktopSources({
+          nativeWindows,
+          desktopSources: windowDesktopSources,
+          ownPid: process.pid,
+          ownWindowIds: getOwnWindowIdSet()
+        })
+      : [];
+
+    return [...screenSources, ...mergedWindows];
   });
 
   ipcMain.handle('capture:getDisplays', () => {
-    const primaryId = screen.getPrimaryDisplay().id;
-    return screen.getAllDisplays().map((d, idx) => ({
-      id: String(d.id),
-      isPrimary: d.id === primaryId,
-      label: d.label || `Display ${idx + 1}`,
-      bounds: d.bounds,
-      workArea: d.workArea || d.bounds,
-      scaleFactor: d.scaleFactor
-    }));
+    return getMappedDisplays();
   });
 
   ipcMain.handle('capture:selectRegion', (_, optsOrDisplayId) => {
@@ -1712,33 +1780,35 @@ function setupIPC() {
     return platform.getWindowInfo(sourceId, {
       desktopCapturer,
       screen,
+      displays: getMappedDisplays(),
       userDataDir: app.getPath('userData')
     });
   });
 
   ipcMain.handle('capture:setOutlinePreview', async (_, cfg = {}) => {
-    if (recordingState.status !== 'idle' || regionSelectorWindows.size > 0) {
-      return false;
+    const reason = (cfg && cfg.reason) || '';
+    const target = cfg && cfg.visible
+      ? {
+          targetType: cfg.targetType || 'screen',
+          sourceId: cfg.sourceId || '',
+          displayId: cfg.displayId || '',
+          region: cfg.region || null,
+          ownerPid: cfg.ownerPid != null ? cfg.ownerPid : null,
+          title: cfg.title || ''
+        }
+      : null;
+
+    if (reason === 'hover') {
+      outlineState.hoverTarget = target;
+    } else if (reason === 'toggle') {
+      outlineState.previewToggleOn = Boolean(cfg && cfg.visible && target);
+      outlineState.selectedTarget = target;
+    } else {
+      outlineState.hoverTarget = null;
+      outlineState.previewToggleOn = false;
+      outlineState.selectedTarget = null;
     }
-    if (!cfg || !cfg.visible) {
-      hideCaptureOutline({ preserveSpec: false });
-      return true;
-    }
-    const spec = {
-      visible: true,
-      phase: 'preview',
-      targetType: cfg.targetType || 'screen',
-      sourceId: cfg.sourceId || '',
-      displayId: cfg.displayId || '',
-      region: cfg.region || null
-    };
-    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isFocused()) {
-      lastOutlineSpec = spec;
-      hideCaptureOutline({ preserveSpec: true });
-      return true;
-    }
-    await refreshCaptureOutline(spec);
-    return true;
+    return syncOutlineFromState();
   });
 
   ipcMain.handle('capture:checkSystemAudioSupport', () => {
@@ -1759,6 +1829,7 @@ function setupIPC() {
       const winInfo = await platform.getWindowInfo(opts.sourceId, {
         desktopCapturer,
         screen,
+        displays: getMappedDisplays(),
         userDataDir: app.getPath('userData')
       });
       if (winInfo && winInfo.exists && typeof winInfo.x === 'number') {
@@ -1815,25 +1886,45 @@ function setupIPC() {
           userDataDir: app.getPath('userData'),
           clickHighlight: opts.clickHighlight !== false,
           keystrokeOverlay: Boolean(opts.keystrokeOverlay),
+          dpiAware: true,
           hwnd: opts.hwnd || null
         },
         (ev) => {
           if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('input:event', ev);
+            let outEv = ev;
+            if (
+              process.platform === 'win32' &&
+              ev &&
+              ev.type === 'click' &&
+              !Number.isFinite(ev.nx) &&
+              Number.isFinite(ev.x) &&
+              Number.isFinite(ev.y)
+            ) {
+              const dip = regionGeometry.physicalRectToDip(
+                { physX: ev.x, physY: ev.y, physWidth: 1, physHeight: 1 },
+                getMappedDisplays()
+              );
+              if (dip) {
+                outEv = { ...ev, x: dip.x, y: dip.y };
+              }
+            }
+            mainWindow.webContents.send('input:event', outEv);
           }
         }
       );
     }
     updateTrayMenu();
-    refreshCaptureOutline({
-      visible: true,
-      phase: opts.status === 'countdown' ? 'countdown' : 'recording',
+    outlineState.hoverTarget = null;
+    outlineState.previewToggleOn = false;
+    outlineState.recordingTarget = {
       targetType: opts.sourceType || 'screen',
       sourceId: opts.sourceId || '',
       displayId: opts.displayId || (activeTargetDisplay && String(activeTargetDisplay.id)) || '',
       region: opts.region || null,
-      windowBounds
-    }).catch(() => {});
+      windowBounds,
+      ownerPid: windowBounds && windowBounds.ownerPid != null ? windowBounds.ownerPid : null
+    };
+    syncOutlineFromState().catch(() => {});
     return true;
   });
 
@@ -1843,6 +1934,7 @@ function setupIPC() {
   });
 
   ipcMain.handle('recording:setState', (_, patch) => {
+    const prevStatus = recordingState.status;
     recordingState = { ...recordingState, ...patch };
     lifecycleGuard.setStatus(recordingState.status);
     if (controlBarWindow && !controlBarWindow.isDestroyed()) {
@@ -1852,15 +1944,19 @@ function setupIPC() {
       hideControlBar();
       hideBubbleWindow();
       hideAnnotatorWindow();
-      hideCaptureOutline({ preserveSpec: false });
+      outlineState.recordingTarget = null;
+      outlineState.hoverTarget = null;
+      outlineState.previewToggleOn = false;
+      syncOutlineFromState().catch(() => {});
       if (inputMonitor) {
         inputMonitor.stop();
         inputMonitor = null;
       }
-    } else if ((recordingState.status === 'recording' || recordingState.status === 'paused') && lastOutlineSpec) {
-      if (lastOutlineSpec.phase !== recordingState.status) {
-        refreshCaptureOutline({ ...lastOutlineSpec, phase: recordingState.status }).catch(() => {});
-      }
+    } else if (
+      recordingState.status !== prevStatus &&
+      (recordingState.status === 'recording' || recordingState.status === 'paused' || recordingState.status === 'countdown')
+    ) {
+      syncOutlineFromState().catch(() => {});
     }
     updateTrayMenu();
     return recordingState;
@@ -1882,7 +1978,10 @@ function setupIPC() {
       hideControlBar();
       hideBubbleWindow();
       hideAnnotatorWindow();
-      hideCaptureOutline({ preserveSpec: false });
+      outlineState.recordingTarget = null;
+      outlineState.hoverTarget = null;
+      outlineState.previewToggleOn = false;
+      syncOutlineFromState().catch(() => {});
       if (inputMonitor) {
         inputMonitor.stop();
         inputMonitor = null;
@@ -2920,11 +3019,7 @@ if (gotSingleInstanceLock) {
     registerGlobalHotkeys();
 
     const syncOutlineOnDisplayEvent = () => {
-      if (!lastOutlineSpec || regionSelectorWindows.size > 0) return;
-      if (recordingState.status === 'idle' && (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isFocused())) {
-        return;
-      }
-      refreshCaptureOutline(lastOutlineSpec).catch(() => {});
+      syncOutlineFromState().catch(() => {});
     };
     screen.on('display-added', syncOutlineOnDisplayEvent);
     screen.on('display-removed', syncOutlineOnDisplayEvent);

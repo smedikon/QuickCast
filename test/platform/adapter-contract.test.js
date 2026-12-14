@@ -17,6 +17,7 @@ const REQUIRED_METHODS = [
   'resetScreenPermission',
   'openPermissionSettings',
   'getWindowInfo',
+  'listWindows',
   'startInputMonitor',
   'getClickContext',
   'applyCaptureExclusion',

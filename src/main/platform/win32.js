@@ -5,13 +5,20 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { spawn, execFile, execFileSync } = require('child_process');
+const regionGeometry = require('../../shared/region-geometry');
 
 const CSHARP_HELPER_SOURCE = `
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+#if HAS_DRAWING
+using System.Drawing;
+using System.Drawing.Imaging;
+#endif
 #if HAS_UIA
 using System.Windows;
 using System.Windows.Automation;
@@ -32,6 +39,11 @@ namespace QuickCastInputHelper {
             public int Right;
             public int Bottom;
         }
+
+        delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
 
         [DllImport("user32.dll")]
         static extern short GetAsyncKeyState(int vKey);
@@ -63,6 +75,9 @@ namespace QuickCastInputHelper {
         [DllImport("dwmapi.dll")]
         static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out RECT pvAttribute, int cbAttribute);
 
+        [DllImport("dwmapi.dll")]
+        static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out int pvAttribute, int cbAttribute);
+
         [DllImport("user32.dll")]
         static extern IntPtr GetForegroundWindow();
 
@@ -75,19 +90,49 @@ namespace QuickCastInputHelper {
         [DllImport("user32.dll")]
         static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
 
-        const uint GA_ROOT = 2;
-
         [DllImport("user32.dll")]
         static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+        [DllImport("user32.dll", EntryPoint = "GetClassLong")]
+        static extern uint GetClassLong32(IntPtr hWnd, int nIndex);
+
+        [DllImport("user32.dll", EntryPoint = "GetClassLongPtr")]
+        static extern IntPtr GetClassLongPtr64(IntPtr hWnd, int nIndex);
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam, uint fuFlags, uint uTimeout, out IntPtr lpdwResult);
 
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, uint dwProcessId);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool CloseHandle(IntPtr hObject);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern bool QueryFullProcessImageName(IntPtr hProcess, int dwFlags, StringBuilder lpExeName, ref int lpdwSize);
+
+        const uint GA_ROOT = 2;
         const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+        const int DWMWA_CLOAKED = 14;
         const int GWL_STYLE = -16;
+        const int GWL_EXSTYLE = -20;
+        const int WS_EX_TOOLWINDOW = 0x00000080;
+        const int WS_EX_APPWINDOW = 0x00040000;
+        const int GCLP_HICON = -14;
+        const int GCLP_HICONSM = -34;
+        const uint WM_GETICON = 0x007F;
+        const int ICON_SMALL = 0;
+        const int ICON_BIG = 1;
+        const int ICON_SMALL2 = 2;
         const int ES_PASSWORD = 0x0020;
         const uint EM_GETPASSWORDCHAR = 0x00D2;
         const uint SMTO_ABORTIFHUNG = 0x0002;
+        const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+
+        static IntPtr GetClassIconPtr(IntPtr hWnd, int nIndex) {
+            if (IntPtr.Size == 8) return GetClassLongPtr64(hWnd, nIndex);
+            return new IntPtr((int)GetClassLong32(hWnd, nIndex));
+        }
 
         static void EnablePerMonitorDpi() {
             try {
@@ -102,7 +147,132 @@ namespace QuickCastInputHelper {
 
         static string EscapeJson(string s) {
             if (string.IsNullOrEmpty(s)) return "";
-            return s.Replace("\\\\", "\\\\\\\\").Replace("\\"", "\\\\\\"").Replace("\\r", " ").Replace("\\n", " ");
+            StringBuilder sb = new StringBuilder(s.Length + 8);
+            for (int i = 0; i < s.Length; i++) {
+                char ch = s[i];
+                if (ch == '\\\\') sb.Append("\\\\\\\\");
+                else if (ch == '"') sb.Append("\\\\\\"");
+                else if (ch == '\\r' || ch == '\\n' || ch == '\\t') sb.Append(' ');
+                else if (ch >= 0x20) sb.Append(ch);
+            }
+            return sb.ToString();
+        }
+
+        static void ResolveOwnerInfo(uint pid, Dictionary<uint, string[]> cache, out string ownerName, out string processName, out string exePath) {
+            if (cache != null && cache.ContainsKey(pid)) {
+                string[] cached = cache[pid];
+                ownerName = cached[0];
+                processName = cached[1];
+                exePath = cached[2];
+                return;
+            }
+            ownerName = "";
+            processName = "";
+            exePath = "";
+            if (pid > 0) {
+                try {
+                    using (Process p = Process.GetProcessById((int)pid)) {
+                        processName = p.ProcessName ?? "";
+                    }
+                } catch {}
+                IntPtr hProc = IntPtr.Zero;
+                try {
+                    hProc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+                    if (hProc != IntPtr.Zero) {
+                        StringBuilder pathSb = new StringBuilder(1024);
+                        int sz = pathSb.Capacity;
+                        if (QueryFullProcessImageName(hProc, 0, pathSb, ref sz)) {
+                            exePath = pathSb.ToString();
+                        }
+                    }
+                } catch {} finally {
+                    if (hProc != IntPtr.Zero) CloseHandle(hProc);
+                }
+                if (!string.IsNullOrEmpty(exePath)) {
+                    try {
+                        if (File.Exists(exePath)) {
+                            FileVersionInfo fvi = FileVersionInfo.GetVersionInfo(exePath);
+                            if (!string.IsNullOrWhiteSpace(fvi.FileDescription)) {
+                                ownerName = fvi.FileDescription.Trim();
+                            } else if (!string.IsNullOrWhiteSpace(fvi.ProductName)) {
+                                ownerName = fvi.ProductName.Trim();
+                            }
+                        }
+                    } catch {}
+                }
+                if (string.IsNullOrEmpty(ownerName)) {
+                    ownerName = processName;
+                }
+            }
+            if (cache != null) {
+                cache[pid] = new string[] { ownerName, processName, exePath };
+            }
+        }
+
+        static string GetWindowIconDataUrl(IntPtr hwnd, string processName, string exePath, Dictionary<string, string> iconCache) {
+#if HAS_DRAWING
+            bool cacheable = !string.IsNullOrEmpty(exePath) &&
+                !string.Equals(processName, "ApplicationFrameHost", StringComparison.OrdinalIgnoreCase);
+            if (cacheable && iconCache != null && iconCache.ContainsKey(exePath)) {
+                return iconCache[exePath];
+            }
+            string dataUrl = "";
+            try {
+                IntPtr hIcon = IntPtr.Zero;
+                IntPtr res;
+                if (SendMessageTimeout(hwnd, WM_GETICON, new IntPtr(ICON_BIG), IntPtr.Zero, SMTO_ABORTIFHUNG, 80, out res) != IntPtr.Zero && res != IntPtr.Zero) {
+                    hIcon = res;
+                } else if (SendMessageTimeout(hwnd, WM_GETICON, new IntPtr(ICON_SMALL2), IntPtr.Zero, SMTO_ABORTIFHUNG, 80, out res) != IntPtr.Zero && res != IntPtr.Zero) {
+                    hIcon = res;
+                } else if (SendMessageTimeout(hwnd, WM_GETICON, new IntPtr(ICON_SMALL), IntPtr.Zero, SMTO_ABORTIFHUNG, 80, out res) != IntPtr.Zero && res != IntPtr.Zero) {
+                    hIcon = res;
+                }
+                if (hIcon == IntPtr.Zero) hIcon = GetClassIconPtr(hwnd, GCLP_HICON);
+                if (hIcon == IntPtr.Zero) hIcon = GetClassIconPtr(hwnd, GCLP_HICONSM);
+
+                if (hIcon != IntPtr.Zero) {
+                    try {
+                        using (Icon ic = Icon.FromHandle(hIcon))
+                        using (Bitmap bmp = new Bitmap(32, 32))
+                        using (Graphics g = Graphics.FromImage(bmp))
+                        using (MemoryStream ms = new MemoryStream()) {
+                            g.Clear(Color.Transparent);
+                            g.DrawIcon(ic, new Rectangle(0, 0, 32, 32));
+                            bmp.Save(ms, ImageFormat.Png);
+                            dataUrl = "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
+                        }
+                    } catch {}
+                }
+                if (string.IsNullOrEmpty(dataUrl) && !string.IsNullOrEmpty(exePath) && File.Exists(exePath)) {
+                    try {
+                        using (Icon ic = Icon.ExtractAssociatedIcon(exePath)) {
+                            if (ic != null) {
+                                using (Bitmap bmp = new Bitmap(32, 32))
+                                using (Graphics g = Graphics.FromImage(bmp))
+                                using (MemoryStream ms = new MemoryStream()) {
+                                    g.Clear(Color.Transparent);
+                                    g.DrawIcon(ic, new Rectangle(0, 0, 32, 32));
+                                    bmp.Save(ms, ImageFormat.Png);
+                                    dataUrl = "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
+                                }
+                            }
+                        }
+                    } catch {}
+                }
+            } catch {}
+            if (cacheable && iconCache != null && !string.IsNullOrEmpty(dataUrl)) iconCache[exePath] = dataUrl;
+            return dataUrl;
+#else
+            return "";
+#endif
+        }
+
+        static void GetWindowFrameAndOuterRects(IntPtr hwnd, out RECT frameRect, out RECT outerRect) {
+            outerRect = new RECT();
+            GetWindowRect(hwnd, out outerRect);
+            if (DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, out frameRect, Marshal.SizeOf(typeof(RECT))) != 0) {
+                frameRect = outerRect;
+            }
         }
 
         static void PrintWindowInfo(IntPtr hwnd) {
@@ -114,24 +284,101 @@ namespace QuickCastInputHelper {
             bool minimized = IsIconic(hwnd);
             bool visible = IsWindowVisible(hwnd) && !minimized;
             RECT r;
-            if (DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, out r, Marshal.SizeOf(typeof(RECT))) != 0) {
-                GetWindowRect(hwnd, out r);
-            }
+            RECT outer;
+            GetWindowFrameAndOuterRects(hwnd, out r, out outer);
             int w = Math.Max(0, r.Right - r.Left);
             int h = Math.Max(0, r.Bottom - r.Top);
+            int ow = Math.Max(0, outer.Right - outer.Left);
+            int oh = Math.Max(0, outer.Bottom - outer.Top);
             StringBuilder sb = new StringBuilder(512);
             GetWindowText(hwnd, sb, sb.Capacity);
             string title = EscapeJson(sb.ToString());
+            uint pid = 0;
+            GetWindowThreadProcessId(hwnd, out pid);
+            string ownerName, processName, exePath;
+            ResolveOwnerInfo(pid, null, out ownerName, out processName, out exePath);
             Console.WriteLine(string.Format(
-                "{{\\"exists\\":true,\\"uncertain\\":false,\\"isMinimized\\":{0},\\"isOnScreen\\":{1},\\"physX\\":{2},\\"physY\\":{3},\\"physWidth\\":{4},\\"physHeight\\":{5},\\"title\\":\\"{6}\\"}}",
+                "{{\\"exists\\":true,\\"uncertain\\":false,\\"isMinimized\\":{0},\\"isOnScreen\\":{1},\\"physX\\":{2},\\"physY\\":{3},\\"physWidth\\":{4},\\"physHeight\\":{5},\\"outerPhysX\\":{6},\\"outerPhysY\\":{7},\\"outerPhysWidth\\":{8},\\"outerPhysHeight\\":{9},\\"ownerPid\\":{10},\\"ownerName\\":\\"{11}\\",\\"processName\\":\\"{12}\\",\\"title\\":\\"{13}\\"}}",
                 minimized ? "true" : "false",
                 visible ? "true" : "false",
                 r.Left,
                 r.Top,
                 w,
                 h,
+                outer.Left,
+                outer.Top,
+                ow,
+                oh,
+                pid,
+                EscapeJson(ownerName),
+                EscapeJson(processName),
                 title
             ));
+        }
+
+        static void PrintWindowList() {
+            EnablePerMonitorDpi();
+            uint myPid = (uint)Process.GetCurrentProcess().Id;
+            Dictionary<uint, string[]> procCache = new Dictionary<uint, string[]>();
+            Dictionary<string, string> iconCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            List<string> items = new List<string>();
+
+            EnumWindows(delegate(IntPtr hwnd, IntPtr lParam) {
+                if (!IsWindowVisible(hwnd)) return true;
+                int cloaked = 0;
+                if (DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, out cloaked, Marshal.SizeOf(typeof(int))) == 0 && cloaked != 0) {
+                    return true;
+                }
+                int exStyle = GetWindowLong(hwnd, GWL_EXSTYLE);
+                if ((exStyle & WS_EX_TOOLWINDOW) != 0 && (exStyle & WS_EX_APPWINDOW) == 0) {
+                    return true;
+                }
+                uint pid = 0;
+                GetWindowThreadProcessId(hwnd, out pid);
+                if (pid == 0 || pid == myPid) return true;
+
+                bool minimized = IsIconic(hwnd);
+                RECT r;
+                RECT outer;
+                GetWindowFrameAndOuterRects(hwnd, out r, out outer);
+                int w = Math.Max(0, r.Right - r.Left);
+                int h = Math.Max(0, r.Bottom - r.Top);
+                int ow = Math.Max(0, outer.Right - outer.Left);
+                int oh = Math.Max(0, outer.Bottom - outer.Top);
+                if (!minimized && (w < 2 || h < 2)) return true;
+
+                StringBuilder sb = new StringBuilder(512);
+                GetWindowText(hwnd, sb, sb.Capacity);
+                string title = sb.ToString().Trim();
+                string ownerName, processName, exePath;
+                ResolveOwnerInfo(pid, procCache, out ownerName, out processName, out exePath);
+                if (string.IsNullOrEmpty(title) && string.IsNullOrEmpty(ownerName)) return true;
+
+                string iconDataUrl = GetWindowIconDataUrl(hwnd, processName, exePath, iconCache);
+                long hwndVal = hwnd.ToInt64();
+                items.Add(string.Format(
+                    "{{\\"windowId\\":\\"{0}\\",\\"ownerName\\":\\"{1}\\",\\"processName\\":\\"{2}\\",\\"ownerPid\\":{3},\\"title\\":\\"{4}\\",\\"isMinimized\\":{5},\\"isOnScreen\\":{6},\\"physX\\":{7},\\"physY\\":{8},\\"physWidth\\":{9},\\"physHeight\\":{10},\\"outerPhysX\\":{11},\\"outerPhysY\\":{12},\\"outerPhysWidth\\":{13},\\"outerPhysHeight\\":{14},\\"appIconDataUrl\\":\\"{15}\\"}}",
+                    hwndVal,
+                    EscapeJson(ownerName),
+                    EscapeJson(processName),
+                    pid,
+                    EscapeJson(title),
+                    minimized ? "true" : "false",
+                    minimized ? "false" : "true",
+                    r.Left,
+                    r.Top,
+                    w,
+                    h,
+                    outer.Left,
+                    outer.Top,
+                    ow,
+                    oh,
+                    EscapeJson(iconDataUrl)
+                ));
+                return true;
+            }, IntPtr.Zero);
+
+            Console.WriteLine("{\\"windows\\":[" + string.Join(",", items.ToArray()) + "]}");
         }
 
         static string GetKeyLabel(int vk) {
@@ -246,6 +493,7 @@ namespace QuickCastInputHelper {
         }
 
         static void Main(string[] args) {
+            try { Console.OutputEncoding = new UTF8Encoding(false); } catch {}
             bool trackClicks = true;
             bool trackKeys = false;
             bool dpiAware = false;
@@ -253,6 +501,10 @@ namespace QuickCastInputHelper {
             IntPtr windowInfoHwnd = IntPtr.Zero;
 
             for (int i = 0; i < args.Length; i++) {
+                if (args[i] == "--list-windows") {
+                    PrintWindowList();
+                    return;
+                }
                 if (args[i] == "--window-info" && i + 1 < args.Length) {
                     long val = 0;
                     if (long.TryParse(args[i + 1], out val)) {
@@ -507,6 +759,15 @@ function convertPhysicalRectToDip(physRect, ctx = {}) {
     width: Math.max(0, Math.round(Number(physRect.physWidth) || 0)),
     height: Math.max(0, Math.round(Number(physRect.physHeight) || 0))
   };
+
+  // Prefer the single shared origin-preserving geometry converter when display topology is known (Audit A-GEOM-1)
+  if (Array.isArray(ctx.displays) && ctx.displays.length > 0) {
+    const dip = regionGeometry.physicalRectToDip(rect, ctx.displays);
+    if (dip) {
+      return { x: dip.x, y: dip.y, width: dip.width, height: dip.height };
+    }
+  }
+
   if (ctx.screen && typeof ctx.screen.screenToDipRect === 'function') {
     try {
       const dip = ctx.screen.screenToDipRect(null, rect);
@@ -522,23 +783,27 @@ function convertPhysicalRectToDip(physRect, ctx = {}) {
       // fall back below
     }
   }
-  let sf = 1;
-  if (ctx.screen && typeof ctx.screen.getDisplayNearestPoint === 'function') {
+
+  if (ctx.screen && typeof ctx.screen.getAllDisplays === 'function') {
     try {
-      const d = ctx.screen.getDisplayNearestPoint({ x: rect.x, y: rect.y });
-      if (d && Number.isFinite(d.scaleFactor) && d.scaleFactor > 0) {
-        sf = d.scaleFactor;
+      const all = ctx.screen.getAllDisplays();
+      if (Array.isArray(all) && all.length > 0) {
+        const dip = regionGeometry.physicalRectToDip(rect, all);
+        if (dip) {
+          return { x: dip.x, y: dip.y, width: dip.width, height: dip.height };
+        }
       }
     } catch {
       // ignore
     }
   }
-  return {
-    x: Math.round(rect.x / sf),
-    y: Math.round(rect.y / sf),
-    width: Math.round(rect.width / sf),
-    height: Math.round(rect.height / sf)
-  };
+
+  const fallback = regionGeometry.physicalRectToDip(rect, [
+    { id: '1', isPrimary: true, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, scaleFactor: 1 }
+  ]);
+  return fallback
+    ? { x: fallback.x, y: fallback.y, width: fallback.width, height: fallback.height }
+    : { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
 }
 
 function runWindowInfoHelperExec(hwndStr, userDataDir) {
@@ -556,6 +821,97 @@ function runWindowInfoHelperExec(hwndStr, userDataDir) {
       }
     });
   });
+}
+
+function runListWindowsHelperExec(userDataDir) {
+  return new Promise((resolve, reject) => {
+    const compiled = ensureInputHelperCompiled(userDataDir);
+    if (!compiled.ok) {
+      return reject(new Error(compiled.reason || 'helper unavailable'));
+    }
+    execFile(compiled.exePath, ['--list-windows'], { windowsHide: true, timeout: 4000, maxBuffer: 16 * 1024 * 1024 }, (err, stdout) => {
+      if (err) return reject(err);
+      try {
+        resolve(JSON.parse(String(stdout || '').trim() || '{}'));
+      } catch {
+        reject(new Error('invalid helper JSON'));
+      }
+    });
+  });
+}
+
+function buildShadowInsets(rawInfo) {
+  if (
+    !rawInfo ||
+    !Number.isFinite(Number(rawInfo.outerPhysWidth)) ||
+    !Number.isFinite(Number(rawInfo.outerPhysHeight)) ||
+    !Number.isFinite(Number(rawInfo.physWidth)) ||
+    !Number.isFinite(Number(rawInfo.physHeight))
+  ) {
+    return null;
+  }
+  const left = Math.max(0, Math.round(Number(rawInfo.physX) - Number(rawInfo.outerPhysX)));
+  const top = Math.max(0, Math.round(Number(rawInfo.physY) - Number(rawInfo.outerPhysY)));
+  const right = Math.max(
+    0,
+    Math.round((Number(rawInfo.outerPhysX) + Number(rawInfo.outerPhysWidth)) - (Number(rawInfo.physX) + Number(rawInfo.physWidth)))
+  );
+  const bottom = Math.max(
+    0,
+    Math.round((Number(rawInfo.outerPhysY) + Number(rawInfo.outerPhysHeight)) - (Number(rawInfo.physY) + Number(rawInfo.physHeight)))
+  );
+  return { left, top, right, bottom };
+}
+
+async function listWindows(ctx = {}) {
+  const canRun = typeof ctx.runListWindowsHelper === 'function' || (process.platform === 'win32' && ctx.userDataDir);
+  if (!canRun) return null;
+  try {
+    const raw = typeof ctx.runListWindowsHelper === 'function'
+      ? await ctx.runListWindowsHelper()
+      : await runListWindowsHelperExec(ctx.userDataDir);
+    if (!raw || !Array.isArray(raw.windows)) return null;
+    return raw.windows
+      .filter((w) => w && w.windowId != null)
+      .map((w) => {
+        const dip = convertPhysicalRectToDip(w, ctx);
+        const physBounds = Number.isFinite(Number(w.physWidth)) && Number.isFinite(Number(w.physHeight))
+          ? {
+              x: Math.round(Number(w.physX) || 0),
+              y: Math.round(Number(w.physY) || 0),
+              width: Math.max(0, Math.round(Number(w.physWidth) || 0)),
+              height: Math.max(0, Math.round(Number(w.physHeight) || 0))
+            }
+          : null;
+        const outerPhysBounds = Number.isFinite(Number(w.outerPhysWidth)) && Number.isFinite(Number(w.outerPhysHeight))
+          ? {
+              x: Math.round(Number(w.outerPhysX) || 0),
+              y: Math.round(Number(w.outerPhysY) || 0),
+              width: Math.max(0, Math.round(Number(w.outerPhysWidth) || 0)),
+              height: Math.max(0, Math.round(Number(w.outerPhysHeight) || 0))
+            }
+          : null;
+        const shadowInsets = buildShadowInsets(w);
+        return {
+          windowId: String(w.windowId),
+          ownerName: String(w.ownerName || w.processName || ''),
+          processName: String(w.processName || ''),
+          ownerPid: Number.isFinite(Number(w.ownerPid)) ? Number(w.ownerPid) : null,
+          bundleId: '',
+          title: String(w.title || ''),
+          isMinimized: Boolean(w.isMinimized),
+          isOnScreen: w.isOnScreen !== false && !w.isMinimized,
+          ...(dip || {}),
+          bounds: dip || null,
+          physBounds,
+          outerPhysBounds,
+          shadowInsets,
+          appIconDataUrl: typeof w.appIconDataUrl === 'string' ? w.appIconDataUrl : ''
+        };
+      });
+  } catch {
+    return null;
+  }
 }
 
 async function getWindowInfo(sourceId, ctx = {}) {
@@ -579,12 +935,33 @@ async function getWindowInfo(sourceId, ctx = {}) {
       }
       if (rawInfo && rawInfo.exists === true) {
         const dip = convertPhysicalRectToDip(rawInfo, ctx);
+        const physBounds = Number.isFinite(Number(rawInfo.physWidth)) && Number.isFinite(Number(rawInfo.physHeight))
+          ? {
+              x: Math.round(Number(rawInfo.physX) || 0),
+              y: Math.round(Number(rawInfo.physY) || 0),
+              width: Math.max(0, Math.round(Number(rawInfo.physWidth) || 0)),
+              height: Math.max(0, Math.round(Number(rawInfo.physHeight) || 0))
+            }
+          : null;
+        const outerPhysBounds = Number.isFinite(Number(rawInfo.outerPhysWidth)) && Number.isFinite(Number(rawInfo.outerPhysHeight))
+          ? {
+              x: Math.round(Number(rawInfo.outerPhysX) || 0),
+              y: Math.round(Number(rawInfo.outerPhysY) || 0),
+              width: Math.max(0, Math.round(Number(rawInfo.outerPhysWidth) || 0)),
+              height: Math.max(0, Math.round(Number(rawInfo.outerPhysHeight) || 0))
+            }
+          : null;
+        const shadowInsets = buildShadowInsets(rawInfo);
         return {
           exists: true,
           uncertain: false,
           isMinimized: Boolean(rawInfo.isMinimized),
           isOnScreen: rawInfo.isOnScreen !== false && !rawInfo.isMinimized,
           ...(dip || {}),
+          ...(rawInfo.ownerName ? { ownerName: String(rawInfo.ownerName) } : {}),
+          ...(rawInfo.processName ? { processName: String(rawInfo.processName) } : {}),
+          ...(Number.isFinite(Number(rawInfo.ownerPid)) ? { ownerPid: Number(rawInfo.ownerPid) } : {}),
+          ...(physBounds && outerPhysBounds ? { physBounds, outerPhysBounds, shadowInsets } : {}),
           title: rawInfo.title || ''
         };
       }
@@ -639,6 +1016,10 @@ function ensureInputHelperCompiled(userDataDir) {
     const srcPath = path.join(binDir, 'qc-input-helper.cs');
     fs.writeFileSync(srcPath, CSHARP_HELPER_SOURCE, 'utf8');
     const cscArgs = ['/nologo', '/optimize+', `/out:${exePath}`, '/r:System.dll'];
+    const drawingDll = path.join(path.dirname(csc), 'System.Drawing.dll');
+    if (fs.existsSync(drawingDll)) {
+      cscArgs.push('/d:HAS_DRAWING', `/r:${drawingDll}`);
+    }
     const wpfDir = path.join(path.dirname(csc), 'WPF');
     const uiaClient = path.join(wpfDir, 'UIAutomationClient.dll');
     const uiaTypes = path.join(wpfDir, 'UIAutomationTypes.dll');
@@ -659,8 +1040,18 @@ function ensureInputHelperCompiled(userDataDir) {
     const res = { ok: false, reason: 'Failed to compile input overlay helper.' };
     failedCompileCache.set(binDir, { hash: SOURCE_HASH, result: res });
     return res;
-  } catch {
-    const res = { ok: false, reason: 'Input overlay helper could not be compiled or was blocked.' };
+  } catch (err) {
+    const detail = [err && err.stdout, err && err.stderr, err && err.message]
+      .filter(Boolean)
+      .map((v) => String(v).trim())
+      .join(' | ')
+      .slice(0, 400);
+    const res = {
+      ok: false,
+      reason: detail
+        ? `Input overlay helper could not be compiled: ${detail}`
+        : 'Input overlay helper could not be compiled or was blocked.'
+    };
     failedCompileCache.set(binDir, { hash: SOURCE_HASH, result: res });
     return res;
   }
@@ -821,9 +1212,11 @@ module.exports = {
   resetScreenPermission,
   openPermissionSettings,
   getWindowInfo,
+  listWindows,
   startInputMonitor,
   getClickContext,
   applyCaptureExclusion,
   checkSystemAudioSupport,
-  convertPhysicalRectToDip
+  convertPhysicalRectToDip,
+  ensureInputHelperCompiled
 };

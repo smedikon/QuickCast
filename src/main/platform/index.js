@@ -15,6 +15,7 @@ const ADAPTER_METHODS = [
   'resetScreenPermission',
   'openPermissionSettings',
   'getWindowInfo',
+  'listWindows',
   'startInputMonitor',
   'getClickContext',
   'applyCaptureExclusion',
