@@ -220,7 +220,16 @@ async function run() {
       displays,
       userDataDir: tmpDir
     });
-    assert.ok(Array.isArray(nativeWindows) && nativeWindows.length > 0, 'Native listWindows must return non-empty array');
+    if (!Array.isArray(nativeWindows) || nativeWindows.length === 0) {
+      let diag = `nativeWindows=${JSON.stringify(nativeWindows)}`;
+      if (process.platform === 'darwin') {
+        const { spawnSync } = require('node:child_process');
+        const bin = platform.getPlatformAdapter('darwin').resolveHelperPath();
+        const probe = spawnSync(bin, ['list-windows'], { timeout: 10000, encoding: 'utf8' });
+        diag += ` | direct status=${probe.status} signal=${probe.signal} err=${probe.error && probe.error.message} stderr=${(probe.stderr || '').slice(0, 300)} stdoutLen=${(probe.stdout || '').length}`;
+      }
+      assert.fail(`Native listWindows must return non-empty array (${diag})`);
+    }
 
     const listedFrameless = nativeWindows.find((w) => String(w.windowId) === String(framelessWinId));
     assert.ok(listedFrameless, `Native listWindows did not find frameless test window id=${framelessWinId}`);

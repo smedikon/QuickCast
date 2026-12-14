@@ -2,6 +2,8 @@ import AppKit
 import ApplicationServices
 import CoreGraphics
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 
 func jsonLine(_ dict: [String: Any]) -> String {
     guard let data = try? JSONSerialization.data(withJSONObject: dict, options: []),
@@ -156,45 +158,51 @@ case "list-windows":
         return found
     }
 
-    func iconDataUrlFor(_ pid: Int) -> String {
+    func iconDataUrlFor(_ pid: Int, isOnScreen: Bool) -> String {
         if let cached = iconCache[pid] { return cached }
         guard let app = runningAppFor(pid) else {
             iconCache[pid] = ""
             return ""
         }
-        var img: NSImage? = app.icon
-        if img == nil, let url = app.bundleURL {
-            img = NSWorkspace.shared.icon(forFile: url.path)
+        if app.activationPolicy == .prohibited && !isOnScreen {
+            iconCache[pid] = ""
+            return ""
         }
-        guard let icon = img,
-              let rep = NSBitmapImageRep(
-                  bitmapDataPlanes: nil,
-                  pixelsWide: 32,
-                  pixelsHigh: 32,
-                  bitsPerSample: 8,
-                  samplesPerPixel: 4,
-                  hasAlpha: true,
-                  isPlanar: false,
-                  colorSpaceName: .deviceRGB,
-                  bytesPerRow: 0,
-                  bitsPerPixel: 0
+        guard let url = app.bundleURL else {
+            iconCache[pid] = ""
+            return ""
+        }
+        let icon = app.icon ?? NSWorkspace.shared.icon(forFile: url.path)
+        var proposed = NSRect(x: 0, y: 0, width: 32, height: 32)
+        guard let cgImg = icon.cgImage(forProposedRect: &proposed, context: nil, hints: nil),
+              let cs = CGColorSpace(name: CGColorSpace.sRGB),
+              let ctx = CGContext(
+                  data: nil,
+                  width: 32,
+                  height: 32,
+                  bitsPerComponent: 8,
+                  bytesPerRow: 32 * 4,
+                  space: cs,
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
               ) else {
             iconCache[pid] = ""
             return ""
         }
-        let targetSize = NSSize(width: 32, height: 32)
-        rep.size = targetSize
-        NSGraphicsContext.saveGraphicsState()
-        if let ctx = NSGraphicsContext(bitmapImageRep: rep) {
-            NSGraphicsContext.current = ctx
-            ctx.imageInterpolation = .high
-            icon.draw(in: NSRect(origin: .zero, size: targetSize), from: .zero, operation: .copy, fraction: 1.0)
-        }
-        NSGraphicsContext.restoreGraphicsState()
-        guard let pngData = rep.representation(using: .png, properties: [:]) else {
+        ctx.interpolationQuality = .high
+        ctx.clear(CGRect(x: 0, y: 0, width: 32, height: 32))
+        ctx.draw(cgImg, in: CGRect(x: 0, y: 0, width: 32, height: 32))
+        guard let scaled = ctx.makeImage(),
+              let mutableData = CFDataCreateMutable(nil, 0),
+              let dest = CGImageDestinationCreateWithData(mutableData, UTType.png.identifier as CFString, 1, nil) else {
             iconCache[pid] = ""
             return ""
         }
+        CGImageDestinationAddImage(dest, scaled, nil)
+        guard CGImageDestinationFinalize(dest) else {
+            iconCache[pid] = ""
+            return ""
+        }
+        let pngData = mutableData as Data
         let dataUrl = "data:image/png;base64," + pngData.base64EncodedString()
         iconCache[pid] = dataUrl
         return dataUrl
@@ -221,7 +229,7 @@ case "list-windows":
             let ownerName = (info[kCGWindowOwnerName as String] as? String) ?? runningApp?.localizedName ?? ""
             let bundleId = runningApp?.bundleIdentifier ?? ""
             let title = info[kCGWindowName as String] as? String ?? ""
-            let iconUrl = iconDataUrlFor(pid)
+            let iconUrl = iconDataUrlFor(pid, isOnScreen: onScreen)
             windows.append([
                 "windowId": String(wid),
                 "ownerName": ownerName,

@@ -321,7 +321,7 @@ async function getWindowInfo(sourceId, ctx = {}) {
 async function listWindows(ctx = {}) {
   const run = typeof ctx.runHelper === 'function' ? ctx.runHelper : runHelper;
   try {
-    const res = await run(['list-windows'], 4000);
+    const res = await run(['list-windows'], 10000);
     if (!res || !Array.isArray(res.windows)) return null;
     return res.windows
       .filter((w) => w && w.windowId != null && Number(w.width) >= 2 && Number(w.height) >= 2)
