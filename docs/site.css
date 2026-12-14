@@ -855,28 +855,24 @@ button:disabled {
 .lightbox-body {
   padding: var(--space-3);
   background-color: var(--color-paper-3);
-  overflow: auto;
+  overflow: hidden;
   display: flex;
-  align-items: flex-start;
-  justify-content: flex-start;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   flex: 1 1 auto;
   min-height: 0;
 }
 
 .lightbox-img {
-  max-width: none;
-  max-height: none;
+  max-width: 100%;
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
   width: auto;
   height: auto;
-  margin: auto;
-  flex-shrink: 0;
+  object-fit: contain;
   display: block;
-}
-
-.lightbox-img.lightbox-img-svg {
-  min-width: 1260px;
-  width: auto;
-  height: auto;
 }
 
 .lightbox-caption {

@@ -1,7 +1,7 @@
 # Graph Report - QuickCast  (2026-12-13)
 
 ## Corpus Check
-- 105 files · ~187,198 words
+- 105 files · ~187,269 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 18 file(s) not represented in the graph (top: .woff2 12, (none) 5, .xml 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `f2f33a54`
+- Built from commit: `cf7de8c1`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -127,16 +127,16 @@
 10. `refreshSources()` - 15 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `In Scope` --references--> `SmartStepsProvider`  [INFERRED]
-  docs/designs/smart-capture.md → src/main/guide/smart-provider.js
 - `3.2 `CaptureSource` Interface & Cross-Platform Native Hooks` --references--> `CaptureSource`  [INFERRED]
   docs/designs/smart-capture.md → src/main/guide/capture-source.js
+- `In Scope` --references--> `SmartStepsProvider`  [INFERRED]
+  docs/designs/smart-capture.md → src/main/guide/smart-provider.js
 - `E3 — Interactive Timeline Trimming` --references--> `computeKeptIntervals()`  [INFERRED]
   docs/designs/capture-fixes.md → src/main/ffmpeg-service.js
 - `4.3 Route B — Prompt Bundle (No API Key Needed)` --references--> `validateSmartResult()`  [INFERRED]
   docs/designs/smart-capture.md → src/main/guide/smart-schema.js
-- `3.3 Guided Permissions (macOS)` --references--> `checkPermissions()`  [INFERRED]
-  docs/designs/smart-capture.md → src/main/platform/darwin.js
+- `Explicit Non-Goals` --references--> `TempSessionManager`  [INFERRED]
+  docs/designs/smart-capture.md → src/main/backend-helpers.js
 
 ## Import Cycles
 - None detected.
@@ -507,7 +507,7 @@ Cohesion: 0.08
 Nodes (16): { execSync }, path, fs, os, path, { pathToFileURL }, runScreenshotCapture(), collectJsFiles() (+8 more)
 
 ## Knowledge Gaps
-- **80 isolated node(s):** `ApplicationServices`, `CoreGraphics`, `ImageIO`, `UniformTypeIdentifiers`, `-init` (+75 more)
+- **80 isolated node(s):** `-init`, `ApplicationServices`, `CoreGraphics`, `ImageIO`, `UniformTypeIdentifiers` (+75 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 681 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **15 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -515,10 +515,10 @@ Nodes (16): { execSync }, path, fs, os, path, { pathToFileURL }, runScreenshotCa
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `electron` connect `electron` to `main.js`, `devDependencies`, `test-e2e-recording-smoke.js`, `ref_node_path`, `package.json`?**
-  _High betweenness centrality (0.035) - this node is a cross-community bridge._
+  _High betweenness centrality (0.036) - this node is a cross-community bridge._
 - **Are the 7 inferred relationships involving `setupIPC()` (e.g. with `.getStatus()` and `.setStatus()`) actually correct?**
   _`setupIPC()` has 7 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `ApplicationServices`, `CoreGraphics`, `ImageIO` to the rest of the system?**
+- **What connects `-init`, `ApplicationServices`, `CoreGraphics` to the rest of the system?**
   _80 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `main.js` be split into smaller, more focused modules?**
   _Cohesion score 0.06778476589797344 - nodes in this community are weakly interconnected._

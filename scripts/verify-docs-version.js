@@ -127,7 +127,8 @@ if (!fs.existsSync(siteCssPath)) {
   errors.push('Missing docs/site.css');
 } else {
   const css = fs.readFileSync(siteCssPath, 'utf8');
-  const enlargeBtnMatch = css.match(/\.img-enlarge-btn\s*\{([\s\S]*?)\}/);
+  const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const enlargeBtnMatch = cssNoComments.match(/\.img-enlarge-btn\s*\{([\s\S]*?)\}/);
   if (!enlargeBtnMatch) {
     errors.push('docs/site.css is missing .img-enlarge-btn rule for the visible "+" enlarge button');
   } else {
@@ -136,13 +137,32 @@ if (!fs.existsSync(siteCssPath)) {
       errors.push('docs/site.css .img-enlarge-btn must remain visible without hovering');
     }
   }
-  const lbBodyMatch = css.match(/\.lightbox-body\s*\{([\s\S]*?)\}/);
-  if (!lbBodyMatch || !/overflow\s*:\s*auto\b/i.test(lbBodyMatch[1])) {
-    errors.push('docs/site.css .lightbox-body must have overflow: auto for panning enlarged images');
+  const lbBodyBlocks = Array.from(cssNoComments.matchAll(/(?:^|[\s},])\.lightbox-body\s*\{([\s\S]*?)\}/g), (m) => m[1]);
+  const lbBodyJoined = lbBodyBlocks.join('\n');
+  if (
+    lbBodyBlocks.length === 0 ||
+    !/overflow\s*:\s*hidden\b/i.test(lbBodyJoined) ||
+    /overflow(?:-[xy])?\s*:\s*(?:auto|scroll)\b/i.test(lbBodyJoined)
+  ) {
+    errors.push('docs/site.css .lightbox-body must use overflow: hidden (no scrollbars for lightbox images)');
   }
-  const lbImgMatch = css.match(/\.lightbox-img\s*\{([\s\S]*?)\}/);
-  if (!lbImgMatch || !/max-width\s*:\s*none\b/i.test(lbImgMatch[1]) || !/max-height\s*:\s*none\b/i.test(lbImgMatch[1])) {
-    errors.push('docs/site.css .lightbox-img must allow native resolution (max-width: none; max-height: none)');
+  const lbImgBlocks = Array.from(cssNoComments.matchAll(/(?:^|[\s},])\.lightbox-img\s*\{([\s\S]*?)\}/g), (m) => m[1]);
+  const lbImgJoined = lbImgBlocks.join('\n');
+  if (
+    lbImgBlocks.length === 0 ||
+    !/max-width\s*:\s*100%/i.test(lbImgJoined) ||
+    !/max-height\s*:\s*100%/i.test(lbImgJoined) ||
+    /max-width\s*:\s*none\b/i.test(lbImgJoined) ||
+    /max-height\s*:\s*none\b/i.test(lbImgJoined) ||
+    /flex-shrink\s*:\s*0\b/i.test(lbImgJoined)
+  ) {
+    errors.push(
+      'docs/site.css .lightbox-img must fit inside the dialog (max-width: 100%; max-height: 100%; no max-width: none, max-height: none, or flex-shrink: 0)'
+    );
+  }
+  const lbImgSvgBlocks = Array.from(cssNoComments.matchAll(/\.lightbox-img-svg\s*\{([\s\S]*?)\}/g), (m) => m[1]);
+  if (lbImgSvgBlocks.some((block) => /min-width\s*:/i.test(block))) {
+    errors.push('docs/site.css .lightbox-img-svg must not force min-width (SVGs must follow the same fit rule as raster images)');
   }
 }
 
